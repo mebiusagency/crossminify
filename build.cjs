@@ -22,6 +22,8 @@ function safeJS(options,ext,allow){const cfg=copy(options);if(!allow&&ext!=='.mj
 
 async function build(root,out,engines,settings,log=()=>{}){
   root=path.resolve(root);out=path.resolve(out);const outputRelative=path.relative(root,out);if(!outputRelative||(!outputRelative.startsWith('..'+path.sep)&&outputRelative!=='..'&&!path.isAbsolute(outputRelative)))throw Error('Output must be outside the source directory.');
+  // Resolve the output parent to prevent a symlink from bypassing the source boundary.
+  const realRoot=await fs.realpath(root),realParent=await fs.realpath(path.dirname(out));const physicalOut=path.join(realParent,path.basename(out)),physicalRelative=path.relative(realRoot,physicalOut);if(!physicalRelative||(!physicalRelative.startsWith('..'+path.sep)&&physicalRelative!=='..'&&!path.isAbsolute(physicalRelative)))throw Error('Output must be outside the source directory.');
   const cfg=settings.cross||{};const {files,excluded}=await collect(root), byRel=new Map(files.map(f=>[f.rel,f]));
   const opaqueInputs=excluded.filter(p=>/\.(?:tsx?|jsx|vue|svelte|astro|twig|jinja2?|mustache|hbs|erb|ejs|jsp|aspx|py|rb)$/i.test(p));
   const cross={...cfg,opaqueInputs};

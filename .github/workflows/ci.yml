@@ -74,6 +74,8 @@ jobs:
           name: dependency-lock
       - run: npm ci
       - run: npm run package -- --skip-license --out crossminify-test.vsix
+      - name: Smoke test installed VSIX with actual Nu-Minify
+        run: xvfb-run -a node scripts/vscode-smoke.cjs crossminify-test.vsix
       - name: Upload validated candidate
         uses: actions/upload-artifact@v4
         with:
