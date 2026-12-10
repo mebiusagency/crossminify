@@ -19,3 +19,5 @@ This candidate is not yet a public release. The previous internal version remain
 - Add guarded Compact and Flat layouts for explicitly selected leaf media, with collision and server configuration checks. Full project relocation remains pending.
 
 - Resolve a restricted class of single-use local constant path bindings without runtime code.
+
+- Add a conservative token-aware CSS math compaction pass for supported multiline numeric custom properties, with original engine and computed-style regression comparison.

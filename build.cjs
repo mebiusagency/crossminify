@@ -3,7 +3,7 @@ const fs=require('node:fs/promises'), path=require('node:path');
 const {rename}=require('./rename.cjs'),{preserveMatcher}=require('./settings.cjs');
 const {renameAssets}=require('./assets.cjs');
 const {scanMarkup}=require('./markup.cjs');
-const {phpKeys}=require('./php.cjs'),{minifyJSON}=require('./json.cjs');
+const {phpKeys}=require('./php.cjs'),{minifyJSON}=require('./json.cjs'),{compactMathCustomProperties}=require('./css-math.cjs');
 const postcss=require('postcss'), valueParser=require('postcss-value-parser');
 function cssUrls(s){const out=[];const ast=postcss.parse(s,{map:false});const read=(value,isImport=false)=>{const v=valueParser(value);v.walk(n=>{if(n.type==='function'&&n.value.toLowerCase()==='url'){const a=n.nodes.filter(x=>x.type!=='space'&&x.type!=='comment');out.push(a.length===1?a[0].value:valueParser.stringify(a));return false;}});if(isImport){const n=v.nodes.find(x=>x.type!=='space'&&x.type!=='comment');if(n?.type==='string')out.push(n.value);}};ast.walkDecls(d=>read(d.value));ast.walkAtRules('import',n=>read(n.params,true));return new Set(out);}
 function verifyCssUrls(before,after,p){const a=cssUrls(before),b=cssUrls(after);if(a.size!==b.size||[...a].some(x=>!b.has(x)))throw Error(`${p}: CSS URLs changed; build cancelled.`);}
@@ -42,7 +42,7 @@ async function build(root,out,engines,settings,log=()=>{}){
   if(settings.css?.rebase!==false)notes.push('CSS URL rebasing disabled to preserve relative paths.');
   if(opts.js.sourceMap||opts.css.sourceMap)throw Error('Source maps are not supported in production builds.');
   const results=new Map();
-  const cssMin=(s,p,options=opts.css)=>{const cfg={...options,rebase:false,inline:['none'],sourceMap:false};const q=new engines.CleanCSS(cfg).minify(s);if(q.errors?.length)throw Error(`${p}: ${q.errors.join('; ')}`);if(q.warnings?.length)notes.push(`${p}: ${q.warnings.join('; ')}`);verifyCssUrls(s,q.styles,p);return q.styles;};
+  const cssMin=(s,p,options=opts.css)=>{const cfg={...options,rebase:false,inline:['none'],sourceMap:false};const q=new engines.CleanCSS(cfg).minify(s);if(q.errors?.length)throw Error(`${p}: ${q.errors.join('; ')}`);if(q.warnings?.length)notes.push(`${p}: ${q.warnings.join('; ')}`);const result=compactMathCustomProperties(q.styles,cfg);verifyCssUrls(s,result,p);return result;};
   for(const [p,s] of r.files){const e=suffix(p);let value=s;
     if(preservedSet.has(p)){results.set(p,s);continue;}
     if(e==='.json'&&enabled.json===true){try{value=minifyJSON(s);}catch{notes.push(p+': invalid JSON preserved without minification.');}}

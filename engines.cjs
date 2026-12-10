@@ -1,5 +1,5 @@
 'use strict';
-const CleanCSS=require('clean-css'),terser=require('terser');
+const CleanCSS=require('clean-css'),terser=require('terser'),{compactMathCustomProperties}=require('./css-math.cjs');
 async function htmlMinify(source,options){
   const {minify}=await import('html-minifier-next');
   const h={...options,continueOnMinifyError:false,minifyURLs:false,minifySVG:false};
@@ -10,11 +10,12 @@ async function htmlMinify(source,options){
       const inline=type==='inline';const input=inline?'a{'+text+'}':text;
       const result=new CleanCSS(css).minify(input);
       if(result.errors?.length)throw Error(result.errors.join('; '));
-      require('./build.cjs').verifyCssUrls(input,result.styles||'', 'Embedded CSS');
-      if(!inline)return result.styles;
-      if(!result.styles)return '';
-      if(!result.styles.startsWith('a{')||!result.styles.endsWith('}'))throw Error('Unexpected inline CSS output.');
-      return result.styles.slice(2,-1);
+      const output=compactMathCustomProperties(result.styles||'',css);
+      require('./build.cjs').verifyCssUrls(input,output,'Embedded CSS');
+      if(!inline)return output;
+      if(!output)return '';
+      if(!output.startsWith('a{')||!output.endsWith('}'))throw Error('Unexpected inline CSS output.');
+      return output.slice(2,-1);
     };
   }
   if(h.minifyJS&&typeof h.minifyJS==='object'){
