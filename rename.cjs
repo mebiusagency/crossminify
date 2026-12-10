@@ -1,0 +1,134 @@
+'use strict';
+const postcss=require('postcss'),acorn=require('acorn'),selector=require('postcss-selector-parser'),valueParser=require('postcss-value-parser');
+const {scanMarkup,edits}=require('./markup.cjs');
+const {phpKeys}=require('./php.cjs');
+const ext=p=>p.split('.').pop().toLowerCase();
+const markup=new Set(['html','htm','php','svg']);const scripts=new Set(['js','mjs','cjs']);
+const safe=/^(?:--)?[A-Za-z_][\w-]*$/;
+const tokens=s=>[...s.matchAll(/(?<![\w-])(?:--)?[A-Za-z_][\w-]*(?![\w-])/g)].map(x=>x[0]);
+const idrefs=new Set(['aria-controls','aria-labelledby','aria-describedby','aria-owns','aria-activedescendant','aria-details','aria-errormessage','for','headers','list','form']);
+const anchors=new Set(['a','section','article','main','header','footer','h1','h2','h3','h4','h5','h6']);
+const keywords=new Set('none initial inherit unset revert revert-layer linear ease ease-in ease-out ease-in-out infinite normal reverse alternate alternate-reverse forwards backwards both running paused step-start step-end auto'.split(' '));
+const classMethods=new Set(['add','remove','toggle','contains','replace']);
+const selectorMethods=new Set(['querySelector','querySelectorAll','matches','closest','webkitMatchesSelector']);
+const propMethods=new Set(['setProperty','getPropertyValue','removeProperty','getPropertyPriority']);
+const attrMethods=new Set(['setAttribute','getAttribute','hasAttribute','removeAttribute','toggleAttribute']);
+const literal=n=>n?.type==='Literal'&&typeof n.value==='string';
+const member=n=>n?.type==='MemberExpression'?(n.computed?n.property.value:n.property.name):undefined;
+function walk(n,fn,parent=null){if(!n||typeof n!=='object')return;if(typeof n.type==='string')fn(n,parent);for(const v of Object.values(n)){if(Array.isArray(v))v.forEach(x=>walk(x,fn,n));else if(v&&typeof v==='object')walk(v,fn,n);}}
+function parseJS(s){try{return acorn.parse(s,{ecmaVersion:'latest',sourceType:'module',allowHashBang:true});}catch{return acorn.parse(s,{ecmaVersion:'latest',sourceType:'script',allowHashBang:true});}}
+const staticValue=s=>s!=null&&!/[<&%{}\\]/.test(s);
+function rename(files,options={}){
+  const symbols=new Map(), blocked=new Map(), notes=new Set(), protectedNames=new Set(options.keepIdentifiers||[]);
+  const add=(n,k)=>{if(!safe.test(n))return;if(!symbols.has(n))symbols.set(n,new Set());symbols.get(n).add(k);};
+  const block=(k,msg)=>{if(!blocked.has(k))blocked.set(k,new Set());blocked.get(k).add(msg);notes.add(msg);};
+  const blockAll=msg=>['class','id','var','keyframe','data','font','json'].forEach(k=>block(k,msg));
+  const attrKeys=new Set((options.privateDataAttributes||[]).filter(n=>/^data-[a-z][a-z0-9-]*$/.test(n)));
+  const fontNames=new Set((options.privateFontFamilies||[]).filter(n=>typeof n==='string'&&n.trim()===n&&n.length&&n.length<150&&!/["'\\,]/.test(n)));
+  const jsonKeys=new Set((options.privateJsonKeys||[]).filter(n=>/^[A-Za-z_][A-Za-z0-9_]*$/.test(n)&&!['__proto__','prototype','constructor'].includes(n)));
+  const jsonFiles=new Set((options.privateJsonFiles||[]).map(p=>p.replaceAll('\\','/')));
+  const jsonBindings=new Set(options.privateJsonBindings||[]);
+  const jsonKeyAttrs=new Set(options.jsonKeyAttributes||[]);
+  const idValueAttrs=new Set(options.idValueAttributes||[]);
+  const idBindings=new Set(options.privateIdBindings||[]);
+  const idKeyObjects=new Set(options.privateIdKeyObjects||[]);
+  const selectorBindings=new Set(options.trustedSelectorBindings||[]);
+  const phpBindings=options.privatePhpJsonBindings||[];
+  for(const n of attrKeys)add(n,'data');for(const n of fontNames){if(!symbols.has(n))symbols.set(n,new Set());symbols.get(n).add('font');}for(const n of jsonKeys)add(n,'json');
+  const keepId=(n,tag)=>{if(!options.renamePublicIds&&(anchors.has(tag)||tag==='svg'))protectedNames.add(n);};
+  function cssWalk(s,p,map,discover=false){const ast=postcss.parse(s,{from:p});const get=(n,k)=>symbols.get(n)?.has(k)&&map.has(n)?map.get(n):n;
+    function selectors(str){return selector(root=>{root.walkClasses(t=>{if(discover)add(t.value,'class');else t.value=get(t.value,'class');});root.walkIds(t=>{if(discover)add(t.value,'id');else t.value=get(t.value,'id');});root.walkAttributes(t=>{const a=t.attribute;if(discover){if((a==='class'||a==='id')&&t.operator&&((a==='class'&&t.operator!=='~=')||(a==='id'&&t.operator!=='=')||t.insensitive))block(a,p+': partial or case-insensitive attribute selector');return;}if(a==='class'&&t.operator==='~='&&t.value)t.setValue(get(t.value,'class'),{quoteMark:t.quoteMark});if(a==='id'&&t.operator==='='&&t.value)t.setValue(get(t.value,'id'),{quoteMark:t.quoteMark});if(idValueAttrs.has(a)&&t.value&&t.operator==='=')t.setValue(get(t.value,'id'),{quoteMark:t.quoteMark});if(jsonKeyAttrs.has(a)&&t.value&&t.operator==='=')t.setValue(get(t.value,'json'),{quoteMark:t.quoteMark});if(attrKeys.has(a))t.attribute=get(a,'data');});}).processSync(str);}
+    ast.walkRules(n=>{if(n.parent?.type==='atrule'&&/keyframes$/i.test(n.parent.name))return;const v=selectors(n.selector);if(!discover)n.selector=v;});
+    ast.walkAtRules(n=>{if(/keyframes$/i.test(n.name)){if(discover)add(n.params,'keyframe');else n.params=get(n.params,'keyframe');}if(n.name==='property'){if(discover)add(n.params,'var');else n.params=get(n.params,'var');}if(discover&&['scope','custom-selector'].includes(n.name.toLowerCase())){block('class',p+': selector-bearing at-rule');block('id',p+': selector-bearing at-rule');}if(discover&&n.name.toLowerCase()==='import'&&/https?:|\/\//i.test(n.params))blockAll(p+': external stylesheet');});
+    ast.walkDecls(n=>{if(discover){if(n.prop.startsWith('--'))add(n.prop,'var');if(n.prop.toLowerCase()==='font'&&!/^(?:inherit|initial|unset|revert|revert-layer)$/i.test(n.value.trim()))block('font',p+': font shorthand');return;}if(n.prop.startsWith('--'))n.prop=get(n.prop,'var');const val=valueParser(n.value);val.walk(t=>{if(t.type==='function'&&t.value.toLowerCase()==='var'){const a=t.nodes.find(x=>x.type==='word');if(a)a.value=get(a.value,'var');}if(t.type==='function'&&t.value.toLowerCase()==='url'){const a=t.nodes.find(x=>x.type==='word'||x.type==='string');if(a?.value.startsWith('#'))a.value='#'+get(a.value.slice(1),'id');}});
+      if(/^(?:-webkit-)?transition(?:-property)?$/i.test(n.prop))for(const t of val.nodes)if(t.type==='word')t.value=get(t.value,'var');
+      if(/^(?:-webkit-)?animation(?:-name)?$/i.test(n.prop))for(const t of val.nodes)if(t.type==='word'||t.type==='string')t.value=get(t.value,'keyframe');
+      if(n.prop.toLowerCase()==='font-family'){const groups=[];let group=[];for(const t of val.nodes){if(t.type==='div'&&t.value===','){groups.push(group);groups.push([t]);group=[];}else group.push(t);}groups.push(group);val.nodes=groups.flatMap(g=>{const significant=g.filter(t=>t.type!=='space'&&t.type!=='comment');if(!significant.length||significant.some(t=>!['word','string'].includes(t.type)))return g;const name=significant.map(t=>t.value).join(' '),v=get(name,'font');return v===name?g:[{type:'word',value:v}];});}n.value=val.toString();});return ast.toString();}
+  function jsWalk(s,p,map,audit=false){let ast;try{ast=parseJS(s);}catch(e){throw Error(p+': JavaScript parse failed: '+e.message);}const changes=[];const get=(n,k)=>symbols.get(n)?.has(k)&&map.has(n)?map.get(n):n;
+    const change=(n,v)=>{if(v!==s.slice(n.start,n.end))changes.push([n.start,n.end,v]);};
+    const arg=(n,k,fn)=>{if(!literal(n)){if(audit)block(k,p+': unresolved '+k+' expression');return;}const v=fn(n.value);if(v!==n.value)change(n,JSON.stringify(v));};
+    const list=(n,k)=>arg(n,k,v=>v.split(/(\s+)/).map(w=>get(w,k)).join(''));
+    const dataName=k=>'data-'+k.replace(/[A-Z]/g,c=>'-'+c.toLowerCase());
+    const isDOMRef=n=>n?.type==='CallExpression'&&member(n.callee)==='getAttribute'&&(idrefs.has(n.arguments[0]?.value)||idValueAttrs.has(n.arguments[0]?.value));
+    const isIdBinding=n=>n?.type==='Identifier'&&idBindings.has(n.name);
+    const isJsonAttr=n=>n?.type==='MemberExpression'&&member(n.object)==='dataset'&&typeof member(n)==='string'&&jsonKeyAttrs.has(dataName(member(n)));
+    const selectorBinding=n=>n?.type==='Identifier'&&selectorBindings.has(n.name);
+    walk(ast,(n,parent)=>{
+      if(n.type==='MemberExpression'){
+        const k=member(n);
+        if(n.object?.type==='Identifier'&&idKeyObjects.has(n.object.name)&&typeof k==='string'&&get(k,'id')!==k)change(n.property,n.computed?JSON.stringify(get(k,'id')):get(k,'id'));
+        if(n.object?.type==='Identifier'&&jsonBindings.has(n.object.name)){if(typeof k!=='string'){if(audit&&!isJsonAttr(n.property))block('json',p+': unresolved JSON key');}else if(get(k,'json')!==k)change(n.property,n.computed?JSON.stringify(get(k,'json')):get(k,'json'));}
+        if(member(n.object)==='dataset'){
+          if(typeof k!=='string'){if(audit)block('data',p+': dynamic dataset access');}
+          else{const name=dataName(k),next=get(name,'data');if(parent?.type==='AssignmentExpression'&&parent.left===n){if(jsonKeyAttrs.has(name))list(parent.right,'json');if(idValueAttrs.has(name))list(parent.right,'id');}if(next!==name){const camel=next.slice(5).replace(/-([a-z])/g,(_,x)=>x.toUpperCase());change(n.property,n.computed?JSON.stringify(camel):camel);}}
+        }
+        if(k==='dataset'&&parent?.type!=='MemberExpression'&&audit)block('data',p+': dataset object escapes');
+        if(k==='classList'&&parent?.type!=='MemberExpression'&&audit)block('class',p+': classList object escapes');
+        if(audit&&!(parent?.type==='CallExpression'&&parent.callee===n)&&['VariableDeclarator','AssignmentExpression','CallExpression','MemberExpression','ArrayExpression','Property','ReturnStatement'].includes(parent?.type)){if(selectorMethods.has(k)){for(const x of ['class','id','data'])block(x,p+': selector method escapes');}if(k==='getElementById')block('id',p+': ID lookup method escapes');if(k==='getElementsByClassName')block('class',p+': class lookup method escapes');if(propMethods.has(k))block('var',p+': CSS method escapes');}
+        if(audit&&n.computed&&typeof k!=='string'&&n.object?.type==='Identifier'&&['document','window'].includes(n.object.name))blockAll(p+': computed DOM API');
+        if(k==='id'&&parent?.type==='AssignmentExpression'&&parent.left===n&&parent.operator==='=')list(parent.right,'id');
+        if(k==='className'&&parent?.type==='AssignmentExpression'&&parent.left===n&&parent.operator==='=')list(parent.right,'class');
+        if(['innerHTML','outerHTML','className','id'].includes(k)&&parent?.type==='AssignmentExpression'&&parent.left===n&&(!['id','className'].includes(k)||parent.operator!=='=')){if(audit){block('class',p+': dynamic markup assignment');block('id',p+': dynamic markup assignment');}}
+      }
+      if(n.type==='BinaryExpression'&&['===','!==','==','!='].includes(n.operator)){if(isIdBinding(n.left)&&literal(n.right))list(n.right,'id');if(isIdBinding(n.right)&&literal(n.left))list(n.left,'id');}
+      if(n.type==='VariableDeclarator'&&n.id.type==='Identifier'&&idKeyObjects.has(n.id.name)&&n.init?.type==='ObjectExpression')for(const prop of n.init.properties){if(prop.type!=='Property'||prop.computed||prop.shorthand){if(audit)block('id',p+': unsupported ID-key object');continue;}const key=prop.key.type==='Identifier'?prop.key.name:prop.key.value,v=get(key,'id');if(v!==key)change(prop.key,prop.key.type==='Identifier'?v:JSON.stringify(v));}
+      if(n.type==='CallExpression'&&n.callee.type==='Identifier'&&['eval','Function'].includes(n.callee.name)&&audit)blockAll(p+': dynamic code execution');
+      if(n.type==='NewExpression'&&n.callee.type==='Identifier'&&n.callee.name==='Function'&&audit)blockAll(p+': dynamic code execution');
+      if(n.type==='NewExpression'&&n.callee.type==='Identifier'&&n.callee.name==='FontFace'&&audit)block('font',p+': dynamic FontFace construction');
+      if(audit&&['ImportDeclaration','ExportNamedDeclaration','ExportAllDeclaration','ImportExpression'].includes(n.type)&&n.source&&(!literal(n.source)||!/^\.{1,2}\//.test(n.source.value)))blockAll(p+': unresolved or external module');
+      if(n.type!=='CallExpression'||n.callee.type!=='MemberExpression')return;
+      const m=member(n.callee),a=n.arguments;
+      if(selectorMethods.has(m)){
+        if(!literal(a[0])){if(audit&&!selectorBinding(a[0])){block('class',p+': dynamic selector');block('id',p+': dynamic selector');block('data',p+': dynamic selector');}return;}
+        try{const v=selector(root=>{root.walkClasses(t=>t.value=get(t.value,'class'));root.walkIds(t=>t.value=get(t.value,'id'));root.walkAttributes(t=>{const k=t.attribute;if(audit&&(k==='class'||k==='id')&&t.operator&&((k==='class'&&t.operator!=='~=')||(k==='id'&&t.operator!=='=')||t.insensitive))block(k,p+': partial or case-insensitive selector');if(k==='class'&&t.operator==='~='&&t.value)t.setValue(get(t.value,'class'),{quoteMark:t.quoteMark});if(k==='id'&&t.operator==='='&&t.value)t.setValue(get(t.value,'id'),{quoteMark:t.quoteMark});if(idValueAttrs.has(k)&&t.value&&t.operator==='=')t.setValue(get(t.value,'id'),{quoteMark:t.quoteMark});if(jsonKeyAttrs.has(k)&&t.value&&t.operator==='=')t.setValue(get(t.value,'json'),{quoteMark:t.quoteMark});t.attribute=get(k,'data');});}).processSync(a[0].value);if(v!==a[0].value)change(a[0],JSON.stringify(v));}catch{if(audit){block('class',p+': unsupported selector');block('id',p+': unsupported selector');block('data',p+': unsupported selector');}}
+      }
+      if(m==='getElementById'&&!isDOMRef(a[0])&&!isIdBinding(a[0]))list(a[0],'id');
+      if(m==='getElementsByClassName')list(a[0],'class');
+      if(classMethods.has(m)&&member(n.callee.object)==='classList')for(const x of (m==='toggle'||m==='contains'?a.slice(0,1):a))list(x,'class');
+      if(propMethods.has(m))list(a[0],'var');if(m==='registerProperty'&&audit)block('var',p+': CSS.registerProperty is not analyzed');
+      if(attrMethods.has(m)){
+        if(!literal(a[0])){if(audit)for(const k of ['class','id','data'])block(k,p+': dynamic attribute');return;}
+        const k=a[0].value;arg(a[0],'data',v=>get(v,'data'));
+        if(m==='setAttribute'&&(k==='id'||k==='class'))list(a[1],k);else if(m==='setAttribute'&&(idrefs.has(k)||idValueAttrs.has(k)))list(a[1],'id');else if(m==='setAttribute'&&jsonKeyAttrs.has(k))list(a[1],'json');
+        if(m==='getAttribute'&&['id','class'].includes(k)&&audit)block(k,p+': attribute value read');
+      }
+      if(['insertAdjacentHTML','write','writeln','createContextualFragment','parseFromString'].includes(m)&&audit)blockAll(p+': generated markup');
+      if(m==='load'&&member(n.callee.object)==='fonts')arg(a[0],'font',v=>v.replace(/(["'])([^"']+)\1/g,(all,q,f)=>q+get(f,'font')+q));
+    });return edits(s,changes);}
+  function htmlWalk(s,p,map,discover=false,audit=false){const changes=[];const get=(n,k)=>symbols.get(n)?.has(k)&&map.has(n)?map.get(n):n;
+    const list=(v,k)=>v.split(/(\s+)/).map(w=>get(w,k)).join('');
+    scanMarkup(s,tag=>{
+      const svg=ext(p)==='svg';const attr=tag.attrs;
+      if(discover&&tag.dynamic&&!options.assumeClosedWorld)blockAll(p+': dynamic tag attributes');
+      if(discover&&tag.name==='script'&&attr.some(a=>a.name==='src'&&(/^(?:[a-z][\w+.-]*:|\/\/)/i.test(a.value||'')||!staticValue(a.value))))blockAll(p+': external/dynamic script');
+      if(discover&&tag.name==='link'&&attr.some(a=>a.name==='rel'&&a.value==='stylesheet')&&attr.some(a=>a.name==='href'&&/^(?:[a-z][\w+.-]*:|\/\/)/i.test(a.value||'')))blockAll(p+': external stylesheet');
+      for(const a of attr){const k=a.name,v=a.value;
+        if(discover){if(idrefs.has(k)&&!staticValue(v)&&!options.assumeClosedWorld)block('id',p+': dynamic ID reference');if(k==='class'||k==='id'){if(!staticValue(v)){if(!options.assumeClosedWorld)block(k,p+': dynamic '+k+' markup');continue;}for(const n of v.split(/\s+/)){add(n,k);if(k==='id')keepId(n,svg?'svg':tag.name);}}if(!options.renamePublicIds&&['href','xlink:href'].includes(k)&&v?.includes('#'))protectedNames.add(v.slice(v.lastIndexOf('#')+1));if(!options.assumeClosedWorld&&(/^on/i.test(k)||k==='style'))blockAll(p+': inline event/style attribute');continue;}
+        if(attrKeys.has(k)&&get(k,'data')!==k)changes.push([a.start,a.end,get(k,'data')]);
+        if(!staticValue(v))continue;let out=v;
+        if(k==='class'||k==='id')out=list(v,k);else if(idrefs.has(k)||idValueAttrs.has(k))out=list(v,'id');else if(jsonKeyAttrs.has(k))out=list(v,'json');else if(['href','xlink:href'].includes(k)&&v.startsWith('#'))out='#'+get(v.slice(1),'id');else if(svg)out=v.replace(/url\(#([^\)]+)\)/g,(_,id)=>'url(#'+get(id,'id')+')');
+        if(out!==v)changes.push([a.valueStart,a.valueEnd,out]);
+      }
+    },(kind,body,tag,offset)=>{
+      if(kind==='php'){if(discover&&!options.assumeClosedWorld&&!/^<\?php\s+echo\s+["'][^"']*["'];\s*\?>$/i.test(body))blockAll(p+': opaque PHP');return;}
+      if(kind==='script'&&tag){const type=tag.attrs.find(a=>a.name==='type')?.value||'';if(tag.attrs.some(a=>a.name==='src')||/^(?:application\/ld\+json|application\/json)$/i.test(type))return;if(type&&!/^(?:module|text\/javascript|application\/javascript)$/i.test(type)){if(discover&&!options.assumeClosedWorld)blockAll(p+': unsupported script/template type');return;}if(!body.trim())return;
+        if(discover){try{parseJS(body);}catch{blockAll(p+': inline JavaScript not parseable');}return;}try{const out=jsWalk(body,p+' (inline script)',map,audit);if(out!==body)changes.push([offset,offset+body.length,out]);}catch{if(audit)blockAll(p+': inline JavaScript not parseable');}return;}
+      if(kind==='style'&&tag){try{const out=cssWalk(body,p+' (inline style)',map,discover);if(!discover&&out!==body)changes.push([offset,offset+body.length,out]);}catch{if(discover||audit)blockAll(p+': inline CSS not parseable');}return;}
+      if(discover&&['malformed','cdata','xmp','plaintext'].includes(kind)&&!options.assumeClosedWorld)blockAll(p+': opaque markup');
+    });return edits(s,changes);}
+  for(const [p,s] of files){if(ext(p)==='css')cssWalk(s,p,new Map(),true);else if(markup.has(ext(p)))htmlWalk(s,p,new Map(),true);else if(scripts.has(ext(p)))parseJS(s);}
+  if(options.opaqueInputs?.length&&!options.assumeClosedWorld)blockAll('Excluded executable/template files: '+options.opaqueInputs.join(', '));
+  const occupied=new Set([...files.values()].flatMap(tokens));for(const n of symbols.keys())occupied.add(n);for(const [p,s] of files)if(scripts.has(ext(p)))walk(parseJS(s),n=>{if(literal(n))for(const t of tokens(n.value))occupied.add(t);});const provisional=new Map();let i=0;
+  for(const [n,k] of symbols){let v;do{v=(k.has('var')?'--':k.has('data')?'data-':'')+'m'+(i++).toString(36);}while(occupied.has(v));occupied.add(v);provisional.set(n,v);if(k.has('keyframe')&&keywords.has(n))protectedNames.add(n);}
+  // JSON keys are explicitly selected, top-level only. Only named JS bindings are rewritten; PHP remains opaque.
+  // Residual occurrences veto the candidate, including references in opaque languages.
+  function json(s,map){const obj=JSON.parse(s);if(!obj||Array.isArray(obj)||typeof obj!=='object')return s;const changes=[];let depth=0;const lex=/"(?:[^"\\]|\\[\s\S])*"|[{}\[\]]/g;for(const m of s.matchAll(lex)){const t=m[0];if(t==='{'||t==='[')depth++;else if(t==='}'||t===']')depth--;else if(depth===1&&/^\s*:/.test(s.slice(m.index+t.length))){const k=JSON.parse(t);if(symbols.get(k)?.has('json')&&map.has(k))changes.push([m.index,m.index+t.length,JSON.stringify(map.get(k))]);}}return edits(s,changes);}
+  function transform(map,audit){const out=new Map();for(const [p,s] of files){const e=ext(p);out.set(p,e==='css'?cssWalk(s,p,map):scripts.has(e)?jsWalk(s,p,map,audit):markup.has(e)?htmlWalk(e==='php'?phpKeys(s,new Map([...map].filter(([k])=>symbols.get(k)?.has('json'))),phpBindings,msg=>{if(audit)block('json',p+': '+msg);}):s,p,map,false,audit):e==='json'&&jsonFiles.has(p.replaceAll('\\','/'))?json(s,map):s);}return out;}
+  const trial=transform(provisional,true),residual=new Map();
+  for(const [p,s] of trial){let parts=[s];if(scripts.has(ext(p))){parts=[];walk(parseJS(s),n=>{if(literal(n))parts.push(n.value);if(n.type==='TemplateElement')parts.push(n.value.cooked??n.value.raw);if(n.type==='Identifier'&&!options.assumeClosedWorld)parts.push(n.name);if(n.type==='Property'&&!n.computed&&n.key.type==='Identifier')parts.push(n.key.name);if(n.type==='MemberExpression'&&!n.computed&&n.property.type==='Identifier')parts.push(n.property.name);if(n.type==='Literal'&&n.regex)parts.push(n.regex.pattern);});}else if(ext(p)==='css'){const a=postcss.parse(s);a.walkComments(n=>n.remove());parts=[a.toString()];}else if(markup.has(ext(p)))parts=[s.replace(/<!--[\s\S]*?-->/g,'')];
+    const found=new Set(parts.flatMap(tokens));for(const n of fontNames)if(parts.some(x=>x.replace(/\s+/g,' ').includes(n.replace(/\s+/g,' '))))found.add(n);for(const n of found)if(symbols.has(n)){if(!residual.has(n))residual.set(n,new Set());residual.get(n).add(p);}}
+  const rewritten=new Set([...trial.values()].flatMap(tokens));const map=new Map(),skipped=[],skippedDetails=Object.create(null);
+  for(const [n,k] of symbols){const why=[...(!rewritten.has(provisional.get(n))?['no recognized occurrence']:[]),...(protectedNames.has(n)?['public/reserved/ambiguous identifier']:[]),...(residual.has(n)?['unresolved occurrence']:[]),...[...k].flatMap(x=>[...(blocked.get(x)||[])])];if(why.length){skipped.push(n);skippedDetails[n]={kinds:[...k],reason:[...new Set(why)],files:[...(residual.get(n)||[])]};}else map.set(n,provisional.get(n));}
+  return {files:transform(map,false),map,skipped,skippedDetails,profile:'generic-conservative',notes:[...notes]};
+}
+module.exports={rename,parseJS,walk};

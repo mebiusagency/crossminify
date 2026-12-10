@@ -1,0 +1,59 @@
+name: Validate and build
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env:
+      REQUIRE_REAL_ENGINES: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        shell: bash
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install --no-fund; fi
+      - run: npm run test:unit
+      - run: npm run test:integration
+        if: runner.os == 'Windows'
+      - name: Install Chromium
+        if: runner.os == 'Linux'
+        run: npx playwright install --with-deps chromium
+      - name: Browser and PHP regression tests
+        if: runner.os == 'Linux'
+        env:
+          REQUIRE_BROWSER: '1'
+          REQUIRE_PHP: '1'
+        run: |
+          php --version
+          npm run test:integration
+      - name: VS Code and Nu-Minify integration
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:vscode
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+      - name: Package test VSIX
+        if: runner.os == 'Linux'
+        run: npm run package -- --skip-license --out crossminify-test.vsix
+      - name: Upload candidate and dependency lock
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: crossminify-test-build
+          path: |
+            crossminify-test.vsix
+            package-lock.json
+          if-no-files-found: error
+          retention-days: 14

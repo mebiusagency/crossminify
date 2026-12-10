@@ -1,0 +1,67 @@
+name: Publish approved release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Exact package.json version to publish
+        required: true
+        type: string
+      approved:
+        description: I have validated the VSIX in VS Code and approved publication
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: marketplace-release
+  cancel-in-progress: false
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/main' && inputs.approved
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      REQUIRE_REAL_ENGINES: '1'
+      REQUIRE_BROWSER: '1'
+      REQUIRE_PHP: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Release gates
+        env:
+          APPROVED_VERSION: ${{ inputs.version }}
+        run: |
+          test -f package-lock.json
+          test -f LICENSE
+          node -e 'const p=require("./package.json"); if(p.version!==process.env.APPROVED_VERSION || p.publisher!=="mebiusagency" || !p.license || p.license==="UNLICENSED") process.exit(1)'
+      - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npx playwright install --with-deps chromium
+      - run: npm test
+      - run: xvfb-run -a npm run test:vscode
+      - run: npm run package -- --out crossminify.vsix
+      - uses: actions/upload-artifact@v4
+        with:
+          name: approved-vsix
+          path: crossminify.vsix
+          if-no-files-found: error
+  publish:
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: approved-vsix
+      - run: npx --no-install vsce publish --oidc --packagePath crossminify.vsix

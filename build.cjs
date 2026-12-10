@@ -1,0 +1,67 @@
+'use strict';
+const fs=require('node:fs/promises'), path=require('node:path');
+const {rename}=require('./rename.cjs');
+const {renameAssets}=require('./assets.cjs');
+const {scanMarkup}=require('./markup.cjs');
+const {phpKeys}=require('./php.cjs');
+const postcss=require('postcss'), valueParser=require('postcss-value-parser');
+function cssUrls(s){const out=[];const ast=postcss.parse(s);const read=(value,isImport=false)=>{const v=valueParser(value);v.walk(n=>{if(n.type==='function'&&n.value.toLowerCase()==='url'){const a=n.nodes.filter(x=>x.type!=='space'&&x.type!=='comment');out.push(a.length===1?a[0].value:valueParser.stringify(a));return false;}});if(isImport){const n=v.nodes.find(x=>x.type!=='space'&&x.type!=='comment');if(n?.type==='string')out.push(n.value);}};ast.walkDecls(d=>read(d.value));ast.walkAtRules('import',n=>read(n.params,true));return new Set(out);}
+function verifyCssUrls(before,after,p){const a=cssUrls(before),b=cssUrls(after);if(a.size!==b.size||[...a].some(x=>!b.has(x)))throw Error(`${p}: les URL CSS ont changé (build annulé).`);}
+const codeExt=new Set(['.css','.js','.mjs','.cjs','.html','.htm','.php']);
+const assetExt=new Set(['.svg','.png','.jpg','.jpeg','.webp','.avif','.gif','.ico','.woff','.woff2','.ttf','.otf','.mp4','.webm','.ogv','.mp3','.ogg','.wav','.bin','.kgl','.kgl1','.gz','.br','.json','.xml','.txt','.pdf','.webmanifest']);
+const auditExt=new Set(['.svg','.json','.xml','.txt','.webmanifest']);
+const denyNames=new Set(['package.json','package-lock.json','composer.json','composer.lock','readme.txt','license.txt','changelog.txt','debug.log']);
+const publicNames=new Set(['.htaccess','.well-known']);
+const suffix=p=>path.extname(p).toLowerCase();
+const copy=v=>JSON.parse(JSON.stringify(v??{}));
+function substitute(v,root){if(typeof v==='string')return v.replaceAll('${workspaceRoot}',root).replaceAll('${workspaceFolder}',root);if(Array.isArray(v))return v.map(x=>substitute(x,root));if(v&&typeof v==='object')return Object.fromEntries(Object.entries(v).map(([k,x])=>[k,substitute(x,root)]));return v;}
+const phpBlocks=s=>s.match(/<\?(?!xml\b)[\s\S]*?(?:\?>|$)/gi)??[];
+async function collect(root){const files=[],excluded=[];async function scan(dir){for(const x of (await fs.readdir(dir,{withFileTypes:true})).sort((a,b)=>a.name.localeCompare(b.name))){const f=path.join(dir,x.name),rel=path.relative(root,f);if(x.isSymbolicLink()||x.name==='node_modules'||x.name==='vendor'||(x.name.startsWith('.')&&!publicNames.has(x.name))){excluded.push(rel);continue;}if(x.isDirectory()){await scan(f);continue;}if(!x.isFile()){excluded.push(rel);continue;}const e=suffix(f);if(denyNames.has(x.name.toLowerCase())||/\.map(?:\.gz|\.br)?$/i.test(f)||/\.(?:css|js|html|php)\.(?:gz|br)$/i.test(f)||(!codeExt.has(e)&&!assetExt.has(e)&&x.name!=='.htaccess')){excluded.push(rel);continue;}files.push({f,rel,e});}}await scan(root);return {files,excluded};}
+function minifyOptions(settings,root){return {css:{...substitute(copy(settings.css),root),rebase:false,inline:['none']},js:copy(settings.js),html:copy(settings.html)};}
+function safeJS(options,ext,allow){const cfg=copy(options);if(!allow&&ext!=='.mjs'){cfg.toplevel=false;cfg.module=false;if(cfg.mangle&&typeof cfg.mangle==='object')cfg.mangle={...cfg.mangle,toplevel:false,properties:false};if(cfg.compress&&typeof cfg.compress==='object')cfg.compress={...cfg.compress,toplevel:false};}else if(!allow&&cfg.mangle&&typeof cfg.mangle==='object')cfg.mangle={...cfg.mangle,properties:false};return cfg;}
+
+async function build(root,out,engines,settings,log=()=>{}){
+  root=path.resolve(root);out=path.resolve(out);const outputRelative=path.relative(root,out);if(!outputRelative||(!outputRelative.startsWith('..'+path.sep)&&outputRelative!=='..'&&!path.isAbsolute(outputRelative)))throw Error('Output must be outside the source directory.');
+  const cfg=settings.cross||{};const {files,excluded}=await collect(root), byRel=new Map(files.map(f=>[f.rel,f]));
+  const opaqueInputs=excluded.filter(p=>/\.(?:tsx?|jsx|vue|svelte|astro|twig|jinja2?|mustache|hbs|erb|ejs|jsp|aspx|py|rb)$/i.test(p));
+  const cross={...cfg,opaqueInputs};
+  const aliases=new Map(), text=new Map(), sourceHashes=new Map();
+  const unique=new Set();for(const f of files){const n=f.rel.replaceAll('\\','/').toLowerCase();if(unique.has(n))throw Error('Case-insensitive path collision: '+f.rel);unique.add(n);}
+  const crypto=require('node:crypto'), hash=b=>crypto.createHash('sha256').update(b).digest('hex');
+  for(const f of files){const original=f.rel.replace(/\.min(?=\.(?:css|js|mjs|cjs|html|htm|php)$)/i,'');if(cfg.regenerateMinAliases&&original!==f.rel&&byRel.has(original)){aliases.set(f.rel,original);continue;}if(codeExt.has(f.e)||auditExt.has(f.e)||path.basename(f.rel)==='.htaccess'){const raw=await fs.readFile(f.f);const s=raw.toString('utf8');if(!Buffer.from(s,'utf8').equals(raw))throw Error(`${f.rel}: encodage non UTF-8.`);text.set(f.rel,s);sourceHashes.set(f.rel,hash(s));}}
+  if(![...text.keys()].some(p=>codeExt.has(suffix(p))))throw Error('Aucun fichier HTML/PHP/CSS/JS trouvé.');
+  for(const [p,s] of text)if(['.html','.htm','.php'].includes(suffix(p)))scanMarkup(s,t=>{if(t.attrs.some(a=>a.name==='integrity')&&t.attrs.some(a=>['src','href'].includes(a.name)&&a.value&&!/^(?:[a-z][\w+.-]*:|\/\/)/i.test(a.value)))throw Error(p+': local Subresource Integrity must be regenerated after minification.');});
+  // Audit opaque SVG and metadata too. Existing .min variants are regenerated from their original.
+  const asset=renameAssets(text,files.map(f=>f.rel),cross);const r=rename(asset.files,cross);for(const [p,s] of text)if(suffix(p)==='.php'&&JSON.stringify(phpBlocks(phpKeys(s,new Map([...r.map].filter(([k])=>(cfg.privateJsonKeys||[]).includes(k))),cfg.privatePhpJsonBindings||[])))!==JSON.stringify(phpBlocks(r.files.get(p))))throw Error(`${p}: PHP block changed; build cancelled.`); const notes=[...r.notes,...asset.notes];
+  const opts=minifyOptions(settings,root);
+  if(files.some(f=>f.e==='.bin')&&!files.some(f=>path.basename(f.rel)==='.htaccess'))notes.push('Aucun .htaccess dans les sources : si les .bin sont précompressés, vérifier Content-Encoding sur le serveur de production.');
+  if(!cfg.allowTopLevelMangle)notes.push('CrossMinify disables top-level/property mangling for classic scripts by default to protect cross-file globals.');
+  if(settings.css?.rebase!==false)notes.push('CSS : rebase=false imposé pour conserver les URL relatives dans une arborescence inchangée.');
+  if(opts.js.sourceMap||opts.css.sourceMap)throw Error('Source maps activées dans Nu-Minify : désactive-les pour ce build privé.');
+  const results=new Map();
+  const cssMin=(s,p,options=opts.css)=>{const cfg={...options,rebase:false,inline:['none'],sourceMap:false};const q=new engines.CleanCSS(cfg).minify(s);if(q.errors?.length)throw Error(`${p}: ${q.errors.join('; ')}`);if(q.warnings?.length)notes.push(`${p}: ${q.warnings.join('; ')}`);verifyCssUrls(s,q.styles,p);return q.styles;};
+  for(const [p,s] of r.files){const e=suffix(p);let value=s;
+    if(e==='.css')value=cssMin(s,p);
+    else if(['.js','.mjs','.cjs'].includes(e)){const q=await engines.terser.minify(s,safeJS(opts.js,e,cfg.allowTopLevelMangle));if(typeof q.code!=='string')throw Error(`${p}: Terser n'a pas produit de code.`);value=q.code;}
+    else if(['.html','.htm','.php'].includes(e)){
+      const php=phpBlocks(s);if(e==='.php'&&!/<(?:!doctype\s+html|html\b)/i.test(s)){notes.push(`${p}: fragment PHP conservé sans minification HTML (évite l'ajout ou la fermeture de balises).`);value=s;}
+      else{const h={...opts.html};for(const k of ['ignoreCustomFragments','ignoreCustomComments','customEventAttributes','customAttrAssign','customAttrSurround'])if(Array.isArray(h[k]))h[k]=h[k].map(x=>typeof x==='string'?new RegExp(x):x);
+        h.ignoreCustomFragments=[...(h.ignoreCustomFragments??[]),/<\?[\s\S]*?(?:\?>|$)/g];
+        if(h.minifyCSS===true)h.minifyCSS={...opts.css,rebase:false,inline:['none']};else if(h.minifyCSS&&typeof h.minifyCSS==='object')h.minifyCSS={...h.minifyCSS,rebase:false,inline:['none']};
+        if(h.minifyJS===true)h.minifyJS=safeJS(opts.js,'.js',cfg.allowTopLevelMangle);else if(h.minifyJS&&typeof h.minifyJS==='object')h.minifyJS=safeJS(h.minifyJS,'.js',cfg.allowTopLevelMangle);
+        value=await engines.htmlMinify(s,h);
+        if(JSON.stringify(phpBlocks(value))!==JSON.stringify(php))throw Error(`${p}: les fragments PHP ont changé; build annulé.`);
+      }
+    }
+    // Never publish source map directives, even if input already contains one.
+    if(codeExt.has(e)&&/sourceMappingURL\s*=/.test(value))throw Error(`${p}: référence à une source map détectée.`);
+    results.set(p,value);log(`${p} (${Buffer.byteLength(s)} → ${Buffer.byteLength(value)} octets)`);
+  }
+  // Verify original sources still match what we analyzed before generating any output.
+  for(const [p,h] of sourceHashes){if(hash(await fs.readFile(path.join(root,p),'utf8'))!==h)throw Error(`${p}: source modifiée durant le build; relance la commande.`);}
+  await fs.mkdir(out,{recursive:false});
+  try{for(const f of files){const dest=path.join(out,asset.map.get(f.rel.replaceAll('\\','/'))||f.rel);await fs.mkdir(path.dirname(dest),{recursive:true});if(aliases.has(f.rel)){await fs.writeFile(dest,results.get(aliases.get(f.rel)),'utf8');}else if(results.has(f.rel)&&(codeExt.has(f.e)||r.files.get(f.rel)!==text.get(f.rel))){await fs.writeFile(dest,results.get(f.rel),'utf8');}else{await fs.copyFile(f.f,dest);}}
+  }catch(e){await fs.rm(out,{recursive:true,force:true});throw e;}
+  return {renamed:r.map.size,skipped:r.skipped,skippedDetails:r.skippedDetails,profile:r.profile,notes,excluded,aliases:[...aliases],files:files.length,map:Object.fromEntries(r.map),renamedFiles:asset.map.size,fileMap:Object.fromEntries(asset.map),skippedFiles:asset.skipped};
+}
+module.exports={build,collect,minifyOptions,verifyCssUrls};

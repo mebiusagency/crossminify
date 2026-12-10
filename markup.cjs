@@ -1,0 +1,46 @@
+'use strict';
+// Offset-preserving scanner for static HTML/SVG/PHP templates. It is not a DOM parser.
+// Unsupported constructs are reported instead of guessing at their meaning.
+const rawTags=new Set(['script','style','textarea','title','xmp','iframe','noembed','noframes','plaintext']);
+const tagName=/^[A-Za-z][A-Za-z0-9:_-]*/;
+function scanMarkup(source, fn, opaque=()=>{}) {
+  let i=0;
+  while((i=source.indexOf('<',i))!==-1){
+    const start=i;
+    if(source.startsWith('<!--',i)){let end=source.indexOf('-->',i+4);i=end<0?source.length:end+3;continue;}
+    if(source.startsWith('<?',i)){let end=source.indexOf('?>',i+2);i=end<0?source.length:end+2;opaque(/^<\?xml\b/i.test(source.slice(start,i))?'xml':'php',source.slice(start,i));continue;}
+    if(source.startsWith('<![CDATA[',i)){let end=source.indexOf(']]>',i+9);i=end<0?source.length:end+3;opaque('cdata',source.slice(start,i));continue;}
+    if(source[i+1]==='!'||source[i+1]==='/'){const end=source.indexOf('>',i+2);i=end<0?source.length:end+1;continue;}
+    const m=tagName.exec(source.slice(i+1));if(!m){i++;continue;}
+    const name=m[0].toLowerCase();i+=1+m[0].length;const attrs=[];let dynamic=false,closed=false;
+    while(i<source.length){
+      while(i<source.length&&/\s/.test(source[i]))i++;
+      if(source[i]==='>'){i++;closed=true;break;}
+      if(source.startsWith('/>',i)){i+=2;closed=true;break;}
+      if(source.startsWith('<?',i)){const end=source.indexOf('?>',i+2);i=end<0?source.length:end+2;dynamic=true;continue;}
+      const a=/^[^\s=<>/"'`]+/.exec(source.slice(i));if(!a){dynamic=true;i++;continue;}
+      const attrStart=i, attrName=a[0];i+=attrName.length;
+      while(i<source.length&&/\s/.test(source[i]))i++;
+      let value=null,valueStart=null,valueEnd=null,quote='';
+      if(source[i]==='='){
+        i++;while(i<source.length&&/\s/.test(source[i]))i++;
+        if(source[i]==='"'||source[i]==="'"){
+          quote=source[i++];valueStart=i;
+          while(i<source.length&&source[i]!==quote){if(source.startsWith('<?',i)){const end=source.indexOf('?>',i+2);i=end<0?source.length:end+2;continue;}i++;}
+          valueEnd=i;value=source.slice(valueStart,i);if(source[i]===quote)i++;else dynamic=true;
+        }else{
+          valueStart=i;while(i<source.length&&!/[\s>]/.test(source[i]))i++;valueEnd=i;value=source.slice(valueStart,i);
+        }
+      }
+      attrs.push({name:attrName.toLowerCase(),rawName:attrName,start:attrStart,end:attrStart+attrName.length,value,valueStart,valueEnd,quote});
+    }
+    if(!closed){opaque('malformed',source.slice(start));break;}
+    const tag={name,start,end:i,attrs,dynamic};fn(tag);
+    if(rawTags.has(name)){
+      const re=new RegExp('</'+name+'(?=[\\s>/])','gi');re.lastIndex=i;const end=re.exec(source);const finish=end?end.index:source.length;
+      opaque(name,source.slice(i,finish),tag,i);i=finish;
+    }
+  }
+}
+function edits(source,changes){const sorted=[...changes].sort((a,b)=>b[0]-a[0]);let end=source.length;for(const [a,b,v] of sorted){if(a<0||b<a||b>end)throw Error('Overlapping source edits');source=source.slice(0,a)+v+source.slice(b);end=a;}return source;}
+module.exports={scanMarkup,edits};

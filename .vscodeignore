@@ -1,0 +1,11 @@
+.github/**
+tests/**
+scripts/**
+docs/**
+.gitignore
+AGENTS.md
+.vscode/**
+*.vsix
+*.report.json
+
+.vscode-test/**

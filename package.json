@@ -1,0 +1,203 @@
+{
+  "name": "crossminify",
+  "displayName": "CrossMinify",
+  "description": "Cross-file mangling and project-wide minification using Nu-Minify settings.",
+  "version": "0.4.0",
+  "publisher": "mebiusagency",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other",
+    "Formatters"
+  ],
+  "main": "./extension.cjs",
+  "activationEvents": [
+    "onCommand:crossminify.projectMinify"
+  ],
+  "extensionDependencies": [
+    "emapco.nu-minify"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "crossminify.projectMinify",
+        "title": "CrossMinify: Obfuscate & Minify Project"
+      }
+    ],
+    "configuration": {
+      "title": "CrossMinify",
+      "properties": {
+        "crossminify.options": {
+          "type": "object",
+          "default": {},
+          "additionalProperties": false,
+          "description": "Options for project-wide transforms. Keep defaults unless the project has been audited.",
+          "properties": {
+            "keepIdentifiers": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
+            },
+            "renamePublicIds": {
+              "type": "boolean",
+              "default": false
+            },
+            "assumeClosedWorld": {
+              "type": "boolean",
+              "default": false
+            },
+            "privateDataAttributes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
+            },
+            "privateFontFamilies": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
+            },
+            "privateJsonKeys": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
+            },
+            "privateJsonFiles": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
+            },
+            "privateJsonBindings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
+            },
+            "jsonKeyAttributes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
+            },
+            "privateAssets": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
+            },
+            "assetUrlAttributes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
+            },
+            "regenerateMinAliases": {
+              "type": "boolean",
+              "default": false
+            },
+            "allowTopLevelMangle": {
+              "type": "boolean",
+              "default": false
+            },
+            "idValueAttributes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
+            },
+            "privateIdBindings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
+            },
+            "privateIdKeyObjects": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
+            },
+            "trustedSelectorBindings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
+            },
+            "privatePhpJsonBindings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
+            }
+          }
+        }
+      }
+    }
+  },
+  "license": "UNLICENSED",
+  "extensionKind": [
+    "workspace"
+  ],
+  "author": {
+    "name": "MEBIUS Agency",
+    "url": "https://mebius.cc"
+  },
+  "icon": "icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mebiusagency/crossminify.git"
+  },
+  "homepage": "https://github.com/mebiusagency/crossminify#readme",
+  "bugs": {
+    "url": "https://github.com/mebiusagency/crossminify/issues"
+  },
+  "keywords": [
+    "minification",
+    "obfuscation",
+    "mangling",
+    "css",
+    "javascript",
+    "html",
+    "php"
+  ],
+  "scripts": {
+    "test": "node --test tests/*.test.cjs",
+    "test:integration": "node --test tests/integration.test.cjs",
+    "package": "vsce package",
+    "test:unit": "node --test tests/rename.test.cjs tests/build.test.cjs",
+    "test:vscode": "node scripts/vscode-smoke.cjs"
+  },
+  "dependencies": {
+    "acorn": "8.15.0",
+    "postcss": "8.5.6",
+    "postcss-selector-parser": "6.1.2",
+    "postcss-value-parser": "4.2.0"
+  },
+  "devDependencies": {
+    "clean-css": "5.3.3",
+    "terser": "5.46.0",
+    "html-minifier": "4.0.0",
+    "@vscode/vsce": "4.1.1",
+    "@vscode/test-electron": "2.5.2",
+    "playwright": "1.56.1"
+  }
+}
