@@ -26,4 +26,22 @@ Reviewed emapco/Nu-Minify 0.5.4 public package.json and extension.js (https://gi
 
 ## Open inputs
 
-User's effective Nu-Minify settings and project overrides; license; HTML engine decision after audit; exact feature parity for optional file-level commands. No code migration, publication or change to main in this audit commit.
+User settings have been supplied and reviewed in the development conversation. Project-specific overrides, if any, remain unverified. License, final HTML engine/version selection, and optional file-level command parity remain open. No publication or change to main.
+
+## Configuration audit — migration requirements (2026-12-10)
+
+Do not store the original personal VS Code configuration. Retain the following generalized requirements:
+
+- CSS: provide a conservative default and an opt-in level-2 optimization profile. Preserve zero units and numerical precision; do not remove apparently unused at-rules. Regression-test modern color syntax in border shorthands and preserve relative URL graphs. Retain the existing no-rebase/no-import-inlining invariant for project builds, including inline styles. Avoid network fetches.
+- JavaScript: support multi-pass compression, reduction/collapse of variables, and configurable development constants. Do not define project-specific constants globally by default. Keep unsafe optimizations disabled, console calls intact and property mangling off unless explicitly enabled and cross-file consistency is established. Global names in classic scripts must remain stable by default. Normalize legacy quote-style strings to Terser's numeric format and prefer modern format options; force inline-script escaping when embedding in markup. Verify modern JavaScript syntax in both external and embedded scripts.
+- HTML/PHP: preserve significant whitespace and PHP source blocks; do not remove empty elements or optional tags by default. Verify comment/license preservation policy, attribute semantics, inline scripts/styles and rendered PHP. Unknown templates require conservative handling.
+- HTML engine candidates: evaluate patched html-minifier >=5.0.1 and html-minifier-next >=9.1.2 against the current baseline. These are minimum versions addressing GHSA-9wmg-23wv-h297, not a blanket security guarantee. Also cover escaped JSON script content (GHSA-34rq-ghfm-r98r). Do not select solely on size or latest version; check registry metadata, supported Node/VS Code runtime, license, production audit and behavior tests. HTML engines must delegate inline CSS/JS minification to the selected locked engines, not silently use older embedded engines.
+- Native settings: expose common booleans, enums, numbers and editable string arrays individually, with resource scope for project overrides. Advanced engine configuration is optional. Exclude from transformation and omit from build must remain distinct. Preserve referenced resources and identifier consistency across excluded files. Validate glob patterns and avoid unsafe defaults.
+- Migration/import is explicit, one-time and transparent; never depend on the presence of Nu-Minify after migration. Report ignored or overridden options. Keep the existing green branch as the benchmark.
+- Verify with generic synthetic regression fixtures, then private real-site comparison. Compare output sizes (raw and gzip), DOM and computed styles, executable behavior and resource graph. A size increase from a safety guard is not silently accepted.
+
+References:
+- https://terser.org/docs/options/
+- https://github.com/clean-css/clean-css
+- https://github.com/advisories/GHSA-9wmg-23wv-h297
+- https://github.com/advisories/GHSA-34rq-ghfm-r98r

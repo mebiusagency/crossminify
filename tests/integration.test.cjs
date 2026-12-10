@@ -15,3 +15,25 @@ async function serve(root){const types={'.html':'text/html','.css':'text/css','.
 test('real minifiers preserve files, import/URL graph and source', {skip:!engines}, async t=>{const{root,out,files}=await fixture(t);const r=await build(root,out,engines,settings);assert.equal(r.renamedFiles,3,JSON.stringify(r.skippedFiles));assert(r.renamed>=3);for(const [p,s] of Object.entries(files))assert.equal(await fs.readFile(path.join(root,p),'utf8'),s);const html=await fs.readFile(path.join(out,'index.html'),'utf8');assert(html.includes(r.fileMap['styles/theme.css']+'?v=1'));const css=await fs.readFile(path.join(out,r.fileMap['styles/theme.css']),'utf8');assert(css.includes('base.css'));assert(css.includes('../'+r.fileMap['assets/banner.svg']));assert.equal(await fs.readFile(path.join(out,r.fileMap['assets/banner.svg']),'utf8'),files['assets/banner.svg']);});
 test('Chromium behavior, computed styles, module imports and resource loading match', {skip:!engines||!playwright||process.env.REQUIRE_BROWSER!=='1'}, async t=>{const{root,out}=await fixture(t);await build(root,out,engines,settings);const a=await serve(root),b=await serve(out);t.after(()=>Promise.all([a.close(),b.close()]));const browser=await playwright.chromium.launch({headless:true});t.after(()=>browser.close());async function check(s){const page=await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(String(e)));await page.goto(s.url,{waitUntil:'networkidle'});const panel=page.getByText('Closed');assert.equal(await panel.evaluate(e=>getComputedStyle(e).color),'rgb(255, 0, 0)');await page.getByRole('button',{name:'Open'}).click();await page.getByText('Opened').waitFor();assert.equal(await page.getByText('Opened').evaluate(e=>getComputedStyle(e).color),'rgb(0, 128, 0)');assert(await page.locator('img').evaluate(e=>e.complete&&e.naturalWidth===10));assert.deepEqual(errors,[]);assert.deepEqual(s.missing.filter(p=>p!=='/favicon.ico'),[]);await page.close();}await check(a);await check(b);});
 test('PHP lint and real HTML minification preserve PHP execution', {skip:!engines||process.env.REQUIRE_PHP!=='1'}, async t=>{const{root,out}=await fixture(t);const php='<!doctype html><html><body><?php $dictionary=json_decode(file_get_contents(__DIR__."/strings.json"), true); ?><p data-copy="greetingKey"><?= $dictionary["greetingKey"] ?></p></body></html>';await fs.writeFile(path.join(root,'index.php'),php);await fs.writeFile(path.join(root,'strings.json'),'{"greetingKey":"Hello from PHP"}');const r=await build(root,out,engines,{...settings,cross:{assumeClosedWorld:true,privateJsonKeys:['greetingKey'],privateJsonFiles:['strings.json'],privatePhpJsonBindings:['dictionary'],jsonKeyAttributes:['data-copy']}});assert(r.map.greetingKey);execFileSync('php',['-l',path.join(out,'index.php')]);const result=execFileSync('php',[path.join(out,'index.php')],{encoding:'utf8'});assert(result.includes('Hello from PHP'));assert(!result.includes('greetingKey'));});
+
+test('real CSS level-2 optimization preserves modern border color and numeric precision', {skip:!engines}, async t=>{
+  const {root,out}=await fixture(t);
+  await fs.writeFile(path.join(root,'styles','modern.css'),'.modernPanel { border: 1px solid oklch(60% .2 30); width: 1.23456789px; transform: translateX(0px); }');
+  await build(root,out,engines,{...settings,css:{compatibility:'*,-properties.zeroUnits',level:{1:{replaceZeroUnits:false,roundingPrecision:false},2:{skipProperties:['border']}}}});
+  const css=await fs.readFile(path.join(out,'styles','modern.css'),'utf8');
+  const ast=require('postcss').parse(css,{map:false});
+  const declarations=new Map();ast.walkDecls(d=>declarations.set(d.prop,d.value));
+  assert.match(declarations.get('border')||'',/oklch\(/i);
+  assert.equal(declarations.get('width'),'1.23456789px');
+});
+test('real multipass JS compression preserves observable behavior and explicit build definitions', {skip:!engines}, async t=>{
+  const {root,out}=await fixture(t);
+  const source='const inputValue=7; const intermediate=inputValue*3; globalThis.answer=__BUILD_DEBUG__ ? -1 : intermediate+2;';
+  await fs.writeFile(path.join(root,'scripts','calculation.js'),source);
+  await build(root,out,engines,{...settings,js:{mangle:true,compress:{passes:3,collapse_vars:true,reduce_vars:true,unsafe:false,global_defs:{__BUILD_DEBUG__:false}}}});
+  const output=await fs.readFile(path.join(out,'scripts','calculation.js'),'utf8');
+  const vm=require('node:vm');const before={__BUILD_DEBUG__:false},after={};
+  vm.runInNewContext(source,before);vm.runInNewContext(output,after);
+  assert.equal(after.answer,before.answer);assert.equal(after.answer,23);
+  assert(!output.includes('__BUILD_DEBUG__'));
+});
