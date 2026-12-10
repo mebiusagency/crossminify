@@ -20,3 +20,5 @@
 - [ ] Review release branch and obtain explicit approval before merge or making repository public.
 - [ ] Configure Marketplace Trusted Publishing for the exact repository and publish workflow.
 - [ ] Explicit approval for the actual publication. No automatic release on ordinary pushes.
+
+- [ ] Verify the actual installed package against the minimum VS Code version on Linux; expand minimum-version coverage if platform-specific issues are found. Check packaged top-level entries against an explicit allowlist.

@@ -62,3 +62,5 @@ This candidate is not yet a public release. The previous internal version remain
 
 - Add native per-category path controls for images, fonts, video, audio, binary, code and data. Disabled categories retain their original paths; no re-encoding is introduced.
 - Respect excluded server configuration during automatic asset selection.
+
+- Test installed Linux candidate against the minimum declared VS Code version and verify installed package content against an explicit allowlist.

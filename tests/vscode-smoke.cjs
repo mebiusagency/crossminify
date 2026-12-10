@@ -3,6 +3,14 @@ const assert=require('node:assert/strict'),vscode=require('vscode'),path=require
 exports.run=async()=>{
   const extension=vscode.extensions.getExtension('mebiusagency.crossminify');assert(extension);await extension.activate();
   const commands=await vscode.commands.getCommands(true);assert(commands.includes('crossminify.projectMinify'));assert(commands.includes('crossminify.openSettings'));assert(!vscode.extensions.getExtension('emapco.nu-minify'));
+  console.log('CrossMinify host: VS Code '+vscode.version+', Node '+process.version+', '+process.platform+'-'+process.arch);
+  // Installed candidate must not contain project fixtures, development code or reports.
+  if(process.env.CROSSMINIFY_PACKAGED_SMOKE==='1'){
+    const allowed=new Set(['node_modules','package.json','README.md','CHANGELOG.md','LICENSE','LICENSE.md','icon.png','extension.cjs','build.cjs','rename.cjs','assets.cjs','settings.cjs','markup.cjs','php.cjs','engines.cjs','json.cjs','static-paths.cjs','css-math.cjs','svg.cjs','report.cjs','integrity.cjs','script-mode.cjs']);
+    const entries=await fs.readdir(extension.extensionPath);
+    assert.deepEqual(entries.filter(name=>!allowed.has(name)),[],'Unexpected top-level packaged files');
+    for(const name of ['build.cjs','extension.cjs','report.cjs','settings.cjs','node_modules'])assert(entries.includes(name),'Missing package entry: '+name);
+  }
   const root=vscode.workspace.workspaceFolders[0].uri.fsPath;
   const source='<!doctype html><html><body><div class="testPanel">Hello</div></body></html>';
   await fs.writeFile(path.join(root,'index.html'),source);await fs.writeFile(path.join(root,'style.css'),'.testPanel{color:red}');

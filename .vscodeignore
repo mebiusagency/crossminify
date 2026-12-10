@@ -9,3 +9,9 @@ AGENTS.md
 *.report.json
 
 .vscode-test/**
+
+research-output/**
+CONTRIBUTING.md
+*.zip
+.env
+.env.*
