@@ -19,7 +19,7 @@ concurrency:
 jobs:
   validate:
     if: github.ref == 'refs/heads/main' && inputs.approved
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
       REQUIRE_REAL_ENGINES: '1'
@@ -50,7 +50,7 @@ jobs:
           if-no-files-found: error
   publish:
     needs: validate
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       id-token: write

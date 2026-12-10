@@ -11,9 +11,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-24.04, windows-2022, macos-15]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 30
     env:
       REQUIRE_REAL_ENGINES: '1'
     steps:
@@ -25,35 +25,59 @@ jobs:
         shell: bash
         run: |
           if [ -f package-lock.json ]; then npm ci; else npm install --no-fund; fi
+      - name: Save dependency lock for review
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-lock
+          path: package-lock.json
+          if-no-files-found: error
       - run: npm run test:unit
-      - run: npm run test:integration
-        if: runner.os == 'Windows'
-      - name: Install Chromium
+      - name: Real minifier integration
+        run: npm run test:integration
+      - name: Install Chromium (Linux)
         if: runner.os == 'Linux'
         run: npx playwright install --with-deps chromium
-      - name: Browser and PHP regression tests
-        if: runner.os == 'Linux'
+      - name: Install Chromium (Windows and macOS)
+        if: runner.os != 'Linux'
+        run: npx playwright install chromium
+      - name: Browser behavior regression
         env:
           REQUIRE_BROWSER: '1'
+        run: npm run test:integration
+      - name: PHP regression
+        if: runner.os == 'Linux'
+        env:
           REQUIRE_PHP: '1'
         run: |
           php --version
           npm run test:integration
-      - name: VS Code and Nu-Minify integration
+      - name: VS Code and Nu-Minify integration (Linux)
         if: runner.os == 'Linux'
         run: xvfb-run -a npm run test:vscode
+      - name: VS Code and Nu-Minify integration (Windows and macOS)
+        if: runner.os != 'Linux'
+        run: npm run test:vscode
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
-      - name: Package test VSIX
-        if: runner.os == 'Linux'
-        run: npm run package -- --skip-license --out crossminify-test.vsix
-      - name: Upload candidate and dependency lock
-        if: runner.os == 'Linux'
+  package:
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: dependency-lock
+      - run: npm ci
+      - run: npm run package -- --skip-license --out crossminify-test.vsix
+      - name: Upload validated candidate
         uses: actions/upload-artifact@v4
         with:
           name: crossminify-test-build
-          path: |
-            crossminify-test.vsix
-            package-lock.json
+          path: crossminify-test.vsix
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30

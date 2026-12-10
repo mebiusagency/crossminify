@@ -71,16 +71,9 @@ Obfuscation makes code harder to read; it is **not encryption or protection for 
 
 The extension loads minifier packages from the installed Nu-Minify extension. That is an integration with its installed implementation, not a stable public Nu-Minify API. Compatibility is tested against a specific version and may require updates when Nu-Minify changes. VS Code Desktop and trusted local folders only; remote/web workspaces are not supported.
 
-## Development and verification
+## Development
 
-```sh
-npm install
-npm run test:unit
-npm run test:integration
-npm run package -- --skip-license
-```
-
-GitHub Actions runs unit tests and real-engine integration tests on Linux and Windows, Chromium behavior tests and a VS Code/Nu-Minify host smoke test on Linux, and produces a VSIX artifact. The publishing workflow is manual, requires a locked dependency tree, an approved license, the exact version, and explicit release approval.
+For development, tests and packaging, see [CONTRIBUTING.md](https://github.com/mebiusagency/crossminify/blob/main/CONTRIBUTING.md). No separate Node.js or npm installation is required to use the installed extension.
 
 ## License
 
