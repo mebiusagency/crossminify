@@ -27,7 +27,7 @@ test('native private directory lists and advanced contracts merge without duplic
   assert.deepEqual(s.cross.privateDirectoryFamilies,['media/first','media/second']);
 });
 test('malformed native and advanced settings fail with actionable setting names',()=>{
-  for(const [o,key] of [[{'advanced.css':null},'advanced.css'],[{'obfuscation.privateAssets':'asset.png'},'obfuscation.privateAssets'],[{'minification.json':'true'},'minification.json'],[{options:{privateJsonKeys:'name'}},'privateJsonKeys'],[{options:{typo:true}},'typo']])assert.throws(()=>readSettings(config(o)),new RegExp(key.replaceAll('.','\\.')));
+  for(const [o,key] of [[{'advanced.css':null},'advanced.css'],[{'obfuscation.privateAssets':'asset.png'},'obfuscation.privateAssets'],[{'minification.json':'true'},'minification.json'],[{options:{privateJsonKeys:'name'}},'privateJsonKeys'],[{options:{typo:true}},'typo']])assert.throws(()=>readSettings(config(o)),new RegExp(key.replaceAll('.','\\.')),key);
 });
 test('every advanced compatibility contract has a concise explanation',()=>{
   const p=require('../package.json');const contracts=p.contributes.configuration.find(g=>g.title==='Advanced').properties['crossminify.options'].properties;

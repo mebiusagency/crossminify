@@ -8,6 +8,12 @@ function readSettings(config){
     if(!valid)throw Error('Invalid setting crossminify.'+k+': expected '+(Array.isArray(d)?'a list of non-empty strings':plain(d)?'an object':typeof d)+'.');
     return value;
   };
+  // Validate all visible settings, including those belonging to disabled features.
+  // This avoids silently carrying invalid configuration into a later build.
+  for(const group of require('./package.json').contributes.configuration)for(const [key,schema] of Object.entries(group.properties)){
+    const value=get(key.slice('crossminify.'.length),schema.default);
+    if(schema.enum&&!schema.enum.includes(value))throw Error('Invalid setting '+key+': expected one of '+schema.enum.join(', ')+'.');
+  }
   const profile=get('profile','balanced');
   if(!['safe','balanced','advanced'].includes(profile))throw Error('Invalid optimization profile.');
   const advanced=profile==='advanced',safe=profile==='safe';
