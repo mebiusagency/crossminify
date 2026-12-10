@@ -25,6 +25,8 @@ The generated directory is a sibling of the source directory. The report (`*.rep
 
 ## Configuration
 
+Start with the Balanced profile. Each visual setting explains its purpose, includes a short example where useful, and identifies important risks. Language-specific settings can follow the profile or override it. Advanced JSON engine options take precedence over the visual options, except for integrity constraints. Local JavaScript mangling is distinct from cross-file identifier renaming. Disabling one does not disable the other.
+
 Open VS Code Settings and search for `@ext:mebiusagency.crossminify`. Choose a profile, enable or disable minification by language, configure identifier and file renaming, and add preservation patterns. Advanced engine options are available in `crossminify.advanced.css`, `crossminify.advanced.javascript` and `crossminify.advanced.html`. Matching supported files are copied unchanged; cross-file renaming is conservatively disabled for that build. CSS URL rebasing and import inlining are disabled to preserve paths; source maps are rejected. By default, top-level and property mangling are restricted to avoid breaking shared globals in classic scripts. Existing `.min` copies are regenerated only when explicitly enabled.
 
 Additional compatibility contracts are under `crossminify.options` in workspace settings. Start with defaults. The options below are explicit contracts about your project; enable them only after auditing how names are consumed.

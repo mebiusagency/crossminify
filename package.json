@@ -31,7 +31,6 @@
             "type": "string",
             "default": "balanced",
             "scope": "resource",
-            "description": "Select an optimization profile. Explicit advanced options override profile defaults.",
             "enum": [
               "safe",
               "balanced",
@@ -41,7 +40,8 @@
               "Conservative transformations.",
               "Recommended balance of size and compatibility.",
               "More compression; validate your project before deployment."
-            ]
+            ],
+            "markdownDescription": "Choose how much optimization to apply. **Balanced** is recommended for most websites. Safe reduces the number of transformations; Advanced applies stronger CSS and JavaScript compression. Explicit language settings and advanced JSON options can override the profile. Always test your production build."
           }
         }
       },
@@ -53,106 +53,199 @@
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "description": "Minify HTML files."
+            "markdownDescription": "Reduce HTML size by removing unnecessary whitespace and markup syntax. Disabling this setting stops HTML minification, not cross-file identifier renaming."
           },
           "crossminify.minification.php": {
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "description": "Minify HTML markup in full PHP documents without changing PHP code."
+            "markdownDescription": "Minify the HTML markup in complete PHP documents. PHP instructions are preserved during HTML minification. Separately configured cross-file key renaming may still update recognized PHP references."
           },
           "crossminify.minification.css": {
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "description": "Minify CSS, including embedded styles when enabled."
+            "markdownDescription": "Reduce CSS size by removing unnecessary syntax and optimizing declarations. Example: `color: red;` becomes `color:red`. Also controls minification of CSS embedded in HTML and PHP."
           },
           "crossminify.minification.javascript": {
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "description": "Minify JavaScript, including embedded scripts when enabled."
+            "markdownDescription": "Reduce JavaScript size by simplifying expressions and removing unnecessary code. Also controls minification of embedded scripts and event handlers in HTML and PHP."
+          }
+        }
+      },
+      {
+        "title": "CSS",
+        "order": 3,
+        "properties": {
+          "crossminify.css.optimization": {
+            "type": "string",
+            "enum": [
+              "profile",
+              "standard",
+              "advanced"
+            ],
+            "default": "profile",
+            "scope": "resource",
+            "enumDescriptions": [
+              "Use the selected optimization profile.",
+              "Optimize individual declarations.",
+              "Also optimize and merge compatible rules."
+            ],
+            "markdownDescription": "Choose how deeply CSS is optimized. Advanced can merge repeated rules to reduce size; test the resulting styles. URL paths, numerical precision and modern border colors are protected by the default configuration."
+          }
+        }
+      },
+      {
+        "title": "JavaScript",
+        "order": 4,
+        "properties": {
+          "crossminify.javascript.compression": {
+            "type": "string",
+            "enum": [
+              "profile",
+              "standard",
+              "thorough"
+            ],
+            "default": "profile",
+            "scope": "resource",
+            "enumDescriptions": [
+              "Use the selected optimization profile.",
+              "One compression pass.",
+              "Three compression passes with additional variable optimization."
+            ],
+            "markdownDescription": "Choose the amount of JavaScript compression. Thorough may produce smaller code but takes longer to build."
+          },
+          "crossminify.javascript.renameLocalVariables": {
+            "type": "boolean",
+            "default": true,
+            "scope": "resource",
+            "markdownDescription": "Shorten local variable and function names where Terser can do so. Example: `function area(width) { return width * width; }` may become `function area(n){return n*n}`. This makes code smaller and harder to read. Global names in classic scripts are protected by default."
+          },
+          "crossminify.javascript.removeConsole": {
+            "type": "boolean",
+            "default": false,
+            "scope": "resource",
+            "markdownDescription": "Remove calls such as `console.log(message)`. Keep disabled if logging is needed or its arguments have side effects."
+          }
+        }
+      },
+      {
+        "title": "HTML",
+        "order": 5,
+        "properties": {
+          "crossminify.html.comments": {
+            "type": "string",
+            "enum": [
+              "profile",
+              "keep",
+              "remove"
+            ],
+            "default": "profile",
+            "scope": "resource",
+            "enumDescriptions": [
+              "Use the selected optimization profile.",
+              "Keep HTML comments.",
+              "Remove ordinary HTML comments."
+            ],
+            "markdownDescription": "Remove comments such as `<!-- Section -->` from the generated HTML. Conditional or protected comments may be retained."
+          },
+          "crossminify.html.attributeQuotes": {
+            "type": "string",
+            "enum": [
+              "profile",
+              "keep",
+              "remove"
+            ],
+            "default": "profile",
+            "scope": "resource",
+            "enumDescriptions": [
+              "Use the selected optimization profile.",
+              "Keep attribute quotes.",
+              "Remove optional attribute quotes."
+            ],
+            "markdownDescription": "Reduce markup by removing quotes only where HTML syntax permits it. Example: `class=\"card\"` becomes `class=card`."
           }
         }
       },
       {
         "title": "Obfuscation",
-        "order": 3,
+        "order": 6,
         "properties": {
           "crossminify.obfuscation.identifiers": {
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "description": "Rename supported identifiers consistently across files."
+            "markdownDescription": "Rename supported identifiers consistently across HTML, CSS and JavaScript. Example: `.productCard` becomes `.m0` in the stylesheet, markup and recognized DOM selectors. Ambiguous names are preserved. This is not encryption."
           },
           "crossminify.obfuscation.fileRenaming": {
             "type": "boolean",
             "default": false,
             "scope": "resource",
-            "description": "Rename explicitly selected internal files and their recognized references."
+            "markdownDescription": "Rename files selected in **Private Assets** and update recognized internal references. Example: `images/banner.png` becomes `images/f0.png`. Public URLs and unresolved references are not safe to rename."
           },
           "crossminify.obfuscation.privateAssets": {
             "type": "array",
             "default": [],
             "scope": "resource",
-            "description": "Root-relative file paths eligible for internal file renaming.",
             "items": {
               "type": "string"
-            }
+            },
+            "markdownDescription": "Select internal files eligible for renaming. Example: `images/banner.png`. Use paths relative to your project, with `/` separators. Only used when File Renaming is enabled."
           },
           "crossminify.obfuscation.keepIdentifiers": {
             "type": "array",
             "default": [],
             "scope": "resource",
-            "description": "Identifiers to preserve throughout the project.",
             "items": {
               "type": "string"
-            }
+            },
+            "markdownDescription": "Keep names used by external code, public links or other consumers. Example: `checkoutButton` or `--brand-color`. Enter the exact name, without a leading `.` or `#`."
           }
         }
       },
       {
         "title": "Exclusions",
-        "order": 4,
+        "order": 7,
         "properties": {
           "crossminify.exclusions.preserve": {
             "type": "array",
             "default": [],
             "scope": "resource",
-            "description": "Copy matching supported files unchanged. Use root-relative paths or glob patterns. Matching files conservatively disable cross-file renaming for this build.",
             "items": {
               "type": "string"
-            }
+            },
+            "markdownDescription": "Copy matching supported files unchanged. Examples: `scripts/vendor.js`, `assets/**`, `**/*.min.js`. This does not omit files from the build. Currently, any matching file disables cross-file renaming for the entire build to protect references."
           }
         }
       },
       {
         "title": "Advanced",
-        "order": 5,
+        "order": 8,
         "properties": {
           "crossminify.advanced.css": {
             "type": "object",
             "default": {},
             "scope": "resource",
-            "description": "Advanced Clean-CSS options. Edit in settings.json."
+            "markdownDescription": "Fine-tune [Clean-CSS options](https://github.com/clean-css/clean-css#minify-method). JSON options override visual settings, except project integrity constraints such as URL rebasing and import inlining."
           },
           "crossminify.advanced.javascript": {
             "type": "object",
             "default": {},
             "scope": "resource",
-            "description": "Advanced Terser options. Edit in settings.json."
+            "markdownDescription": "Fine-tune [Terser options](https://terser.org/docs/options/). JSON options override visual settings, subject to cross-file safety restrictions. Use `format` rather than the legacy `output` key."
           },
           "crossminify.advanced.html": {
             "type": "object",
             "default": {},
             "scope": "resource",
-            "description": "Advanced HTML Minifier Next options. Edit in settings.json."
+            "markdownDescription": "Fine-tune [HTML Minifier Next options](https://github.com/j9t/html-minifier-next). JSON options override visual settings, subject to integrity constraints. Review rendered pages after changing these options."
           },
           "crossminify.options": {
             "type": "object",
             "default": {},
             "additionalProperties": false,
-            "description": "Options for project-wide transforms. Keep defaults unless the project has been audited.",
             "properties": {
               "keepIdentifiers": {
                 "type": "array",
@@ -269,7 +362,8 @@
                 "default": []
               }
             },
-            "scope": "resource"
+            "scope": "resource",
+            "markdownDescription": "Advanced cross-file compatibility contracts. Only configure these when you know how your project uses dynamic identifiers, private keys or public names."
           }
         }
       }
