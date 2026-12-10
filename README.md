@@ -25,7 +25,7 @@ The generated directory is a sibling of the source directory. The report (`*.rep
 
 ## Configuration
 
-Project Layout defaults to Original. Compact and Flat currently relocate only explicitly selected private leaf media with recognized references. Text-file relocation and unresolved dynamic paths are preserved.
+Project Layout defaults to Original. Compact and Flat currently relocate explicitly selected private media and stylesheets with resolved references. Other text files and unresolved dynamic paths are preserved.
 
 JSON minification removes whitespace without reserializing values. The extension never executes the user's project.
 

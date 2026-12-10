@@ -68,6 +68,6 @@ async function build(root,out,engines,settings,log=()=>{}){
   await fs.mkdir(out,{recursive:false});
   try{for(const f of files){const dest=path.join(out,asset.map.get(f.rel.replaceAll('\\','/'))||f.rel);await fs.mkdir(path.dirname(dest),{recursive:true});if(aliases.has(f.rel)){await fs.writeFile(dest,results.get(aliases.get(f.rel)),'utf8');}else if(results.has(f.rel)&&(codeExt.has(f.e)||results.get(f.rel)!==text.get(f.rel))){await fs.writeFile(dest,results.get(f.rel),'utf8');}else{await fs.copyFile(f.f,dest);}}
   }catch(e){await fs.rm(out,{recursive:true,force:true});throw e;}
-  return {renamed:r.map.size,skipped:r.skipped,skippedDetails:r.skippedDetails,profile:r.profile,notes,excluded,preserved,aliases:[...aliases],files:files.length,map:Object.fromEntries(r.map),renamedFiles:asset.map.size,fileMap:Object.fromEntries(asset.map),skippedFiles:asset.skipped};
+  return {renamed:r.map.size,skipped:r.skipped,skippedDetails:r.skippedDetails,profile:r.profile,notes,excluded,preserved,aliases:[...aliases],files:files.length,map:Object.fromEntries(r.map),renamedFiles:asset.map.size,fileMap:Object.fromEntries(asset.map),skippedFiles:asset.skipped,resourceDependencies:asset.dependencies||[]};
 }
 module.exports={build,collect,minifyOptions,verifyCssUrls};

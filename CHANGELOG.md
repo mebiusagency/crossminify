@@ -23,3 +23,5 @@ This candidate is not yet a public release. The previous internal version remain
 - Add a conservative token-aware CSS math compaction pass for supported multiline numeric custom properties, with original engine and computed-style regression comparison.
 
 - Capture supported resource dependency edges during filename analysis, including targets that remain unchanged.
+
+- Extend Compact and Flat layouts to selected stylesheets with resolved outgoing URLs and imports; record observed resource dependencies in private reports.
