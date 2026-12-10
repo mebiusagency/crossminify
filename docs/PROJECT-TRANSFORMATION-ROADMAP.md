@@ -61,3 +61,5 @@ Next increment: record typed resource dependency edges during asset analysis, in
 Support relocation of selected stylesheets in Compact/Flat, rebasing outgoing supported CSS references to both moved and unchanged assets and imports. Unsupported relative URLs and coupled partial plans conservatively block relocation. Private build report includes observed resource dependency edges. Scripts, PHP and other text types remain subject to a separate relocation analysis.
 
 Extend guarded relocation to explicitly selected .mjs files. Static imports and import.meta.url resource constructors are rebased, while observable module location, bare/unknown module specifiers and known location-dependent constructs prevent relocation. Classic scripts and PHP remain in place until their distinct execution and document contexts are analyzed.
+
+Resolve bounded conditional path alternatives without evaluating their condition. Keep unknown branches intact. Preserve explicit relative module specifier syntax after relocation and avoid relocation when import-map scopes may affect resolution. Arbitrary computed suffix families remain open.

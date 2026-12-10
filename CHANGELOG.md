@@ -27,3 +27,5 @@ This candidate is not yet a public release. The previous internal version remain
 - Extend Compact and Flat layouts to selected stylesheets with resolved outgoing URLs and imports; record observed resource dependencies in private reports.
 
 - Extend guarded relocation to explicit ES modules with statically resolved dependencies.
+
+- Resolve bounded conditional resource path alternatives and preserve relative module specifier syntax after relocation.
