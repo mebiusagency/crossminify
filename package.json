@@ -223,7 +223,7 @@
               "Move eligible selected media files into short directory paths.",
               "Move eligible selected media files to the project root."
             ],
-            "markdownDescription": "Choose the layout for explicitly selected private assets. Requires File Renaming. Compact and Flat support eligible media and stylesheets with resolved references. Other text files, public paths and unresolved dependencies remain in place. Review the build report."
+            "markdownDescription": "Choose the layout for explicitly selected private assets. Requires File Renaming. Compact and Flat support eligible media, stylesheets and explicit ES modules (.mjs) with resolved references. Other text files, public paths and unresolved dependencies remain in place. Review the build report."
           }
         }
       },

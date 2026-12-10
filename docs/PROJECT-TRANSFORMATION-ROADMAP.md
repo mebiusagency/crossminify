@@ -59,3 +59,5 @@ CI run 48653025127, Linux job 149533237733: original 492 raw / 297 gzip / 254 Br
 Next increment: record typed resource dependency edges during asset analysis, including unchanged targets and original reference context. These edges are observations of supported references, not an exhaustive dependency graph. This prepares relocation of reference-bearing text files without changing current relocation eligibility.
 
 Support relocation of selected stylesheets in Compact/Flat, rebasing outgoing supported CSS references to both moved and unchanged assets and imports. Unsupported relative URLs and coupled partial plans conservatively block relocation. Private build report includes observed resource dependency edges. Scripts, PHP and other text types remain subject to a separate relocation analysis.
+
+Extend guarded relocation to explicitly selected .mjs files. Static imports and import.meta.url resource constructors are rebased, while observable module location, bare/unknown module specifiers and known location-dependent constructs prevent relocation. Classic scripts and PHP remain in place until their distinct execution and document contexts are analyzed.

@@ -25,3 +25,5 @@ This candidate is not yet a public release. The previous internal version remain
 - Capture supported resource dependency edges during filename analysis, including targets that remain unchanged.
 
 - Extend Compact and Flat layouts to selected stylesheets with resolved outgoing URLs and imports; record observed resource dependencies in private reports.
+
+- Extend guarded relocation to explicit ES modules with statically resolved dependencies.
