@@ -1,0 +1,41 @@
+# Project transformation roadmap
+
+## Goal
+
+CrossMinify is a standalone website production transformer. Optimize the entire project while preserving observable behavior, deployment contracts and original sources. Obfuscation is not encryption or access control. Prefer automatic supported transformations with concise native settings; avoid exposing every library switch.
+
+## Priority 0: baseline and quality
+
+- Retain the validated standalone candidate and fix or rerun incomplete CI. Verify installed VSIX on each OS, lock dependencies, test independent projects and the private reference without committing its source.
+- Add modern CSS regression fixtures: multiline custom properties, nested calc/min/max/clamp, modern color shorthands, token-sensitive whitespace, computed styles at multiple viewport widths. Compare Clean-CSS, Lightning CSS and other maintained candidates on correctness, raw/gzip/Brotli size, runtime and platform packaging. Never strip whitespace using a blanket regex.
+- Verify embedded and external scripts/styles use equivalent engine policies. Check source immutability, PHP lint/output, JSON precision and resource integrity.
+
+## Priority 1: a project dependency graph
+
+Represent files, directories, declarations, scoped symbols, JSON paths and URL references as typed nodes and edges. Record reference context, base resolution rules, known consumers and unresolved expressions. Distinguish public routes, APIs, external consumers, browser/DOM builtins, storage keys, service workers, server configs and deployment metadata from private implementation names.
+
+- Expand JSON minification without reserializing numbers through JS floating-point conversion; preserve values, duplicate key semantics and escapes. Rename nested keys only when all relevant consumers can be synchronized. Keep external schema and persisted keys stable.
+- Extend coordinated JS property mangling using Terser nameCache plus proof of eligible properties. A shared cache does not prove that property names are private. Avoid dropping globals that another script uses.
+- Support static HTML/CSS/JS/JSON/SVG resource references first, preserving query/hash, URL encoding, case and path base semantics. Extend safe automatic file-name eligibility. Retain reserved names and entry points.
+
+## Priority 2: dynamic path families and directory renaming
+
+Analyze immutable constants, template literals, concatenation, simple string operations, finite lookup tables and bounded branches without executing project code. Track lexical scopes, writes and dataflow. Recognize families of files constructed from a stable prefix and a runtime suffix. Rename the directory or shared filename component without changing the suffix when possible. Rename individual files only if every possible reference is accounted for, or via a deliberately chosen mapping with measured overhead. Do not silently add runtime machinery.
+
+Example (synthetic): fetch('/media/luminance/' + imageId + '.bin') can become fetch('/a/b/' + imageId + '.bin') if the directory mapping is complete and no other consumers depend on the old directory. Individual basename renaming requires an additional proof or mapping.
+
+Move directories only after all reference kinds can be rewritten or explicitly preserved. Recalculate relative references from the new location of the referring file to the new target, respecting CSS URL bases, ES module imports, document-relative fetch, PHP filesystem paths and server routing. Detect collisions, compressed sidecars and directory-index semantics.
+
+## Priority 3: optional advanced layout
+
+Flatten private assets or directories only if the graph can prove that moving them preserves their behavior. Preserve entry pages, public routes, server configuration scope, .well-known paths and other externally contracted resources. Avoid flattening by default: small URL savings rarely justify the deployment risk. Keep extensions and MIME behavior unless explicitly validated.
+
+## Validation
+
+Prefer static analysis for transformations. Use browser/PHP execution on trusted fixtures to compare rendered DOM, computed styles, interactions, network requests and failures; cover multiple viewports and supported input cases. Runtime coverage is evidence, not proof of arbitrary behavior. Unknown references must be reported and affected names preserved or the build blocked. Do not execute arbitrary user project code by default. Keep original-to-output maps outside deployable output.
+
+## Settings
+
+Suggested future controls: Minification (HTML/PHP/CSS/JS/JSON/SVG), Obfuscation (identifiers, private JSON keys, JS properties), File and Folder Renaming, Layout (preserve or compact), Exclusions (preserve, do not rename, omit). Keep advanced contracts in JSON; explain purpose, example and risks in English. No long dashes in UI. Do not expose unfinished features as working.
+
+This roadmap records research priorities, not implementation commitments or claims of complete static analysis. No source changes in this commit.
