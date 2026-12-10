@@ -1,11 +1,12 @@
 'use strict';
 // Deliberately bounded, side-effect-free expression evaluation. Unknown nodes
 // are never executed. No assumptions about identifier bindings or coercion.
-function staticString(node,depth=0){
+function staticString(node,depth=0,resolve=()=>undefined){
   if(!node||depth>32)return undefined;
   if(node.type==='Literal'&&typeof node.value==='string')return node.value;
+  if(node.type==='Identifier')return resolve(node,depth+1);
   if(node.type==='BinaryExpression'&&node.operator==='+'){
-    const left=staticString(node.left,depth+1),right=staticString(node.right,depth+1);
+    const left=staticString(node.left,depth+1,resolve),right=staticString(node.right,depth+1,resolve);
     if(left!==undefined&&right!==undefined&&left.length+right.length<=16384)return left+right;
   }
   if(node.type==='TemplateLiteral'){
@@ -14,11 +15,43 @@ function staticString(node,depth=0){
       const part=node.quasis[i].value.cooked;
       if(part==null)return undefined;
       value+=part;
-      if(i<node.expressions.length){const v=staticString(node.expressions[i],depth+1);if(v===undefined)return undefined;value+=v;}
+      if(i<node.expressions.length){const v=staticString(node.expressions[i],depth+1,resolve);if(v===undefined)return undefined;value+=v;}
       if(value.length>16384)return undefined;
     }
     return value;
   }
   return undefined;
 }
-module.exports={staticString};
+// Analyze only direct const declarations inside a function body. Restrict
+// rewriting to a uniquely named local binding with one use in the same body.
+// Other aliases, globals, mutable values and arbitrary code remain unknown.
+function singleUseLocalStrings(ast,walk){
+  const parents=new Map(),ids=new Map(),bodies=[];let opaque=false;
+  walk(ast,(n,parent)=>{
+    parents.set(n,parent);
+    if(n.type==='WithStatement'||n.type==='Identifier'&&n.name==='eval')opaque=true;
+    if(n.type==='Identifier'){const list=ids.get(n.name)||[];list.push(n);ids.set(n.name,list);}
+    if(['FunctionDeclaration','FunctionExpression','ArrowFunctionExpression'].includes(n.type)&&n.body?.type==='BlockStatement')bodies.push(n.body);
+  });
+  const result=new Map();if(opaque)return result;
+  const nearestFunctionBody=n=>{for(let p=parents.get(n);p;p=parents.get(p)){if(['FunctionDeclaration','FunctionExpression','ArrowFunctionExpression'].includes(p.type))return p.body;}return null;};
+  for(const body of bodies){
+    const declarations=new Map();
+    for(const stmt of body.body)if(stmt.type==='VariableDeclaration'&&stmt.kind==='const')for(const d of stmt.declarations)if(d.id.type==='Identifier'&&d.init)declarations.set(d.id.name,d);
+    const resolve=(node,depth)=>{const d=declarations.get(node.name);if(!d||d.end>=node.start||nearestFunctionBody(node)!==body)return undefined;return staticString(d.init,depth,resolve);};
+    for(const [name,d] of declarations){
+      const occurrences=ids.get(name)||[];if(occurrences.length!==2)continue;
+      const use=occurrences.find(n=>n!==d.id);
+      if(!use||use.start<=d.end||nearestFunctionBody(use)!==body)continue;
+      // Only a direct argument/source is eligible, never an arbitrary use.
+      const parent=parents.get(use);
+      if(!(parent?.type==='ImportExpression'&&parent.source===use)&&!(['CallExpression','NewExpression'].includes(parent?.type)&&parent.arguments[0]===use))continue;
+      // Avoid references in nested blocks/scopes (catch, loop, class, etc.).
+      let q=parent,blocked=false;while(q&&q!==body){if(['BlockStatement','CatchClause','ForStatement','ForInStatement','ForOfStatement','ClassBody','SwitchStatement'].includes(q.type)){blocked=true;break;}q=parents.get(q);}
+      if(blocked||q!==body)continue;
+      const value=staticString(d.init,0,resolve);if(value!==undefined)result.set(use,{value,node:d.init});
+    }
+  }
+  return result;
+}
+module.exports={staticString,singleUseLocalStrings};

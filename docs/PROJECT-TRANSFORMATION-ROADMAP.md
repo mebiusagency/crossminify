@@ -49,3 +49,5 @@ Initial optional Compact/Flat layout implementation relocates explicitly selecte
 ## Modern CSS research fixture
 
 The development-only CSS comparison measures Clean-CSS Balanced, Clean-CSS Advanced and Lightning CSS 1.33.0 against original nested math custom properties, modern border colors, numerical precision, and color-mix. Reports raw/gzip/Brotli sizes, multiline custom properties and computed values at three viewport widths. No browser is included in the extension and no user site is executed. Do not select the replacement engine before reviewing the results. References: https://lightningcss.dev/docs.html and https://www.w3.org/TR/css-values-4/.
+
+A further bounded static pass resolves single-use local const path bindings, including earlier direct const string components in the same function body. It rewrites the initializer rather than adding runtime code. Global/shared/mutable/unknown/eval-observable bindings remain unresolved. Arbitrary suffix families and directory graph relocation are not yet implemented.
