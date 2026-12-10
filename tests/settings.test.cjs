@@ -17,3 +17,5 @@ test('layout defaults to original and does not implicitly opt in assets',()=>{as
 test('automatic asset selection requires explicit file renaming opt-in',()=>{assert.equal(readSettings(config({'obfuscation.fileRenamingScope':'referenced'})).cross.autoPrivateAssets,false);assert.equal(readSettings(config({'obfuscation.fileRenaming':true,'obfuscation.fileRenamingScope':'referenced'})).cross.autoPrivateAssets,true);assert.equal(readSettings(config({})).cross.autoPrivateAssets,false);});
 
 test('standalone SVG minification is opt-in',()=>{assert.equal(readSettings(config({})).enabled.svg,false);assert.equal(readSettings(config({'minification.svg':true})).enabled.svg,true);});
+
+test('private directory families require explicit file renaming opt-in',()=>{assert.deepEqual(readSettings(config({options:{privateDirectoryFamilies:['media/luma']}})).cross.privateDirectoryFamilies,[]);assert.deepEqual(readSettings(config({'obfuscation.fileRenaming':true,options:{privateDirectoryFamilies:['media/luma']}})).cross.privateDirectoryFamilies,['media/luma']);});

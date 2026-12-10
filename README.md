@@ -91,3 +91,5 @@ Nested JSON keys can be enabled in advanced options with `privateNestedJsonKeys:
 File Renaming Scope can be Selected or Referenced. Referenced is an explicit declaration that supported internal asset URLs may be renamed, subject to static reference checks. The default remains Selected, and file renaming itself is disabled by default.
 
 SVG minification is opt-in and currently compacts XML attribute formatting only. It checks equivalent XML parser events and preserves text, geometry, attribute values, IDs and comments. Unsupported SVG is reported. This pass is separate from cross-file SVG identifier mangling.
+
+Advanced Compact layout can move an explicitly declared private leaf directory family (`privateDirectoryFamilies`). This supports recognized absolute `fetch` paths with a dynamic basename and fixed extension, preserving the original basenames and moving all files together. The declaration requires that every dynamic suffix stays within the directory and that no external consumers rely on it. Unknown references, server configuration, unsupported directory contents and excluded files block this operation.

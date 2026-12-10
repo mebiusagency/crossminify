@@ -25,6 +25,7 @@ function readSettings(config){
   cross.keepIdentifiers=[...new Set([...(cross.keepIdentifiers||[]),...get('obfuscation.keepIdentifiers',[])])];
   const fileRenaming=get('obfuscation.fileRenaming',false),fileScope=get('obfuscation.fileRenamingScope','selected');if(!['selected','referenced'].includes(fileScope))throw Error('Invalid file renaming scope.');
   cross.autoPrivateAssets=fileRenaming&&fileScope==='referenced';
+  cross.privateDirectoryFamilies=fileRenaming?(cross.privateDirectoryFamilies||[]):[];
   cross.privateAssets=fileRenaming?[...new Set([...(cross.privateAssets||[]),...get('obfuscation.privateAssets',[])])]:[];
   cross.enableIdentifiers=get('obfuscation.identifiers',true);
   cross.layout=get('obfuscation.layout','original');if(!['original','compact','flat'].includes(cross.layout))throw Error('Invalid project layout.');

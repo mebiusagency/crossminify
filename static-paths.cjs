@@ -49,7 +49,7 @@ function singleUseLocalStrings(ast,walk){
       // Avoid references in nested blocks/scopes (catch, loop, class, etc.).
       let q=parent,blocked=false;while(q&&q!==body){if(['BlockStatement','CatchClause','ForStatement','ForInStatement','ForOfStatement','ClassBody','SwitchStatement'].includes(q.type)){blocked=true;break;}q=parents.get(q);}
       if(blocked||q!==body)continue;
-      const value=staticString(d.init,0,resolve);if(value!==undefined)result.set(use,{value,node:d.init});
+      const value=staticString(d.init,0,resolve);result.set(use,{value,node:d.init});
     }
   }
   return result;

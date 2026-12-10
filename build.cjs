@@ -27,7 +27,7 @@ async function build(root,out,engines,settings,log=()=>{}){
   const cfg=settings.cross||{};const {files,excluded}=await collect(root), byRel=new Map(files.map(f=>[f.rel,f]));
   const opaqueInputs=excluded.filter(p=>/\.(?:tsx?|jsx|vue|svelte|astro|twig|jinja2?|mustache|hbs|erb|ejs|jsp|aspx|py|rb)$/i.test(p));
   const matches=preserveMatcher(cfg.preserve||[]),preserved=files.filter(f=>matches(f.rel)).map(f=>f.rel),preservedSet=new Set(preserved);
-  const cross={...cfg,opaqueInputs};const enabled=settings.enabled||{};
+  const cross={...cfg,opaqueInputs,excludedPaths:excluded};const enabled=settings.enabled||{};
   const aliases=new Map(), text=new Map(), sourceHashes=new Map();
   const unique=new Set();for(const f of files){const n=f.rel.replaceAll('\\','/').toLowerCase();if(unique.has(n))throw Error('Case-insensitive path collision: '+f.rel);unique.add(n);}
   const crypto=require('node:crypto'), hash=b=>crypto.createHash('sha256').update(b).digest('hex');

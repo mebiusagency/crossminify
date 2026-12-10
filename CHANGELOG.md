@@ -35,3 +35,5 @@ This candidate is not yet a public release. The previous internal version remain
 - Add opt-in automatic discovery of referenced private asset candidates, while keeping explicit selection and Original layout as defaults.
 
 - Add opt-in XML-validated SVG attribute formatting compaction without geometry or text changes.
+
+- Add guarded Compact directory families for explicitly declared dynamic absolute fetch paths with preserved basenames.

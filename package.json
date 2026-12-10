@@ -407,6 +407,14 @@
                 "type": "boolean",
                 "default": false,
                 "markdownDescription": "Allow explicitly selected private JSON keys at nested depths, using declared JSON files and JavaScript dictionary bindings. Unknown accesses, escaping containers and mutations prevent renaming. PHP and dynamic attribute bindings are not supported in this mode."
+              },
+              "privateDirectoryFamilies": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": [],
+                "markdownDescription": "Private leaf directories used by dynamically generated absolute fetch paths. Compact layout only. Every possible suffix must be a basename within the declared directory; no outside consumers or server rules may rely on the original path. Filenames are preserved while the directory path is shortened."
               }
             },
             "scope": "resource",
