@@ -24,11 +24,7 @@ jobs:
       - name: Install dependencies
         shell: bash
         run: |
-          if [ -f package-lock.json ]; then npm ci; else npm install --no-fund; fi
-      - name: Dependency lock snapshot for initial reproducibility audit
-        if: runner.os == 'Linux'
-        run: |
-          node -e "const fs=require('node:fs');const crypto=require('node:crypto');const data=fs.readFileSync('package-lock.json');console.log('LOCK_SHA256='+crypto.createHash('sha256').update(data).digest('hex'));const encoded=data.toString('base64');for(let i=0;i<encoded.length;i+=1000)console.log('LOCK_CHUNK='+encoded.slice(i,i+1000));"
+          npm ci
       - name: Save dependency lock for review
         if: runner.os == 'Linux'
         uses: actions/upload-artifact@v4

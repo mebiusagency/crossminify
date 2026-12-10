@@ -77,3 +77,5 @@ Implement four distinct native exclusion controls: preserve unchanged, skip mini
 Independent static verification rescans planned output at virtual destination paths before writing files. Every recognized original static dependency pair must still exist at its mapped source and target; otherwise the relocation is rolled back. This is coverage-limited to supported reference types, not proof of arbitrary project behavior. Default builds record recognized dependencies even without a rename request where analysis is available.
 
 CI packages and tests installed VSIX separately on each supported runner OS/architecture, rather than assuming Linux-packaged optional native dependencies work everywhere. Publish remains blocked. Release support must distinguish architectures that were actually tested.
+
+Commit exact package-lock.json from Linux CI job 149556804949 (SHA-256 b8acb2bf3f6700d4516f8c5619bf75bcc16d613c6da50f6de79c2984903a3481). All dependency resolutions are pinned and future CI uses npm ci. Platform package validation remains separate.
