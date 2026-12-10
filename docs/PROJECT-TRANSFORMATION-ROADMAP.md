@@ -45,3 +45,7 @@ This roadmap records research priorities, not implementation commitments or clai
 JSON whitespace minification preserves original number and string tokens. Static string expressions can resolve literal concatenations and template literals without executing JavaScript. Full directory relocation, dynamic suffix families, scope-aware bindings and nested JSON key mangling remain future work. No runtime mapping or project execution is introduced.
 
 Initial optional Compact/Flat layout implementation relocates explicitly selected eligible leaf media with recognized references only. Original remains the default. Local server configuration, unsupported inline attribute paths and ambiguous dependencies block relocation. Moving source files and dynamic filename families still requires a separate dependency analysis pass.
+
+## Modern CSS research fixture
+
+The development-only CSS comparison measures Clean-CSS Balanced, Clean-CSS Advanced and Lightning CSS 1.33.0 against original nested math custom properties, modern border colors, numerical precision, and color-mix. Reports raw/gzip/Brotli sizes, multiline custom properties and computed values at three viewport widths. No browser is included in the extension and no user site is executed. Do not select the replacement engine before reviewing the results. References: https://lightningcss.dev/docs.html and https://www.w3.org/TR/css-values-4/.

@@ -45,6 +45,16 @@ jobs:
         env:
           REQUIRE_BROWSER: '1'
         run: npm run test:integration
+      - name: Compare modern CSS engines (development only)
+        if: runner.os == 'Linux'
+        run: node scripts/compare-css.cjs
+      - name: Save CSS research results
+        if: runner.os == 'Linux' && always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: css-engine-comparison
+          path: research-output/css-comparison.json
+          if-no-files-found: warn
       - name: PHP regression
         if: runner.os == 'Linux'
         env:
