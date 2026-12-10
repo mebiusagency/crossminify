@@ -72,6 +72,12 @@
             "default": true,
             "scope": "resource",
             "markdownDescription": "Reduce JavaScript size by simplifying expressions and removing unnecessary code. Also controls minification of embedded scripts and event handlers in HTML and PHP."
+          },
+          "crossminify.minification.json": {
+            "type": "boolean",
+            "default": true,
+            "scope": "resource",
+            "markdownDescription": "Remove unnecessary whitespace from valid JSON files without changing string contents, number precision or key order. Invalid JSON files are preserved and reported."
           }
         }
       },

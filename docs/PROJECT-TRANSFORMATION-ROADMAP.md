@@ -28,14 +28,18 @@ Move directories only after all reference kinds can be rewritten or explicitly p
 
 ## Priority 3: optional advanced layout
 
-Flatten private assets or directories only if the graph can prove that moving them preserves their behavior. Preserve entry pages, public routes, server configuration scope, .well-known paths and other externally contracted resources. Avoid flattening by default: small URL savings rarely justify the deployment risk. Keep extensions and MIME behavior unless explicitly validated.
+Flatten private assets or directories only if the graph can prove that moving them preserves their behavior. Preserve entry pages, public routes, server configuration scope, .well-known paths and other externally contracted resources. Flattening is an optional organization and obfuscation choice, not a performance promise. Original remains the default. Keep extensions and MIME behavior unless explicitly validated.
 
 ## Validation
 
-Prefer static analysis for transformations. Use browser/PHP execution on trusted fixtures to compare rendered DOM, computed styles, interactions, network requests and failures; cover multiple viewports and supported input cases. Runtime coverage is evidence, not proof of arbitrary behavior. Unknown references must be reported and affected names preserved or the build blocked. Do not execute arbitrary user project code by default. Keep original-to-output maps outside deployable output.
+The extension performs static analysis exclusively and never executes the user's site. Development CI may use browser/PHP execution on synthetic trusted fixtures to compare rendered DOM, computed styles, interactions, network requests and failures; cover multiple viewports and supported input cases. Runtime coverage is evidence, not proof of arbitrary behavior. Unknown references must be reported and affected names preserved or the build blocked. Do not execute arbitrary user project code by default. Keep original-to-output maps outside deployable output.
 
 ## Settings
 
-Suggested future controls: Minification (HTML/PHP/CSS/JS/JSON/SVG), Obfuscation (identifiers, private JSON keys, JS properties), File and Folder Renaming, Layout (preserve or compact), Exclusions (preserve, do not rename, omit). Keep advanced contracts in JSON; explain purpose, example and risks in English. No long dashes in UI. Do not expose unfinished features as working.
+Suggested future controls: Minification (HTML/PHP/CSS/JS/JSON/SVG), Obfuscation (identifiers, private JSON keys, JS properties), File and Folder Renaming, Layout (Original, Compact or Flat), Exclusions (preserve, do not rename, omit). Keep advanced contracts in JSON; explain purpose, example and risks in English. No long dashes in UI. Do not expose unfinished features as working.
 
 This roadmap records research priorities, not implementation commitments or claims of complete static analysis. No source changes in this commit.
+
+## Implementation increment
+
+JSON whitespace minification preserves original number and string tokens. Static string expressions can resolve literal concatenations and template literals without executing JavaScript. Full directory relocation, dynamic suffix families, scope-aware bindings and nested JSON key mangling remain future work. No runtime mapping or project execution is introduced.

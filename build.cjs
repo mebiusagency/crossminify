@@ -3,7 +3,7 @@ const fs=require('node:fs/promises'), path=require('node:path');
 const {rename}=require('./rename.cjs'),{preserveMatcher}=require('./settings.cjs');
 const {renameAssets}=require('./assets.cjs');
 const {scanMarkup}=require('./markup.cjs');
-const {phpKeys}=require('./php.cjs');
+const {phpKeys}=require('./php.cjs'),{minifyJSON}=require('./json.cjs');
 const postcss=require('postcss'), valueParser=require('postcss-value-parser');
 function cssUrls(s){const out=[];const ast=postcss.parse(s,{map:false});const read=(value,isImport=false)=>{const v=valueParser(value);v.walk(n=>{if(n.type==='function'&&n.value.toLowerCase()==='url'){const a=n.nodes.filter(x=>x.type!=='space'&&x.type!=='comment');out.push(a.length===1?a[0].value:valueParser.stringify(a));return false;}});if(isImport){const n=v.nodes.find(x=>x.type!=='space'&&x.type!=='comment');if(n?.type==='string')out.push(n.value);}};ast.walkDecls(d=>read(d.value));ast.walkAtRules('import',n=>read(n.params,true));return new Set(out);}
 function verifyCssUrls(before,after,p){const a=cssUrls(before),b=cssUrls(after);if(a.size!==b.size||[...a].some(x=>!b.has(x)))throw Error(`${p}: CSS URLs changed; build cancelled.`);}
@@ -45,7 +45,8 @@ async function build(root,out,engines,settings,log=()=>{}){
   const cssMin=(s,p,options=opts.css)=>{const cfg={...options,rebase:false,inline:['none'],sourceMap:false};const q=new engines.CleanCSS(cfg).minify(s);if(q.errors?.length)throw Error(`${p}: ${q.errors.join('; ')}`);if(q.warnings?.length)notes.push(`${p}: ${q.warnings.join('; ')}`);verifyCssUrls(s,q.styles,p);return q.styles;};
   for(const [p,s] of r.files){const e=suffix(p);let value=s;
     if(preservedSet.has(p)){results.set(p,s);continue;}
-    if(e==='.css'&&enabled.css!==false)value=cssMin(s,p);
+    if(e==='.json'&&enabled.json===true){try{value=minifyJSON(s);}catch{notes.push(p+': invalid JSON preserved without minification.');}}
+    else if(e==='.css'&&enabled.css!==false)value=cssMin(s,p);
     else if(['.js','.mjs','.cjs'].includes(e)&&enabled.javascript!==false){const q=await engines.terser.minify(s,safeJS(opts.js,e,cfg.allowTopLevelMangle));if(typeof q.code!=='string')throw Error(`${p}: Terser produced no code.`);value=q.code;}
     else if(['.html','.htm','.php'].includes(e)&&(e==='.php'?enabled.php!==false:enabled.html!==false)){
       const php=phpBlocks(s);if(e==='.php'&&!/<(?:!doctype\s+html|html\b)/i.test(s)){notes.push(`${p}: PHP fragment preserved without HTML minification to avoid changing tags.`);value=s;}
@@ -65,7 +66,7 @@ async function build(root,out,engines,settings,log=()=>{}){
   // Verify original sources still match what we analyzed before generating any output.
   for(const [p,h] of sourceHashes){if(hash(await fs.readFile(path.join(root,p),'utf8'))!==h)throw Error(`${p}: Source changed during build; rerun the command.`);}
   await fs.mkdir(out,{recursive:false});
-  try{for(const f of files){const dest=path.join(out,asset.map.get(f.rel.replaceAll('\\','/'))||f.rel);await fs.mkdir(path.dirname(dest),{recursive:true});if(aliases.has(f.rel)){await fs.writeFile(dest,results.get(aliases.get(f.rel)),'utf8');}else if(results.has(f.rel)&&(codeExt.has(f.e)||r.files.get(f.rel)!==text.get(f.rel))){await fs.writeFile(dest,results.get(f.rel),'utf8');}else{await fs.copyFile(f.f,dest);}}
+  try{for(const f of files){const dest=path.join(out,asset.map.get(f.rel.replaceAll('\\','/'))||f.rel);await fs.mkdir(path.dirname(dest),{recursive:true});if(aliases.has(f.rel)){await fs.writeFile(dest,results.get(aliases.get(f.rel)),'utf8');}else if(results.has(f.rel)&&(codeExt.has(f.e)||results.get(f.rel)!==text.get(f.rel))){await fs.writeFile(dest,results.get(f.rel),'utf8');}else{await fs.copyFile(f.f,dest);}}
   }catch(e){await fs.rm(out,{recursive:true,force:true});throw e;}
   return {renamed:r.map.size,skipped:r.skipped,skippedDetails:r.skippedDetails,profile:r.profile,notes,excluded,preserved,aliases:[...aliases],files:files.length,map:Object.fromEntries(r.map),renamedFiles:asset.map.size,fileMap:Object.fromEntries(asset.map),skippedFiles:asset.skipped};
 }

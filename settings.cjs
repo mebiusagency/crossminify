@@ -26,7 +26,7 @@ function readSettings(config){
   cross.privateAssets=get('obfuscation.fileRenaming',false)?[...new Set([...(cross.privateAssets||[]),...get('obfuscation.privateAssets',[])])]:[];
   cross.enableIdentifiers=get('obfuscation.identifiers',true);
   cross.preserve=get('exclusions.preserve',[]);
-  return {profile,css,js,html,cross,enabled:{html:get('minification.html',true),php:get('minification.php',true),css:get('minification.css',true),javascript:get('minification.javascript',true)}};
+  return {profile,css,js,html,cross,enabled:{html:get('minification.html',true),php:get('minification.php',true),css:get('minification.css',true),javascript:get('minification.javascript',true),json:get('minification.json',true)}};
 }
 function glob(pattern){
   if(typeof pattern!=='string'||!pattern.trim()||pattern.startsWith('/')||pattern.includes('\\')||pattern.split('/').includes('..')||/[\[\]{}!]/.test(pattern))throw Error('Invalid exclusion pattern: '+pattern);

@@ -10,3 +10,8 @@
 - Added automated regression tests and a gated CI/CD workflow.
 
 This candidate is not yet a public release. The previous internal version remains the reference for the originally audited project.
+
+## 0.5.0 development
+
+- Add token-preserving JSON minification and a bounded static string expression evaluator.
+- Add regression cases for static resource references and JSON precision. Full directory relocation and dynamic family analysis remain pending.
