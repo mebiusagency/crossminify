@@ -55,3 +55,5 @@ A further bounded static pass resolves single-use local const path bindings, inc
 ## First measured CSS comparison
 
 CI run 48653025127, Linux job 149533237733: original 492 raw / 297 gzip / 254 Brotli bytes, 23 newlines; Clean-CSS Balanced and Advanced both 433 / 280 / 241, 7 newlines, computed values matched at all three tested viewports. Lightning CSS 1.33.0 produced 386 / 263 / 217, zero newlines, but rounded a custom length and changed the computed color slightly. Exact computed-value equality failed for the candidate. Keep Clean-CSS as the production engine; implement and validate a narrow token-aware math whitespace pass. The pass is limited to multiline numeric calc/min/max/clamp custom properties; unknown functions, comments, strings and escapes are preserved. No engine switch based on one fixture.
+
+Next increment: record typed resource dependency edges during asset analysis, including unchanged targets and original reference context. These edges are observations of supported references, not an exhaustive dependency graph. This prepares relocation of reference-bearing text files without changing current relocation eligibility.

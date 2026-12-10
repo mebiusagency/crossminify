@@ -10,7 +10,7 @@ const literal=n=>n?.type==='Literal'&&typeof n.value==='string';
 const esc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 function renameAssets(text,paths,options={}){
   const selected=new Set((options.privateAssets||[]).map(norm));const all=new Map(paths.map(p=>[norm(p).toLowerCase(),norm(p)]));
-  const proposed=new Map(),skip=Object.create(null),notes=new Set(),hits=new Map();let count=0;
+  const proposed=new Map(),skip=Object.create(null),notes=new Set(),hits=new Map(),edges=new Map();let count=0;
   const layout=options.layout||'original';if(!['original','compact','flat'].includes(layout))throw Error('Invalid project layout.');
   // Relocate only selected leaf media in this first increment. Text assets can
   // themselves contain relative references and require a separate graph pass.
@@ -25,10 +25,13 @@ function renameAssets(text,paths,options={}){
     let next;do{next=path.join(dir,'f'+(count++).toString(36)+e);}while(occupied.has(next.toLowerCase()));occupied.add(next.toLowerCase());all.set(next.toLowerCase(),next);proposed.set(p,next);
   }
   if(options.opaqueInputs?.length&&!options.assumeClosedWorld){for(const p of proposed.keys())skip[p]='Excluded executable or template inputs';return {files:new Map(text),map:new Map(),skipped:skip,notes:['Asset renaming disabled because executable/template files were excluded.']};}
-  if(!proposed.size)return {files:new Map(text),map:new Map(),skipped:skip,notes:[]};
+  if(!proposed.size)return {files:new Map(text),map:new Map(),skipped:skip,notes:[],dependencies:[]};
+  const pathsByName=new Set(paths.map(norm));
   const block=msg=>notes.add(msg);
   function url(v,p,map,audit,relativeOnly=false){if(typeof v!=='string'||!v||/[\s%&\\{}<>'"]/.test(v)||/^(?:[a-z][\w+.-]*:|\/\/|#)/i.test(v))return v;if(relativeOnly&&!/^(?:\.\.?\/|\/)/.test(v))return v;
-    const m=/^([^?#]*)([?#].*)?$/.exec(v);if(!m||!m[1])return v;const from=norm(p),root=m[1].startsWith('/');const full=root?path.normalize(m[1].slice(1)):path.normalize(path.join(path.dirname(from),m[1]));if(full.startsWith('../')||!map.has(full))return v;
+    const m=/^([^?#]*)([?#].*)?$/.exec(v);if(!m||!m[1])return v;const from=norm(p),root=m[1].startsWith('/');const full=root?path.normalize(m[1].slice(1)):path.normalize(path.join(path.dirname(from),m[1]));if(full.startsWith('../'))return v;
+    if(audit&&pathsByName.has(full)){const key=JSON.stringify([from,full,v]);edges.set(key,{from,target:full,reference:v});}
+    if(!map.has(full))return v;
     if(audit)hits.set(full,(hits.get(full)||0)+1);const target=map.get(full),r=root?'/'+target:path.relative(path.dirname(from),target);return (!root&&v.startsWith('./')&&!r.startsWith('.')?'./':'')+r+(m[2]||'');}
   function srcset(v,p,map,audit){if(/data:|[<>%{}]/i.test(v))return v;return v.split(',').map(part=>part.replace(/^(\s*)(\S+)/,(_,s,u)=>s+url(u,p,map,audit))).join(',');}
   function css(s,p,map,audit){const a=postcss.parse(s,{from:p,map:false});function rewrite(v,imp=false){const parsed=valueParser(v);parsed.walk(n=>{if(n.type==='function'&&n.value.toLowerCase()==='url'){const x=n.nodes.filter(t=>t.type!=='space'&&t.type!=='comment');if(x.length===1&&['word','string'].includes(x[0].type))x[0].value=url(x[0].value,p,map,audit);return false;}});if(imp){const n=parsed.nodes.find(t=>t.type!=='space'&&t.type!=='comment');if(n?.type==='string')n.value=url(n.value,p,map,audit);}return parsed.toString();}
@@ -47,6 +50,6 @@ function renameAssets(text,paths,options={}){
   for(const [p,s] of trial){const e=path.extname(p).toLowerCase();if(['.js','.mjs','.cjs'].includes(e))collectJS(s);else if(['.html','.htm','.php','.svg'].includes(e))scanMarkup(s,()=>{},(kind,body,t)=>{if(kind==='script'&&body.trim()&&!t.attrs.some(a=>a.name==='src')&&(!t.attrs.some(a=>a.name==='type')||t.attrs.some(a=>a.name==='type'&&/^(?:module|text\/javascript|application\/javascript)$/i.test(a.value||'')))){try{collectJS(body);}catch{block(p+': unsupported inline script');}}});}
 
   for(const [p,v] of proposed){const base=path.basename(p),stem=path.basename(p,path.extname(p));const re=new RegExp('(^|[^\\w-])(?:'+esc(base)+'|'+esc(stem)+')(?=$|[^\\w-])','i');if(!hits.get(p))skip[p]='No recognized internal reference';else if(notes.size)skip[p]='Unresolved dynamic path or unsupported base URL';else if(residualText.some(s=>re.test(s)))skip[p]='Unresolved filename or stem occurrence';else map.set(p,v);}
-  return {files:transform(map,false),map,skipped:skip,notes:[...notes]};
+  return {files:transform(map,false),map,skipped:skip,notes:[...notes],dependencies:[...edges.values()]};
 }
 module.exports={renameAssets};

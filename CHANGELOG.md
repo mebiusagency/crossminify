@@ -21,3 +21,5 @@ This candidate is not yet a public release. The previous internal version remain
 - Resolve a restricted class of single-use local constant path bindings without runtime code.
 
 - Add a conservative token-aware CSS math compaction pass for supported multiline numeric custom properties, with original engine and computed-style regression comparison.
+
+- Capture supported resource dependency edges during filename analysis, including targets that remain unchanged.
