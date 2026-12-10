@@ -33,3 +33,5 @@ This candidate is not yet a public release. The previous internal version remain
 - Add opt-in nested JSON key mangling for statically accessed private dictionaries with escape/mutation guards.
 
 - Add opt-in automatic discovery of referenced private asset candidates, while keeping explicit selection and Original layout as defaults.
+
+- Add opt-in XML-validated SVG attribute formatting compaction without geometry or text changes.

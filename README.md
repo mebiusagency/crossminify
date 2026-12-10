@@ -89,3 +89,5 @@ Private development candidate. Distribution license pending approval. Do not red
 Nested JSON keys can be enabled in advanced options with `privateNestedJsonKeys: true`, together with explicit `privateJsonKeys`, `privateJsonFiles` and `privateJsonBindings`. This initial mode recognizes static JavaScript property chains and array indices. Unresolved keys, mutation and object escape prevent renaming. PHP and dynamic HTML attribute bindings are not supported in nested mode.
 
 File Renaming Scope can be Selected or Referenced. Referenced is an explicit declaration that supported internal asset URLs may be renamed, subject to static reference checks. The default remains Selected, and file renaming itself is disabled by default.
+
+SVG minification is opt-in and currently compacts XML attribute formatting only. It checks equivalent XML parser events and preserves text, geometry, attribute values, IDs and comments. Unsupported SVG is reported. This pass is separate from cross-file SVG identifier mangling.

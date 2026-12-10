@@ -67,3 +67,5 @@ Resolve bounded conditional path alternatives without evaluating their condition
 First nested JSON key implementation: opt-in explicitly declared private key names, files and JS dictionary roots. Static property chains and array indices are supported; unknown paths, escaping containers, mutation, PHP bindings and dynamic attributes block the nested transformation. Preserve raw number/string tokens. Escaped JSON tokens are included in residual and collision checks. General automatic dictionary inference is still a research task.
 
 Optional Referenced file-renaming scope discovers supported asset candidates without requiring a manually entered filename list. It remains opt-in, preserves unresolved and unreferenced paths, and is blocked by external scripts and local server configuration. Selected remains the default scope.
+
+Standalone SVG minification starts with XML attribute formatting only, independently of ID mangling. Saxes 6.0.0 validates well-formedness and equivalent XML event streams; DTDs and unsupported XML are preserved. No geometry rounding, metadata stripping or aggressive SVG optimizer is enabled by default.

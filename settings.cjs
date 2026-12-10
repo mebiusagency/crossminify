@@ -29,7 +29,7 @@ function readSettings(config){
   cross.enableIdentifiers=get('obfuscation.identifiers',true);
   cross.layout=get('obfuscation.layout','original');if(!['original','compact','flat'].includes(cross.layout))throw Error('Invalid project layout.');
   cross.preserve=get('exclusions.preserve',[]);
-  return {profile,css,js,html,cross,enabled:{html:get('minification.html',true),php:get('minification.php',true),css:get('minification.css',true),javascript:get('minification.javascript',true),json:get('minification.json',true)}};
+  return {profile,css,js,html,cross,enabled:{html:get('minification.html',true),php:get('minification.php',true),css:get('minification.css',true),javascript:get('minification.javascript',true),json:get('minification.json',true),svg:get('minification.svg',false)}};
 }
 function glob(pattern){
   if(typeof pattern!=='string'||!pattern.trim()||pattern.startsWith('/')||pattern.includes('\\')||pattern.split('/').includes('..')||/[\[\]{}!]/.test(pattern))throw Error('Invalid exclusion pattern: '+pattern);

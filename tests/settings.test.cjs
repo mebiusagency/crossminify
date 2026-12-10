@@ -15,3 +15,5 @@ test('JSON minification defaults on and can be disabled',()=>{assert.equal(readS
 test('layout defaults to original and does not implicitly opt in assets',()=>{assert.equal(readSettings(config({})).cross.layout,'original');const b=readSettings(config({'obfuscation.layout':'flat'}));assert.equal(b.cross.layout,'flat');assert.deepEqual(b.cross.privateAssets,[]);});
 
 test('automatic asset selection requires explicit file renaming opt-in',()=>{assert.equal(readSettings(config({'obfuscation.fileRenamingScope':'referenced'})).cross.autoPrivateAssets,false);assert.equal(readSettings(config({'obfuscation.fileRenaming':true,'obfuscation.fileRenamingScope':'referenced'})).cross.autoPrivateAssets,true);assert.equal(readSettings(config({})).cross.autoPrivateAssets,false);});
+
+test('standalone SVG minification is opt-in',()=>{assert.equal(readSettings(config({})).enabled.svg,false);assert.equal(readSettings(config({'minification.svg':true})).enabled.svg,true);});
