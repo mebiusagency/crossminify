@@ -13,3 +13,5 @@
 
 - [ ] Autonomous candidate: validate installed packages on Windows, macOS and Linux, including native optional dependencies, and finalize target-specific or universal distribution before enabling publishing.
 - [ ] Audit every embedded minifier dependency and commit the exact dependency lock.
+
+- [ ] Verify installed target-specific VSIX artifacts on Linux, Windows and macOS. Record exact runner architectures and add missing supported architectures before claiming broader platform coverage.

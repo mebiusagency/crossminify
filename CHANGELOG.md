@@ -41,3 +41,5 @@ This candidate is not yet a public release. The previous internal version remain
 - Separate preservation, minification, path and omission exclusions with recognized reference checks.
 
 - Independently rescan virtual output paths before committing a relocation; preserve the original layout if recognized static dependency edges are lost.
+
+- Package and smoke-test separate VSIX artifacts on Windows, macOS and Linux runners.
