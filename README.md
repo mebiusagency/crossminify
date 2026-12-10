@@ -85,3 +85,5 @@ For development, tests and packaging, see [CONTRIBUTING.md](https://github.com/m
 ## License
 
 Private development candidate. Distribution license pending approval. Do not redistribute until the release is approved.
+
+Nested JSON keys can be enabled in advanced options with `privateNestedJsonKeys: true`, together with explicit `privateJsonKeys`, `privateJsonFiles` and `privateJsonBindings`. This initial mode recognizes static JavaScript property chains and array indices. Unresolved keys, mutation and object escape prevent renaming. PHP and dynamic HTML attribute bindings are not supported in nested mode.

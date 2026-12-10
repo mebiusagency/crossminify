@@ -382,6 +382,11 @@
                   "type": "string"
                 },
                 "default": []
+              },
+              "privateNestedJsonKeys": {
+                "type": "boolean",
+                "default": false,
+                "markdownDescription": "Allow explicitly selected private JSON keys at nested depths, using declared JSON files and JavaScript dictionary bindings. Unknown accesses, escaping containers and mutations prevent renaming. PHP and dynamic attribute bindings are not supported in this mode."
               }
             },
             "scope": "resource",

@@ -28,6 +28,25 @@ function rename(files,options={}){
   const jsonKeys=new Set((options.privateJsonKeys||[]).filter(n=>/^[A-Za-z_][A-Za-z0-9_]*$/.test(n)&&!['__proto__','prototype','constructor'].includes(n)));
   const jsonFiles=new Set((options.privateJsonFiles||[]).map(p=>p.replaceAll('\\','/')));
   const jsonBindings=new Set(options.privateJsonBindings||[]);
+  const nestedJson=options.privateNestedJsonKeys===true;
+  // The explicitly declared dictionaries form the contract. Determine which
+  // known paths end at scalar values, and reject escaping containers.
+  const jsonTrees=[];
+  if(nestedJson){
+    for(const [p,source] of files)if(ext(p)==='json'&&jsonFiles.has(p.replaceAll('\\','/')))jsonTrees.push(JSON.parse(source));
+    if(!jsonTrees.length||!jsonBindings.size||options.privatePhpJsonBindings?.length||options.jsonKeyAttributes?.length)block('json','Nested JSON mode requires declared JSON files and JS bindings without PHP or dynamic attribute bindings');
+  }
+  const jsonPath=n=>{
+    const parts=[];while(n?.type==='MemberExpression'){
+      const k=member(n);if(typeof k!=='string'&&!(Number.isInteger(k)&&k>=0))return null;
+      parts.unshift(String(k));n=n.object;
+    }
+    return n?.type==='Identifier'&&jsonBindings.has(n.name)?parts:null;
+  };
+  const rootedInJson=n=>{while(n?.type==='MemberExpression')n=n.object;return n?.type==='Identifier'&&jsonBindings.has(n.name);};
+  const knownScalar=parts=>jsonTrees.length>0&&jsonTrees.every(root=>{
+    let value=root;for(const k of parts){if(!value||typeof value!=='object'||!Object.hasOwn(value,k))return false;value=value[k];}return value===null||typeof value!=='object';
+  });
   const jsonKeyAttrs=new Set(options.jsonKeyAttributes||[]);
   const idValueAttrs=new Set(options.idValueAttributes||[]);
   const idBindings=new Set(options.privateIdBindings||[]);
@@ -54,10 +73,17 @@ function rename(files,options={}){
     const isJsonAttr=n=>n?.type==='MemberExpression'&&member(n.object)==='dataset'&&typeof member(n)==='string'&&jsonKeyAttrs.has(dataName(member(n)));
     const selectorBinding=n=>n?.type==='Identifier'&&selectorBindings.has(n.name);
     walk(ast,(n,parent)=>{
+      if(nestedJson&&audit&&n.type==='Identifier'&&jsonBindings.has(n.name)&&!(parent?.type==='MemberExpression'&&parent.object===n)&&!(parent?.type==='VariableDeclarator'&&parent.id===n))block('json',p+': JSON root binding escapes');
       if(n.type==='MemberExpression'){
         const k=member(n);
         if(n.object?.type==='Identifier'&&idKeyObjects.has(n.object.name)&&typeof k==='string'&&get(k,'id')!==k)change(n.property,n.computed?JSON.stringify(get(k,'id')):get(k,'id'));
-        if(n.object?.type==='Identifier'&&jsonBindings.has(n.object.name)){if(typeof k!=='string'){if(audit&&!isJsonAttr(n.property))block('json',p+': unresolved JSON key');}else if(get(k,'json')!==k)change(n.property,n.computed?JSON.stringify(get(k,'json')):get(k,'json'));}
+        if(nestedJson&&rootedInJson(n)){
+          const chain=jsonPath(n);if(!chain){if(audit)block('json',p+': unresolved nested JSON key');}
+          else{
+            if(typeof k==='string'&&get(k,'json')!==k)change(n.property,n.computed?JSON.stringify(get(k,'json')):get(k,'json'));
+            if(audit&&!(parent?.type==='MemberExpression'&&parent.object===n)&&(!knownScalar(chain)||parent?.type==='AssignmentExpression'&&parent.left===n||parent?.type==='UpdateExpression'||parent?.type==='UnaryExpression'&&parent.operator==='delete'))block('json',p+': nested JSON container escapes or is mutated');
+          }
+        }else if(!nestedJson&&n.object?.type==='Identifier'&&jsonBindings.has(n.object.name)){if(typeof k!=='string'){if(audit&&!isJsonAttr(n.property))block('json',p+': unresolved JSON key');}else if(get(k,'json')!==k)change(n.property,n.computed?JSON.stringify(get(k,'json')):get(k,'json'));}
         if(member(n.object)==='dataset'){
           if(typeof k!=='string'){if(audit)block('data',p+': dynamic dataset access');}
           else{const name=dataName(k),next=get(name,'data');if(parent?.type==='AssignmentExpression'&&parent.left===n){if(jsonKeyAttrs.has(name))list(parent.right,'json');if(idValueAttrs.has(name))list(parent.right,'id');}if(next!==name){const camel=next.slice(5).replace(/-([a-z])/g,(_,x)=>x.toUpperCase());change(n.property,n.computed?JSON.stringify(camel):camel);}}
@@ -118,14 +144,14 @@ function rename(files,options={}){
     });return edits(s,changes);}
   for(const [p,s] of files){if(ext(p)==='css')cssWalk(s,p,new Map(),true);else if(markup.has(ext(p)))htmlWalk(s,p,new Map(),true);else if(scripts.has(ext(p)))parseJS(s);}
   if(options.opaqueInputs?.length&&!options.assumeClosedWorld)blockAll('Excluded executable/template files: '+options.opaqueInputs.join(', '));
-  const occupied=new Set([...files.values()].flatMap(tokens));for(const n of symbols.keys())occupied.add(n);for(const [p,s] of files)if(scripts.has(ext(p)))walk(parseJS(s),n=>{if(literal(n))for(const t of tokens(n.value))occupied.add(t);});const provisional=new Map();let i=0;
+  const occupied=new Set([...files.values()].flatMap(tokens));for(const [p,source] of files)if(ext(p)==='json'){try{JSON.parse(source);for(const m of source.matchAll(/"(?:[^"\\]|\\[\s\S])*"/g))for(const t of tokens(JSON.parse(m[0])))occupied.add(t);}catch{}}for(const n of symbols.keys())occupied.add(n);for(const [p,s] of files)if(scripts.has(ext(p)))walk(parseJS(s),n=>{if(literal(n))for(const t of tokens(n.value))occupied.add(t);});const provisional=new Map();let i=0;
   for(const [n,k] of symbols){let v;do{v=(k.has('var')?'--':k.has('data')?'data-':'')+'m'+(i++).toString(36);}while(occupied.has(v));occupied.add(v);provisional.set(n,v);if(k.has('keyframe')&&keywords.has(n))protectedNames.add(n);}
   // JSON keys are explicitly selected, top-level only. Only named JS bindings are rewritten; PHP remains opaque.
   // Residual occurrences veto the candidate, including references in opaque languages.
-  function json(s,map){const obj=JSON.parse(s);if(!obj||Array.isArray(obj)||typeof obj!=='object')return s;const changes=[];let depth=0;const lex=/"(?:[^"\\]|\\[\s\S])*"|[{}\[\]]/g;for(const m of s.matchAll(lex)){const t=m[0];if(t==='{'||t==='[')depth++;else if(t==='}'||t===']')depth--;else if(depth===1&&/^\s*:/.test(s.slice(m.index+t.length))){const k=JSON.parse(t);if(symbols.get(k)?.has('json')&&map.has(k))changes.push([m.index,m.index+t.length,JSON.stringify(map.get(k))]);}}return edits(s,changes);}
+  function json(s,map){const obj=JSON.parse(s);if(!obj||typeof obj!=='object'||(!nestedJson&&Array.isArray(obj)))return s;const changes=[];let depth=0;const lex=/"(?:[^"\\]|\\[\s\S])*"|[{}\[\]]/g;for(const m of s.matchAll(lex)){const t=m[0];if(t==='{'||t==='[')depth++;else if(t==='}'||t===']')depth--;else if((nestedJson?depth>0:depth===1)&&/^\s*:/.test(s.slice(m.index+t.length))){const k=JSON.parse(t);if(symbols.get(k)?.has('json')&&map.has(k))changes.push([m.index,m.index+t.length,JSON.stringify(map.get(k))]);}}return edits(s,changes);}
   function transform(map,audit){const out=new Map();for(const [p,s] of files){const e=ext(p);out.set(p,e==='css'?cssWalk(s,p,map):scripts.has(e)?jsWalk(s,p,map,audit):markup.has(e)?htmlWalk(e==='php'?phpKeys(s,new Map([...map].filter(([k])=>symbols.get(k)?.has('json'))),phpBindings,msg=>{if(audit)block('json',p+': '+msg);}):s,p,map,false,audit):e==='json'&&jsonFiles.has(p.replaceAll('\\','/'))?json(s,map):s);}return out;}
   const trial=transform(provisional,true),residual=new Map();
-  for(const [p,s] of trial){let parts=[s];if(scripts.has(ext(p))){parts=[];walk(parseJS(s),n=>{if(literal(n))parts.push(n.value);if(n.type==='TemplateElement')parts.push(n.value.cooked??n.value.raw);if(n.type==='Identifier'&&!options.assumeClosedWorld)parts.push(n.name);if(n.type==='Property'&&!n.computed&&n.key.type==='Identifier')parts.push(n.key.name);if(n.type==='MemberExpression'&&!n.computed&&n.property.type==='Identifier')parts.push(n.property.name);if(n.type==='Literal'&&n.regex)parts.push(n.regex.pattern);});}else if(ext(p)==='css'){const a=postcss.parse(s,{map:false});a.walkComments(n=>n.remove());parts=[a.toString()];}else if(markup.has(ext(p)))parts=[s.replace(/<!--[\s\S]*?-->/g,'')];
+  for(const [p,s] of trial){let parts=[s];if(scripts.has(ext(p))){parts=[];walk(parseJS(s),n=>{if(literal(n))parts.push(n.value);if(n.type==='TemplateElement')parts.push(n.value.cooked??n.value.raw);if(n.type==='Identifier'&&!options.assumeClosedWorld)parts.push(n.name);if(n.type==='Property'&&!n.computed&&n.key.type==='Identifier')parts.push(n.key.name);if(n.type==='MemberExpression'&&!n.computed&&n.property.type==='Identifier')parts.push(n.property.name);if(n.type==='Literal'&&n.regex)parts.push(n.regex.pattern);});}else if(ext(p)==='css'){const a=postcss.parse(s,{map:false});a.walkComments(n=>n.remove());parts=[a.toString()];}else if(markup.has(ext(p)))parts=[s.replace(/<!--[\s\S]*?-->/g,'')];else if(ext(p)==='json'){try{JSON.parse(s);for(const m of s.matchAll(/"(?:[^"\\]|\\[\s\S])*"/g))parts.push(JSON.parse(m[0]));}catch{}}
     const found=new Set(parts.flatMap(tokens));for(const n of fontNames)if(parts.some(x=>x.replace(/\s+/g,' ').includes(n.replace(/\s+/g,' '))))found.add(n);for(const n of found)if(symbols.has(n)){if(!residual.has(n))residual.set(n,new Set());residual.get(n).add(p);}}
   const rewritten=new Set([...trial.values()].flatMap(tokens));const map=new Map(),skipped=[],skippedDetails=Object.create(null);
   for(const [n,k] of symbols){const why=[...(!rewritten.has(provisional.get(n))?['no recognized occurrence']:[]),...(protectedNames.has(n)?['public/reserved/ambiguous identifier']:[]),...(residual.has(n)?['unresolved occurrence']:[]),...[...k].flatMap(x=>[...(blocked.get(x)||[])])];if(why.length){skipped.push(n);skippedDetails[n]={kinds:[...k],reason:[...new Set(why)],files:[...(residual.get(n)||[])]};}else map.set(n,provisional.get(n));}
