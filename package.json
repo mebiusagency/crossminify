@@ -479,7 +479,7 @@
   ],
   "scripts": {
     "test": "node --test tests/*.test.cjs",
-    "test:integration": "node --test tests/integration.test.cjs",
+    "test:integration": "node --test tests/integration.test.cjs tests/reference-sites.test.cjs",
     "package": "vsce package",
     "test:unit": "node --test tests/rename.test.cjs tests/build.test.cjs tests/settings.test.cjs",
     "test:vscode": "node scripts/vscode-smoke.cjs"

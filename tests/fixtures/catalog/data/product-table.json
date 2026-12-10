@@ -1,0 +1,7 @@
+{
+  "items": [
+    { "displayName": "Notebook", "unitPrice": 12.5 },
+    { "displayName": "Pencil", "unitPrice": 4.0 }
+  ],
+  "revision": 9007199254740993123
+}

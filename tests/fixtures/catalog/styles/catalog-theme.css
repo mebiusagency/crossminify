@@ -1,0 +1,10 @@
+@import "./catalog-reset.css";
+:root { --cardGap: clamp(
+  12px, max(2vw, 14px), 28px
+); --textInk: #252c35; }
+.catalogShell { padding: 20px; max-width: 1000px; margin: auto; color: var(--textInk); }
+.productGrid { display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--cardGap); }
+.productCard { border: 1px solid oklch(70% .08 240); padding: 16px; }
+.productCard img { width: 100%; max-width: 240px; display: block; }
+.catalogSubtitle { color: #64748b; }
+@media (max-width: 600px) { .productGrid { grid-template-columns: 1fr; } }
