@@ -39,3 +39,5 @@ This candidate is not yet a public release. The previous internal version remain
 - Add guarded Compact directory families for explicitly declared dynamic absolute fetch paths with preserved basenames.
 
 - Separate preservation, minification, path and omission exclusions with recognized reference checks.
+
+- Independently rescan virtual output paths before committing a relocation; preserve the original layout if recognized static dependency edges are lost.

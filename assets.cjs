@@ -35,7 +35,7 @@ function renameAssets(text,paths,options={}){
   }
   if(options.autoPrivateAssets&&paths.some(p=>/(?:^|\/)(?:\.htaccess|web\.config)$/i.test(norm(p)))){for(const p of proposed.keys())skip[p]='Automatic asset selection is disabled by local server configuration';return {files:new Map(text),map:new Map(),skipped:skip,notes:['Automatic asset renaming disabled because local server configuration may define public paths.'],dependencies:[]};}
   if(!options.auditOnly&&options.opaqueInputs?.length&&!options.assumeClosedWorld){for(const p of proposed.keys())skip[p]='Excluded executable or template inputs';return {files:new Map(text),map:new Map(),skipped:skip,notes:['Asset renaming disabled because executable/template files were excluded.']};}
-  if(!proposed.size&&!options.auditOnly)return {files:new Map(text),map:new Map(),skipped:skip,notes:[],dependencies:[]};
+  if(!proposed.size&&!options.auditOnly&&!options.recordDependencies)return {files:new Map(text),map:new Map(),skipped:skip,notes:[],dependencies:[]};
   const pathsByName=new Set(paths.map(norm));
   const block=msg=>notes.add(msg);
   const familyHits=new Set();
@@ -88,6 +88,17 @@ function renameAssets(text,paths,options={}){
     }else for(const p of plan.members)map.set(p,proposed.get(p));
   }
   if(layout!=='original'&&[...map.keys()].some(p=>['.css','.mjs'].includes(path.extname(p).toLowerCase()))&&map.size!==proposed.size){for(const p of map.keys())skip[p]='Coupled relocation plan was not fully resolved';map.clear();}
-  return {files:transform(map,false),map,skipped:skip,notes:[...notes],dependencies:[...edges.values()]};
+  let output=transform(map,false);
+  // Independently rescan the planned output using its virtual destination paths.
+  // This verifies the actual supported edges, not just the requested mapping.
+  if(map.size){
+    const virtual=new Map([...output].map(([p,s])=>[map.get(norm(p))||norm(p),s]));
+    const targets=paths.map(p=>map.get(norm(p))||norm(p));
+    const rescanned=renameAssets(virtual,targets,{auditOnly:true,assetUrlAttributes:options.assetUrlAttributes||[]});
+    const after=new Set((rescanned.dependencies||[]).map(e=>JSON.stringify([e.from,e.target])));
+    const missing=[...edges.values()].filter(e=>!after.has(JSON.stringify([map.get(e.from)||e.from,map.get(e.target)||e.target])));
+    if(missing.length){for(const p of map.keys())skip[p]='Static reference verification rejected relocation';map.clear();output=new Map(text);notes.add('Relocation rolled back because recognized dependency edges were not preserved: '+missing.map(e=>e.from+' -> '+e.target).join('; '));}
+  }
+  return {files:output,map,skipped:skip,notes:[...notes],dependencies:[...edges.values()]};
 }
 module.exports={renameAssets};
