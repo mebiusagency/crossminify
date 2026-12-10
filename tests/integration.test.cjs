@@ -37,3 +37,31 @@ test('real multipass JS compression preserves observable behavior and explicit b
   assert.equal(after.answer,before.answer);assert.equal(after.answer,23);
   assert(!output.includes('__BUILD_DEBUG__'));
 });
+
+test('real Compact and Flat layouts preserve stylesheet, module and binary dependency graph', {skip:!engines}, async t=>{
+  for(const layout of ['compact','flat']){
+    const {root,out,files}=await fixture(t);
+    const binary=Buffer.from([0,1,2,3,255]);await fs.mkdir(path.join(root,'media'));await fs.writeFile(path.join(root,'media','cover.bin'),binary);
+    files['index.html']=files['index.html'].replace('</body>','<script type="module">fetch("/media/cover.bin")</script></body>');
+    await fs.writeFile(path.join(root,'index.html'),files['index.html']);
+    const r=await build(root,out,engines,{...settings,cross:{privateAssets:['styles/theme.css','styles/base.css','scripts/main.mjs','scripts/feature.mjs','media/cover.bin'],layout}});
+    assert.equal(r.renamedFiles,5,JSON.stringify(r.skippedFiles));
+    for(const [p,s] of Object.entries(files))assert.equal(await fs.readFile(path.join(root,p),'utf8'),s,p);
+    for(const target of Object.values(r.fileMap)){assert.equal(target.includes('/'),layout==='compact');await fs.access(path.join(out,target));}
+    assert.deepEqual(await fs.readFile(path.join(out,r.fileMap['media/cover.bin'])),binary);
+    const css=await fs.readFile(path.join(out,r.fileMap['styles/theme.css']),'utf8');
+    const expected=require('node:path').posix.relative(require('node:path').posix.dirname(r.fileMap['styles/theme.css']),'assets/banner.svg');
+    assert(css.includes(expected),css);
+    const html=await fs.readFile(path.join(out,'index.html'),'utf8');assert(html.includes(r.fileMap['scripts/main.mjs']));assert(html.includes(r.fileMap['media/cover.bin']));
+    assert(r.resourceDependencies.some(e=>e.from==='scripts/main.mjs'&&e.target==='scripts/feature.mjs'));
+  }
+});
+test('real Compact dynamic directory family preserves binary bytes and runtime suffix expression', {skip:!engines}, async t=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'crossminify-family-')),out=root+'-out';t.after(async()=>{await fs.rm(root,{recursive:true,force:true});await fs.rm(out,{recursive:true,force:true});});
+  await fs.mkdir(path.join(root,'media','luma'),{recursive:true});await fs.writeFile(path.join(root,'media','luma','one.bin'),Buffer.from([1,2,3]));await fs.writeFile(path.join(root,'media','luma','two.bin'),Buffer.from([4,5,6]));
+  const js='function loadResource(id){const resource="/media/luma/"+id+".bin";return fetch(resource)}';await fs.writeFile(path.join(root,'main.js'),js);await fs.writeFile(path.join(root,'index.html'),'<script src="main.js"></script>');
+  const r=await build(root,out,engines,{...settings,cross:{layout:'compact',privateDirectoryFamilies:['media/luma']}});
+  assert.equal(r.renamedFiles,2,JSON.stringify(r.skippedFiles));const dest=r.fileMap['media/luma/one.bin'];assert(dest.endsWith('/one.bin'));
+  const output=await fs.readFile(path.join(out,'main.js'),'utf8');assert(output.includes('/'+dest.slice(0,-'one.bin'.length)));assert(!output.includes('/media/luma/'));
+  assert.deepEqual(await fs.readFile(path.join(out,dest)),Buffer.from([1,2,3]));assert.deepEqual(await fs.readFile(path.join(out,r.fileMap['media/luma/two.bin'])),Buffer.from([4,5,6]));assert.equal(await fs.readFile(path.join(root,'main.js'),'utf8'),js);
+});

@@ -79,3 +79,5 @@ Independent static verification rescans planned output at virtual destination pa
 CI packages and tests installed VSIX separately on each supported runner OS/architecture, rather than assuming Linux-packaged optional native dependencies work everywhere. Publish remains blocked. Release support must distinguish architectures that were actually tested.
 
 Commit exact package-lock.json from Linux CI job 149556804949 (SHA-256 b8acb2bf3f6700d4516f8c5619bf75bcc16d613c6da50f6de79c2984903a3481). All dependency resolutions are pinned and future CI uses npm ci. Platform package validation remains separate.
+
+Add combined real-engine regression fixtures for Compact and Flat with stylesheet imports, module imports, binary resources and static dependency reports, plus a separate dynamic directory family build with byte-for-byte binary preservation. These exercise the full export pipeline in addition to focused parser tests.

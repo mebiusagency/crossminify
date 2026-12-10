@@ -43,3 +43,5 @@ This candidate is not yet a public release. The previous internal version remain
 - Independently rescan virtual output paths before committing a relocation; preserve the original layout if recognized static dependency edges are lost.
 
 - Package and smoke-test separate VSIX artifacts on Windows, macOS and Linux runners.
+
+- Add full-build real-engine regression fixtures for both relocated layouts and dynamic directory families.
