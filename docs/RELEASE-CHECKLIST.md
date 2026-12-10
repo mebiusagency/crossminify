@@ -10,3 +10,6 @@
 - [ ] Merge reviewed release branch; make repository public only after approval.
 - [ ] Configure Marketplace Trusted Publishing for the exact repository and publish.yml workflow.
 - [ ] Explicitly approve and run the manual publish workflow from main.
+
+- [ ] Autonomous candidate: validate installed packages on Windows, macOS and Linux, including native optional dependencies, and finalize target-specific or universal distribution before enabling publishing.
+- [ ] Audit every embedded minifier dependency and commit the exact dependency lock.

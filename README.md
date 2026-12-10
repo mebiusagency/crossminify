@@ -3,7 +3,7 @@
 **Cross-file mangling & project-wide minification for Visual Studio Code.**  
 Developed by [MEBIUS Agency](https://mebius.cc).
 
-CrossMinify creates a separate production build of a static or PHP website. It synchronizes supported identifiers across project files, then reuses your installed **Nu-Minify** settings and minification engines. Your original files remain untouched.
+CrossMinify creates a separate production build of a static or PHP website. It synchronizes supported identifiers across project files, then minifies files using its own embedded engines. Your original files remain untouched.
 
 ## Features
 
@@ -11,12 +11,12 @@ CrossMinify creates a separate production build of a static or PHP website. It s
 - Synchronization of recognized DOM selectors, ARIA references and inline JavaScript/CSS.
 - Optional, explicitly declared private data attributes, font families, JSON keys, PHP dictionary lookups and asset filenames.
 - Conservative fallback: unresolved, public or ambiguous references are preserved and reported.
-- Minification using Nu-Minify's Clean-CSS, Terser and HTML-Minifier engines.
+- Minification using embedded Clean-CSS, Terser and HTML Minifier Next engines.
 - Separate output directory and private JSON report; no browser-side decoder or obfuscation runtime.
 
 ## Getting started
 
-1. Install [Nu-Minify](https://marketplace.visualstudio.com/items?itemName=emapco.nu-minify).
+1. Install CrossMinify. No other extension is required.
 2. Open a trusted local folder containing only the website's deployment sources. Save all open changes.
 3. Run **CrossMinify: Obfuscate & Minify Project** from the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`).
 4. Review the report and test the generated site before deploying it.
@@ -25,9 +25,9 @@ The generated directory is a sibling of the source directory. The report (`*.rep
 
 ## Configuration
 
-CrossMinify reuses `minify.css`, `minify.js` and `minify.html` from Nu-Minify. CSS URL rebasing and import inlining are disabled to preserve paths; source maps are rejected. By default, top-level and property mangling are restricted to avoid breaking shared globals in classic scripts. Existing `.min` copies are regenerated only when explicitly enabled.
+Open VS Code Settings and search for `@ext:mebiusagency.crossminify`. Choose a profile, enable or disable minification by language, configure identifier and file renaming, and add preservation patterns. Advanced engine options are available in `crossminify.advanced.css`, `crossminify.advanced.javascript` and `crossminify.advanced.html`. Matching supported files are copied unchanged; cross-file renaming is conservatively disabled for that build. CSS URL rebasing and import inlining are disabled to preserve paths; source maps are rejected. By default, top-level and property mangling are restricted to avoid breaking shared globals in classic scripts. Existing `.min` copies are regenerated only when explicitly enabled.
 
-All additional options are under `crossminify.options` in workspace settings. Start with defaults. The options below are explicit contracts about your project; enable them only after auditing how names are consumed.
+Additional compatibility contracts are under `crossminify.options` in workspace settings. Start with defaults. The options below are explicit contracts about your project; enable them only after auditing how names are consumed.
 
 | Option | Default | Purpose |
 | --- | --- | --- |
@@ -51,6 +51,7 @@ Example for a small static project:
 
 ```json
 {
+  "crossminify.obfuscation.fileRenaming": true,
   "crossminify.options": {
     "keepIdentifiers": ["contact"],
     "privateDataAttributes": ["data-action"],
@@ -69,7 +70,7 @@ CrossMinify is designed for local, UTF-8 static sites and simple PHP templates, 
 
 Obfuscation makes code harder to read; it is **not encryption or protection for secrets**. Do not rely on it to conceal credentials or proprietary server-side logic. There is no added runtime decoder, but normal browser behavior still requires validation.
 
-The extension loads minifier packages from the installed Nu-Minify extension. That is an integration with its installed implementation, not a stable public Nu-Minify API. Compatibility is tested against a specific version and may require updates when Nu-Minify changes. VS Code Desktop and trusted local folders only; remote/web workspaces are not supported.
+The extension ships its own minification engines. VS Code 1.101 or later is required; platform compatibility is subject to the release validation matrix. VS Code Desktop and trusted local folders only; remote/web workspaces are not supported.
 
 ## Development
 

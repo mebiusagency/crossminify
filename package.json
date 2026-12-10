@@ -1,11 +1,11 @@
 {
   "name": "crossminify",
   "displayName": "CrossMinify",
-  "description": "Cross-file mangling and project-wide minification using Nu-Minify settings.",
-  "version": "0.4.0",
+  "description": "Standalone project-wide minification and cross-file mangling for websites.",
+  "version": "0.5.0",
   "publisher": "mebiusagency",
   "engines": {
-    "vscode": "^1.85.0"
+    "vscode": "^1.101.0"
   },
   "categories": [
     "Other",
@@ -15,9 +15,6 @@
   "activationEvents": [
     "onCommand:crossminify.projectMinify"
   ],
-  "extensionDependencies": [
-    "emapco.nu-minify"
-  ],
   "contributes": {
     "commands": [
       {
@@ -25,133 +22,258 @@
         "title": "CrossMinify: Obfuscate & Minify Project"
       }
     ],
-    "configuration": {
-      "title": "CrossMinify",
-      "properties": {
-        "crossminify.options": {
-          "type": "object",
-          "default": {},
-          "additionalProperties": false,
-          "description": "Options for project-wide transforms. Keep defaults unless the project has been audited.",
-          "properties": {
-            "keepIdentifiers": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "default": []
-            },
-            "renamePublicIds": {
-              "type": "boolean",
-              "default": false
-            },
-            "assumeClosedWorld": {
-              "type": "boolean",
-              "default": false
-            },
-            "privateDataAttributes": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "default": []
-            },
-            "privateFontFamilies": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "default": []
-            },
-            "privateJsonKeys": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "default": []
-            },
-            "privateJsonFiles": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "default": []
-            },
-            "privateJsonBindings": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "default": []
-            },
-            "jsonKeyAttributes": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "default": []
-            },
-            "privateAssets": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "default": []
-            },
-            "assetUrlAttributes": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "default": []
-            },
-            "regenerateMinAliases": {
-              "type": "boolean",
-              "default": false
-            },
-            "allowTopLevelMangle": {
-              "type": "boolean",
-              "default": false
-            },
-            "idValueAttributes": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "default": []
-            },
-            "privateIdBindings": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "default": []
-            },
-            "privateIdKeyObjects": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "default": []
-            },
-            "trustedSelectorBindings": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "default": []
-            },
-            "privatePhpJsonBindings": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "default": []
+    "configuration": [
+      {
+        "title": "CrossMinify",
+        "order": 1,
+        "properties": {
+          "crossminify.profile": {
+            "type": "string",
+            "default": "balanced",
+            "scope": "resource",
+            "description": "Select an optimization profile. Explicit advanced options override profile defaults.",
+            "enum": [
+              "safe",
+              "balanced",
+              "advanced"
+            ],
+            "enumDescriptions": [
+              "Conservative transformations.",
+              "Recommended balance of size and compatibility.",
+              "More compression; validate your project before deployment."
+            ]
+          }
+        }
+      },
+      {
+        "title": "Minification",
+        "order": 2,
+        "properties": {
+          "crossminify.minification.html": {
+            "type": "boolean",
+            "default": true,
+            "scope": "resource",
+            "description": "Minify HTML files."
+          },
+          "crossminify.minification.php": {
+            "type": "boolean",
+            "default": true,
+            "scope": "resource",
+            "description": "Minify HTML markup in full PHP documents without changing PHP code."
+          },
+          "crossminify.minification.css": {
+            "type": "boolean",
+            "default": true,
+            "scope": "resource",
+            "description": "Minify CSS, including embedded styles when enabled."
+          },
+          "crossminify.minification.javascript": {
+            "type": "boolean",
+            "default": true,
+            "scope": "resource",
+            "description": "Minify JavaScript, including embedded scripts when enabled."
+          }
+        }
+      },
+      {
+        "title": "Obfuscation",
+        "order": 3,
+        "properties": {
+          "crossminify.obfuscation.identifiers": {
+            "type": "boolean",
+            "default": true,
+            "scope": "resource",
+            "description": "Rename supported identifiers consistently across files."
+          },
+          "crossminify.obfuscation.fileRenaming": {
+            "type": "boolean",
+            "default": false,
+            "scope": "resource",
+            "description": "Rename explicitly selected internal files and their recognized references."
+          },
+          "crossminify.obfuscation.privateAssets": {
+            "type": "array",
+            "default": [],
+            "scope": "resource",
+            "description": "Root-relative file paths eligible for internal file renaming.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "crossminify.obfuscation.keepIdentifiers": {
+            "type": "array",
+            "default": [],
+            "scope": "resource",
+            "description": "Identifiers to preserve throughout the project.",
+            "items": {
+              "type": "string"
             }
           }
         }
+      },
+      {
+        "title": "Exclusions",
+        "order": 4,
+        "properties": {
+          "crossminify.exclusions.preserve": {
+            "type": "array",
+            "default": [],
+            "scope": "resource",
+            "description": "Copy matching supported files unchanged. Use root-relative paths or glob patterns. Matching files conservatively disable cross-file renaming for this build.",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      {
+        "title": "Advanced",
+        "order": 5,
+        "properties": {
+          "crossminify.advanced.css": {
+            "type": "object",
+            "default": {},
+            "scope": "resource",
+            "description": "Advanced Clean-CSS options. Edit in settings.json."
+          },
+          "crossminify.advanced.javascript": {
+            "type": "object",
+            "default": {},
+            "scope": "resource",
+            "description": "Advanced Terser options. Edit in settings.json."
+          },
+          "crossminify.advanced.html": {
+            "type": "object",
+            "default": {},
+            "scope": "resource",
+            "description": "Advanced HTML Minifier Next options. Edit in settings.json."
+          },
+          "crossminify.options": {
+            "type": "object",
+            "default": {},
+            "additionalProperties": false,
+            "description": "Options for project-wide transforms. Keep defaults unless the project has been audited.",
+            "properties": {
+              "keepIdentifiers": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": []
+              },
+              "renamePublicIds": {
+                "type": "boolean",
+                "default": false
+              },
+              "assumeClosedWorld": {
+                "type": "boolean",
+                "default": false
+              },
+              "privateDataAttributes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": []
+              },
+              "privateFontFamilies": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": []
+              },
+              "privateJsonKeys": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": []
+              },
+              "privateJsonFiles": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": []
+              },
+              "privateJsonBindings": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": []
+              },
+              "jsonKeyAttributes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": []
+              },
+              "privateAssets": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": []
+              },
+              "assetUrlAttributes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": []
+              },
+              "regenerateMinAliases": {
+                "type": "boolean",
+                "default": false
+              },
+              "allowTopLevelMangle": {
+                "type": "boolean",
+                "default": false
+              },
+              "idValueAttributes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": []
+              },
+              "privateIdBindings": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": []
+              },
+              "privateIdKeyObjects": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": []
+              },
+              "trustedSelectorBindings": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": []
+              },
+              "privatePhpJsonBindings": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": []
+              }
+            },
+            "scope": "resource"
+          }
+        }
       }
-    }
+    ]
   },
   "license": "UNLICENSED",
   "extensionKind": [
@@ -183,19 +305,19 @@
     "test": "node --test tests/*.test.cjs",
     "test:integration": "node --test tests/integration.test.cjs",
     "package": "vsce package",
-    "test:unit": "node --test tests/rename.test.cjs tests/build.test.cjs",
+    "test:unit": "node --test tests/rename.test.cjs tests/build.test.cjs tests/settings.test.cjs",
     "test:vscode": "node scripts/vscode-smoke.cjs"
   },
   "dependencies": {
     "acorn": "8.15.0",
     "postcss": "8.5.34",
     "postcss-selector-parser": "6.1.6",
-    "postcss-value-parser": "4.2.0"
-  },
-  "devDependencies": {
+    "postcss-value-parser": "4.2.0",
     "clean-css": "5.3.3",
     "terser": "5.46.0",
-    "html-minifier": "4.0.0",
+    "html-minifier-next": "9.1.3"
+  },
+  "devDependencies": {
     "@vscode/vsce": "4.1.1",
     "@vscode/test-electron": "2.5.2",
     "playwright": "1.56.1"

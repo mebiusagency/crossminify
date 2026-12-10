@@ -7,7 +7,7 @@ npm run test:integration
 npm run package -- --skip-license
 ```
 
-GitHub Actions runs unit tests and real-engine integration tests on Linux, Windows and macOS, with Chromium behavior tests and VS Code/Nu-Minify host smoke tests on all three platforms, plus PHP tests on Linux, and produces a VSIX artifact. The publishing workflow is manual, requires a locked dependency tree, an approved license, the exact version, and explicit release approval.
+GitHub Actions runs unit tests and real-engine integration tests on Linux, Windows and macOS, with Chromium behavior tests and standalone VS Code host smoke tests on all three platforms, plus PHP tests on Linux, and produces a VSIX artifact. The publishing workflow is manual, requires a locked dependency tree, an approved license, the exact version, and explicit release approval.
 
 
 Use a separate branch for changes. Preserve existing behavior and add regression tests for every fix. Do not publish without explicit approval.

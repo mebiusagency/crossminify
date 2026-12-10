@@ -45,3 +45,7 @@ References:
 - https://github.com/clean-css/clean-css
 - https://github.com/advisories/GHSA-9wmg-23wv-h297
 - https://github.com/advisories/GHSA-34rq-ghfm-r98r
+
+## First implementation candidate (0.5.0)
+
+Standalone engines are wired directly into the extension. HTML Minifier Next 9.1.3 is a candidate subject to runtime and security validation. Minimum VS Code version raised to 1.101 for its Node 22 runtime. Common settings use native visual controls; advanced options are JSON objects. English only, no long dashes in user-facing text. Matching preserved files conservatively suspend cross-file renaming for the entire build; finer dependency-aware exclusions are future work. Only previously supported file types are exposed. The old branch remains unchanged. Publishing deliberately blocked until platform packaging is verified, especially native optional modules. No claim of parity until CI and manual comparison are complete.

@@ -52,10 +52,10 @@ jobs:
         run: |
           php --version
           npm run test:integration
-      - name: VS Code and Nu-Minify integration (Linux)
+      - name: Standalone VS Code integration (Linux)
         if: runner.os == 'Linux'
         run: xvfb-run -a npm run test:vscode
-      - name: VS Code and Nu-Minify integration (Windows and macOS)
+      - name: Standalone VS Code integration (Windows and macOS)
         if: runner.os != 'Linux'
         run: npm run test:vscode
       - name: Audit production dependencies
@@ -74,7 +74,7 @@ jobs:
           name: dependency-lock
       - run: npm ci
       - run: npm run package -- --skip-license --out crossminify-test.vsix
-      - name: Smoke test installed VSIX with actual Nu-Minify
+      - name: Smoke test installed standalone VSIX
         run: xvfb-run -a node scripts/vscode-smoke.cjs crossminify-test.vsix
       - name: Upload validated candidate
         uses: actions/upload-artifact@v4

@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path'),http=require('node:http'),{execFileSync}=require('node:child_process');
 const {build}=require('../build.cjs');
-let engines,playwright;try{engines={CleanCSS:require('clean-css'),terser:require('terser'),htmlMinify:require('html-minifier').minify};}catch(e){if(process.env.REQUIRE_REAL_ENGINES==='1')throw e;}
+let engines,playwright;try{engines=require('../engines.cjs');}catch(e){if(process.env.REQUIRE_REAL_ENGINES==='1')throw e;}
 try{playwright=require('playwright');}catch(e){if(process.env.REQUIRE_BROWSER==='1')throw e;}
 const settings={css:{level:1},js:{compress:true,mangle:true},html:{collapseWhitespace:true,removeComments:true,removeAttributeQuotes:true},cross:{privateAssets:['assets/banner.svg','styles/theme.css','scripts/feature.mjs']}};
 async function fixture(t){const root=await fs.mkdtemp(path.join(os.tmpdir(),'crossminify-real-')),out=root+'-out';t.after(async()=>{await fs.rm(root,{recursive:true,force:true});await fs.rm(out,{recursive:true,force:true});});const files={
