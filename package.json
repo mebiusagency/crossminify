@@ -253,7 +253,7 @@
               "Shorten directory paths for eligible resources.",
               "Move eligible resources to the project root."
             ],
-            "markdownDescription": "Choose the layout for private asset candidates. Requires File Renaming. Compact and Flat support eligible media, stylesheets and explicit ES modules (.mjs) with resolved references. Other text files, public paths and unresolved dependencies remain in place. Review the build report."
+            "markdownDescription": "Choose the layout for private asset candidates. Requires File Renaming. Compact and Flat support eligible media, stylesheets and JavaScript files with resolved references. PHP entry points, public paths and location-dependent scripts remain in place. Review the build report."
           },
           "crossminify.obfuscation.privateDirectoryFamilies": {
             "type": "array",

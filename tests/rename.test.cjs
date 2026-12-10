@@ -57,3 +57,20 @@ test('explicit private directory family preserves dynamic suffixes and relocates
 test('private directory family rejects unknown consumers, nested contents and excluded files',()=>{const f=new Map([['main.js','function load(id){return fetch("/media/luma/"+id+".bin")}']]);const paths=[...f.keys(),'media/luma/one.bin'];for(const extra of [{excludedPaths:['media/luma/secret.txt']},{layout:'flat'}])assert.equal(renameAssets(f,paths,{layout:'compact',privateDirectoryFamilies:['media/luma'],...extra}).map.size,0);assert.equal(renameAssets(f,[...paths,'media/luma/sub/two.bin'],{layout:'compact',privateDirectoryFamilies:['media/luma']}).map.size,0);f.set('other.js','fetch(getResource())');assert.equal(renameAssets(f,[...f.keys(),'media/luma/one.bin'],{layout:'compact',privateDirectoryFamilies:['media/luma']}).map.size,0);});
 
 test('graph records static dependencies without requesting any renames',()=>{const f=new Map([['index.html','<link href="styles/theme.css">'],['styles/theme.css','a{background:url(../media/cover.png)}']]);const r=renameAssets(f,[...f.keys(),'media/cover.png'],{recordDependencies:true});assert.equal(r.map.size,0);assert(r.dependencies.some(e=>e.from==='index.html'&&e.target==='styles/theme.css'));assert(r.dependencies.some(e=>e.from==='styles/theme.css'&&e.target==='media/cover.png'));assert.deepEqual(r.files,f);});
+
+test('eligible classic JavaScript files can be moved without changing document-relative behavior',()=>{
+  const f=new Map([['index.html','<script src="scripts/interface.js"></script>'],['pages/info.html','<script src="../scripts/interface.js"></script>'],['scripts/interface.js','document.addEventListener("DOMContentLoaded",()=>{document.getElementById("panel").textContent="Ready"})']]);
+  const r=renameAssets(f,[...f.keys()],{layout:'flat',privateAssets:['scripts/interface.js']});
+  assert.equal(r.map.size,1,JSON.stringify(r.skipped));const next=r.map.get('scripts/interface.js');assert(!next.includes('/'));assert(r.files.get('index.html').includes(next));assert(r.files.get('pages/info.html').includes('../'+next));
+});
+test('script relocation is blocked when code may inspect script locations',()=>{
+  for(const code of ['console.log(document.currentScript.src)','console.log(document.scripts)','document.querySelector("script")','document["currentScript"]','new Worker("worker.js")']){
+    const f=new Map([['index.html','<script src="scripts/interface.js"></script>'],['scripts/interface.js','console.log("Ready")'],['watcher.js',code]]);
+    const r=renameAssets(f,[...f.keys()],{layout:'flat',privateAssets:['scripts/interface.js']});assert.equal(r.map.size,0,code);
+  }
+});
+test('ambiguous URL and require bindings cannot rewrite local resource references',()=>{
+  for(const js of ['function load(URL){return new URL("./cover.png",import.meta.url)}','function load(require){return require("./cover.png")}']){
+    const f=new Map([['index.html','<img src="scripts/cover.png">'],['scripts/start.mjs',js]]);const r=renameAssets(f,[...f.keys(),'scripts/cover.png'],{privateAssets:['scripts/cover.png']});assert.equal(r.map.size,0,js);
+  }
+});

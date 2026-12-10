@@ -15,10 +15,11 @@ async function fixture(t,name){
   t.after(()=>fs.rm(tmp,{recursive:true,force:true}));await fs.cp(path.join(rootFixtures,name),root,{recursive:true});return {root,out};
 }
 const studioSettings=config({'obfuscation.fileRenaming':true,'obfuscation.privateAssets':['styles/site-theme.css','styles/reset-base.css','media/landing-art.svg','media/portrait-art.svg','media/atlas-art.svg','media/orbit-art.svg','scripts/interface.js'],'minification.svg':true});
+const studioFlat=config({'obfuscation.fileRenaming':true,'obfuscation.layout':'flat','obfuscation.privateAssets':['styles/site-theme.css','styles/reset-base.css','scripts/interface.js'],'minification.svg':true});
 const catalogSettings=layout=>config({'obfuscation.fileRenaming':true,'obfuscation.layout':layout,'obfuscation.privateAssets':['styles/catalog-theme.css','styles/catalog-reset.css','modules/catalog-entry.mjs','modules/format-values.mjs'],'options':{privateNestedJsonKeys:true,privateJsonKeys:['items','displayName','unitPrice'],privateJsonFiles:['data/product-table.json'],privateJsonBindings:['dictionary']},'minification.svg':true});
 const phpSettings=config({'options':{assumeClosedWorld:true,privateJsonKeys:['headingCopy','bodyCopy'],privateJsonFiles:['data/copy.json'],privatePhpJsonBindings:['messages']}});
 test('versioned reference sites produce deterministic separate builds with unchanged original files',async t=>{
-  for(const [name,settings] of [['studio',studioSettings],['catalog',catalogSettings('compact')],['catalog',catalogSettings('flat')],['php-site',phpSettings]]){
+  for(const [name,settings] of [['studio',studioSettings],['studio',studioFlat],['catalog',catalogSettings('compact')],['catalog',catalogSettings('flat')],['php-site',phpSettings]]){
     const {root,out}=await fixture(t,name),original=await contents(root);
     const r=await build(root,out,engines,settings),r2=await build(root,out+'-repeat',engines,settings);
     assert.deepEqual(await contents(root),original,name);
@@ -27,7 +28,7 @@ test('versioned reference sites produce deterministic separate builds with uncha
     assert.equal(r.files,Object.keys(original).length);assert.equal(r.summary.files,r.files);
     assert(r.summary.outputBytes>0);
     if(name==='catalog'){for(const k of ['items','displayName','unitPrice'])assert(r.map[k],JSON.stringify(r.skippedDetails));assert.equal(r.renamedFiles,4,JSON.stringify(r.skippedFiles));}
-    if(name==='studio'){assert(r.map.detailPanel);assert(r.renamedFiles>=5,JSON.stringify(r.skippedFiles));assert.equal(r.fileMap['robots.txt'],undefined);}
+    if(name==='studio'){assert(r.map.detailPanel);assert(r.renamedFiles>=(settings.cross.layout==='flat'?3:5),JSON.stringify(r.skippedFiles));if(settings.cross.layout==='flat')assert(!r.fileMap['scripts/interface.js'].includes('/'));assert.equal(r.fileMap['robots.txt'],undefined);}
     if(name==='php-site'){assert(r.map.headingCopy);assert(r.map.bodyCopy);}
   }
 });
@@ -66,7 +67,7 @@ async function inspect(browser,site,name,width){
 }
 test('versioned sites preserve browser behavior and responsive geometry in all supported tested layouts',{skip:process.env.REQUIRE_BROWSER!=='1'},async t=>{
   const {chromium}=require('playwright');const browser=await chromium.launch();t.after(()=>browser.close());
-  for(const [name,settings] of [['studio',studioSettings],['catalog',catalogSettings('compact')],['catalog',catalogSettings('flat')]]){
+  for(const [name,settings] of [['studio',studioSettings],['studio',studioFlat],['catalog',catalogSettings('compact')],['catalog',catalogSettings('flat')]]){
     const {root,out}=await fixture(t,name);await build(root,out,engines,settings);
     const a=await serve(root),b=await serve(out);
     try{for(const width of [390,1280])assert.deepEqual(await inspect(browser,b,name,width),await inspect(browser,a,name,width),name+' at '+width);}

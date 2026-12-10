@@ -57,3 +57,5 @@ This candidate is not yet a public release. The previous internal version remain
 
 - Separate Files & Folders from identifier options, add an Open Settings command and a visual directory-family list. Document every advanced compatibility contract and validate invalid settings explicitly.
 - Exercise the actual installed build command and verify the external report in VS Code smoke tests.
+
+- Extend guarded relocation to eligible classic JavaScript files; preserve paths when script location introspection or external scripts are present. Detect module-only syntax in .js and embedded scripts.

@@ -57,3 +57,9 @@ test('CSS URL integrity accepts only redundant simple relative dot prefixes',()=
   verifyCssUrls('@import "./base.css";a{background:url(./images/cover.png?v=2#x)}','@import url(base.css);a{background:url(images/cover.png?v=2#x)}','style.css');
   for(const [a,b] of [['./cover.png','/cover.png'],['../cover.png','cover.png'],['./https:example','https:example'],['./cover.png?v=1','cover.png?v=2'],['./cover.png#x','cover.png#y']])assert.throws(()=>verifyCssUrls('a{background:url("'+a+'")}','a{background:url("'+b+'")}','style.css'),/CSS URLs changed/);
 });
+
+test('module-only syntax in .js uses module semantics but valid classic scripts do not',async t=>{
+  const{root,out}=await fixture(t);await fs.writeFile(path.join(root,'module.js'),'const answer=await Promise.resolve(42);export {answer};');await fs.writeFile(path.join(root,'classic.js'),'var answer=42;');const modes=[];
+  await build(root,out,{...passthrough,terser:{minify:async(s,o)=>{modes.push([s.includes('await'),o.module]);return {code:s};}}},{css:{},js:{},html:{}});
+  assert.deepEqual(modes,[[false,false],[true,true]]);
+});
