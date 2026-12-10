@@ -45,3 +45,9 @@ test('preserved and non-minified scripts cannot bypass source map directive guar
   const{root,out}=await fixture(t);await fs.writeFile(path.join(root,'main.js'),'console.log(1);\n//# sourceMappingURL=main.js.map');
   for(const cross of [{preserve:['main.js']},{skipMinify:['main.js']}])await assert.rejects(build(root,out,passthrough,{css:{},js:{},html:{},cross}),/Source map reference/);
 });
+
+test('explicit ES modules select module parsing while classic script global protection remains',async t=>{
+  const{root,out}=await fixture(t);await fs.writeFile(path.join(root,'entry.mjs'),'const answer=await Promise.resolve(42);export {answer};');let checked=false;
+  await build(root,out,{...passthrough,terser:{minify:async(s,o)=>{assert.equal(o.module,true);assert.equal(o.mangle.properties,false);checked=true;return {code:s};}}},{css:{},js:{mangle:{properties:{}}},html:{}});
+  assert(checked);
+});

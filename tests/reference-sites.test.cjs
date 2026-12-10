@@ -54,7 +54,7 @@ async function inspect(browser,site,name,width){
         assert.equal(await page.getByRole('button',{name:'Details'}).getAttribute('aria-expanded'),'true');
       }else{
         await page.getByRole('heading',{name:'Notebook'}).waitFor();
-        await page.getByRole('button',{name:'Next product'}).click();await page.getByRole('status').getByText('Selection updated').waitFor();
+        await page.getByRole('button',{name:'Next product'}).click();await page.getByRole('status').filter({hasText:'Selection updated'}).waitFor();
         assert.equal(await page.locator('article').first().locator('h2').textContent(),'Pencil');assert.equal(await page.locator('article').first().locator('p').textContent(),'4.00 USD');
       }
       result.push(await page.evaluate(()=>({title:document.title,body:document.body.innerText,images:[...document.images].map(x=>({loaded:x.complete&&x.naturalWidth>0,width:x.naturalWidth})),elements:[...document.querySelectorAll('main,main h1,main article,main button,main img')].map(e=>{const style=getComputedStyle(e),rect=e.getBoundingClientRect();return {tag:e.tagName,color:style.color,background:style.backgroundColor,padding:style.padding,display:style.display,width:rect.width,height:rect.height};})})));

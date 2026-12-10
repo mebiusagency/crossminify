@@ -50,3 +50,5 @@ This candidate is not yet a public release. The previous internal version remain
 - Verify copied resources by streaming SHA-256 and detect source changes across analysis and export. Preserve and Skip Minification cannot bypass source-map checks.
 
 - Add three versioned synthetic reference websites with multi-page navigation, modules, nested data and PHP templates. Verify deterministic export and browser behavior at two viewport sizes.
+
+- Fix explicit ES module parsing (including top-level await), uncovered by the versioned catalog reference website.
