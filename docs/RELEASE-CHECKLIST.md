@@ -1,17 +1,22 @@
 # Release checklist
 
-- [ ] Review the generic transformations and declarative contracts; add regression cases for every identified gap.
-- [ ] Resolve remaining differences with the private audited reference or explicitly accept conservative skips.
-- [ ] Generate and commit package-lock.json from a verified CI installation; switch CI to npm ci only.
-- [ ] Linux, Windows and macOS real-engine, Chromium and actual VS Code/Nu-Minify host tests all green; PHP test on Linux.
-- [ ] Smoke test the installed VSIX in CI, inspect the package, and manually test at least two unrelated websites.
-- [ ] Approve the distribution license and update the manifest/README; verify dependency notices.
-- [ ] Confirm extension name, author, publisher mebiusagency and logo.
-- [ ] Merge reviewed release branch; make repository public only after approval.
-- [ ] Configure Marketplace Trusted Publishing for the exact repository and publish.yml workflow.
-- [ ] Explicitly approve and run the manual publish workflow from main.
+## Verified on candidate f6afd89
 
-- [ ] Autonomous candidate: validate installed packages on Windows, macOS and Linux, including native optional dependencies, and finalize target-specific or universal distribution before enabling publishing.
-- [ ] Audit every embedded minifier dependency and commit the exact dependency lock.
+- [x] Embedded minifiers and no Nu-Minify dependency.
+- [x] Exact package-lock.json committed; npm ci on every platform.
+- [x] Real engine, browser and VS Code host tests on Windows x64, macOS ARM64 and Linux x64; PHP on Linux.
+- [x] Installed target-specific VSIX smoke tests on those three platforms (CI 48660206030).
+- [x] Production dependency audit at high severity threshold.
 
-- [ ] Verify installed target-specific VSIX artifacts on Linux, Windows and macOS. Record exact runner architectures and add missing supported architectures before claiming broader platform coverage.
+## Required before 1.0
+
+- [ ] Review generic transformations and contracts; close identified regressions.
+- [ ] Reference-site suite with independent HTML, module and PHP structures; evaluate actual user site privately.
+- [ ] Explicitly document supported and preserved cases; improve static analysis where justified.
+- [ ] Verify all native settings, build report, errors and actual installed extension commands.
+- [ ] Validate latest candidate on supported platforms, confirm minimum VS Code version, inspect each VSIX for unexpected content, and identify unsupported architectures.
+- [ ] Manual validation of at least two unrelated websites and the private reference project; record accepted skips.
+- [ ] Finalize README, metadata, icon, license and third-party notices. Obtain approval for distribution license.
+- [ ] Review release branch and obtain explicit approval before merge or making repository public.
+- [ ] Configure Marketplace Trusted Publishing for the exact repository and publish workflow.
+- [ ] Explicit approval for the actual publication. No automatic release on ordinary pushes.

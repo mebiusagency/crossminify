@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.0 — development candidate
+## 0.4.0 - development candidate
 
 - Replaced project-specific fingerprints with a generic, conservative identifier engine and optional declarative project contracts.
 - Added source-offset markup handling, supported inline scripts/styles, ARIA references, private data attributes, dictionaries, font families and SVG IDs.
@@ -45,3 +45,6 @@ This candidate is not yet a public release. The previous internal version remain
 - Package and smoke-test separate VSIX artifacts on Windows, macOS and Linux runners.
 
 - Add full-build real-engine regression fixtures for both relocated layouts and dynamic directory families.
+
+- Report actual exported byte counts by file type, distinguish content changes and path changes, and display build phases.
+- Verify copied resources by streaming SHA-256 and detect source changes across analysis and export. Preserve and Skip Minification cannot bypass source-map checks.

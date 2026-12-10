@@ -1,6 +1,6 @@
 'use strict';
 const vscode=require('vscode'),path=require('node:path'),fs=require('node:fs/promises');
-const {build}=require('./build.cjs'),{readSettings}=require('./settings.cjs'),engines=require('./engines.cjs');
+const {build}=require('./build.cjs'),{readSettings}=require('./settings.cjs'),engines=require('./engines.cjs'),{summaryLines}=require('./report.cjs');
 function activate(context){const channel=vscode.window.createOutputChannel('CrossMinify');context.subscriptions.push(channel);let busy=false;
 context.subscriptions.push(vscode.commands.registerCommand('crossminify.projectMinify',async()=>{if(busy)return;busy=true;try{
   if(!vscode.workspace.isTrusted)throw Error('The workspace must be trusted in VS Code.');
@@ -13,10 +13,16 @@ context.subscriptions.push(vscode.commands.registerCommand('crossminify.projectM
   const dirty=vscode.workspace.textDocuments.filter(d=>d.isDirty&&d.uri.scheme==='file'&&path.relative(root,d.uri.fsPath)!==''&&!path.relative(root,d.uri.fsPath).startsWith('..'+path.sep)&&!path.isAbsolute(path.relative(root,d.uri.fsPath)));if(dirty.length)throw Error('Save modified files before running the build.');
   const stamp=new Date().toISOString().replace(/[:.]/g,'-');const out=path.join(path.dirname(root),`${path.basename(root)}-crossminify-${stamp}`);
   channel.clear();channel.appendLine(`CrossMinify ${context.extension.packageJSON.version}\nSource: ${root}\nOutput: ${out}`);
-  const r=await vscode.window.withProgress({location:vscode.ProgressLocation.Notification,title:'CrossMinify: preparing project',cancellable:false},()=>build(root,out,engines,settings,s=>channel.appendLine(s)));
-  channel.appendLine(`\n${r.renamed} identifiers renamed; ${r.renamedFiles} files renamed; ${r.skipped.length} preserved; ${r.files} files.`);channel.appendLine(`Preserved: ${r.skipped.join(', ')}\n${r.notes.join('\n')}\nOmitted: ${r.excluded.join(', ')}`);channel.appendLine(`Regenerated aliases: ${JSON.stringify(r.aliases)}`);
+  const r=await vscode.window.withProgress({location:vscode.ProgressLocation.Notification,title:'CrossMinify',cancellable:false},p=>build(root,out,engines,settings,s=>channel.appendLine(s),message=>p.report({message})));
+  channel.appendLine('\n'+summaryLines(r).join('\n'));
+  if(r.skipped.length)channel.appendLine('\nPreserved identifiers:\n'+r.skipped.join(', '));
+  if(Object.keys(r.skippedFiles).length)channel.appendLine('\nPreserved file candidates:\n'+Object.entries(r.skippedFiles).map(([name,reason])=>name+': '+reason).join('\n'));
+  if(r.notes.length)channel.appendLine('\nNotes:\n'+r.notes.join('\n'));
+  if(r.excluded.length)channel.appendLine('\nOther excluded inputs:\n'+r.excluded.join('\n'));
+  if(r.omitted.length)channel.appendLine('\nExplicit omissions:\n'+r.omitted.join('\n'));
+
   // Keep the mapping private: outside the output directory, never in the deployable folder.
   const report=out+'.report.json';await fs.writeFile(report,JSON.stringify({version:context.extension.packageJSON.version,optimizationProfile:settings.profile,...r},null,2),{flag:'wx'});
-  channel.show(true);const action=await vscode.window.showInformationMessage(`Build created: ${r.renamed} identifiers renamed. Validate the generated site before publishing.`, 'Open folder');if(action==='Open folder')await vscode.commands.executeCommand('vscode.openFolder',vscode.Uri.file(out),true);
+  channel.show(true);const action=await vscode.window.showInformationMessage('CrossMinify: '+r.files+' files exported, '+r.summary.reductionPercent.toFixed(1)+'% smaller (uncompressed). Review the build before deployment.', 'Open folder','Open report','Settings');if(action==='Open folder')await vscode.commands.executeCommand('vscode.openFolder',vscode.Uri.file(out),true);if(action==='Open report')await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.file(report)));if(action==='Settings')await vscode.commands.executeCommand('workbench.action.openSettings','@ext:mebiusagency.crossminify');
 }catch(e){channel.appendLine(String(e.stack??e));channel.show(true);vscode.window.showErrorMessage(`CrossMinify: ${e.message}`);}finally{busy=false;}}));}
 function deactivate(){}module.exports={activate,deactivate};

@@ -26,3 +26,22 @@ test('SVG minification is optional and sources remain unchanged',async t=>{const
 test('preserved binary files keep original paths without disabling unrelated identifier mangling',async t=>{const{root,out}=await fixture(t);await fs.mkdir(path.join(root,'media'));await fs.writeFile(path.join(root,'media','cover.png'),Buffer.from([1,2,3]));await fs.writeFile(path.join(root,'index.html'),'<img class="brightPanel" src="media/cover.png">');await fs.writeFile(path.join(root,'style.css'),'.brightPanel{color:red}');const r=await build(root,out,passthrough,{css:{},js:{},html:{},cross:{preserve:['media/cover.png'],autoPrivateAssets:true}});assert(r.map.brightPanel);assert(!r.fileMap['media/cover.png']);assert.deepEqual(await fs.readFile(path.join(out,'media','cover.png')),Buffer.from([1,2,3]));});
 test('omission blocks recognized references and permits unused assets',async t=>{const{root,out}=await fixture(t);await fs.writeFile(path.join(root,'index.html'),'<img src="cover.png">');await fs.writeFile(path.join(root,'cover.png'),Buffer.from([1]));await fs.writeFile(path.join(root,'draft.png'),Buffer.from([2]));await assert.rejects(build(root,out,passthrough,{css:{},js:{},html:{},cross:{omit:['cover.png']}}),/Cannot omit referenced resources/);const r=await build(root,out,passthrough,{css:{},js:{},html:{},cross:{omit:['draft.png']}});assert.deepEqual(r.omitted,['draft.png']);await assert.rejects(fs.access(path.join(out,'draft.png')));assert.deepEqual(await fs.readFile(path.join(root,'draft.png')),Buffer.from([2]));});
 test('skip-minification and keep-path exclusions are independent',async t=>{const{root,out}=await fixture(t);await fs.writeFile(path.join(root,'index.html'),'<link href="theme.css"><p class="brightPanel">Hello</p>');const source='.brightPanel { color: red; }\n';await fs.writeFile(path.join(root,'theme.css'),source);const r=await build(root,out,passthrough,{css:{},js:{},html:{},cross:{skipMinify:['theme.css'],keepPaths:['theme.css'],autoPrivateAssets:true}});assert(r.map.brightPanel);assert(!r.fileMap['theme.css']);assert.equal(await fs.readFile(path.join(out,'theme.css'),'utf8'),source.replace('brightPanel',r.map.brightPanel));});
+
+test('build report measures actual exported byte sizes, path and content changes',async t=>{
+  const {root,out}=await fixture(t);await fs.writeFile(path.join(root,'index.html'),'<img src="media/cover.bin">');await fs.mkdir(path.join(root,'media'));await fs.writeFile(path.join(root,'media','cover.bin'),Buffer.from([1,2,3,4]));
+  await fs.writeFile(path.join(root,'data.json'),'{ "number": 123 }');await fs.writeFile(path.join(root,'unused.txt'),'ignored');
+  const phases=[];const r=await build(root,out,passthrough,{css:{},js:{},html:{},enabled:{json:true},cross:{privateAssets:['media/cover.bin'],omit:['unused.txt'],layout:'flat'}},()=>{},p=>phases.push(p));
+  assert.equal(r.summary.files,3);assert.equal(r.summary.pathChanged,1);assert.equal(r.summary.byType.bin.contentChanged,0);assert.equal(r.summary.byType.bin.sourceBytes,4);
+  assert.equal(r.summary.outputBytes,r.fileDetails.reduce((sum,f)=>sum+f.outputBytes,0));assert.equal(r.summary.savedBytes,r.summary.sourceBytes-r.summary.outputBytes);
+  for(const f of r.fileDetails){assert.equal((await fs.stat(path.join(out,f.target))).size,f.outputBytes);assert.equal((await fs.stat(path.join(root,f.source))).size,f.sourceBytes);}
+  assert.deepEqual(phases,['Scanning source files','Analyzing identifiers and resource paths','Minifying project files','Checking source integrity','Exporting and verifying files']);
+});
+test('binary modifications during analysis fail closed and do not leave output',async t=>{
+  const{root,out}=await fixture(t);await fs.writeFile(path.join(root,'index.html'),'<p>Hello</p>');const file=path.join(root,'asset.bin');await fs.writeFile(file,Buffer.from([1,2,3]));
+  await assert.rejects(build(root,out,{...passthrough,htmlMinify:async s=>{await fs.writeFile(file,Buffer.from([4,5,6,7]));return s;}},{css:{},js:{},html:{}}),/Source changed during build/);
+  await assert.rejects(fs.stat(out),/ENOENT/);
+});
+test('preserved and non-minified scripts cannot bypass source map directive guard',async t=>{
+  const{root,out}=await fixture(t);await fs.writeFile(path.join(root,'main.js'),'console.log(1);\n//# sourceMappingURL=main.js.map');
+  for(const cross of [{preserve:['main.js']},{skipMinify:['main.js']}])await assert.rejects(build(root,out,passthrough,{css:{},js:{},html:{},cross}),/Source map reference/);
+});
