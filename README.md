@@ -25,6 +25,8 @@ The generated directory is a sibling of the source directory. The report (`*.rep
 
 ## Configuration
 
+Project Layout defaults to Original. Compact and Flat currently relocate only explicitly selected private leaf media with recognized references. Text-file relocation and unresolved dynamic paths are preserved.
+
 JSON minification removes whitespace without reserializing values. The extension never executes the user's project.
 
 Start with the Balanced profile. Each visual setting explains its purpose, includes a short example where useful, and identifies important risks. Language-specific settings can follow the profile or override it. Advanced JSON engine options take precedence over the visual options, except for integrity constraints. Local JavaScript mangling is distinct from cross-file identifier renaming. Disabling one does not disable the other.

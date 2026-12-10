@@ -15,3 +15,5 @@ This candidate is not yet a public release. The previous internal version remain
 
 - Add token-preserving JSON minification and a bounded static string expression evaluator.
 - Add regression cases for static resource references and JSON precision. Full directory relocation and dynamic family analysis remain pending.
+
+- Add guarded Compact and Flat layouts for explicitly selected leaf media, with collision and server configuration checks. Full project relocation remains pending.

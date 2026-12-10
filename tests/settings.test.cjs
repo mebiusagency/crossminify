@@ -11,3 +11,5 @@ test('language choices can override an advanced profile and JSON remains the fin
 test('all primary settings have native types and concise English descriptions',()=>{const p=require('../package.json');for(const group of p.contributes.configuration){for(const [key,value] of Object.entries(group.properties)){assert.equal(value.scope,'resource',key);assert(value.markdownDescription,key);assert(!/[\u2013\u2014]/.test(value.markdownDescription),key);}}});
 
 test('JSON minification defaults on and can be disabled',()=>{assert.equal(readSettings(config({})).enabled.json,true);assert.equal(readSettings(config({'minification.json':false})).enabled.json,false);});
+
+test('layout defaults to original and does not implicitly opt in assets',()=>{assert.equal(readSettings(config({})).cross.layout,'original');const b=readSettings(config({'obfuscation.layout':'flat'}));assert.equal(b.cross.layout,'flat');assert.deepEqual(b.cross.privateAssets,[]);});

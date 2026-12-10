@@ -25,6 +25,7 @@ function readSettings(config){
   cross.keepIdentifiers=[...new Set([...(cross.keepIdentifiers||[]),...get('obfuscation.keepIdentifiers',[])])];
   cross.privateAssets=get('obfuscation.fileRenaming',false)?[...new Set([...(cross.privateAssets||[]),...get('obfuscation.privateAssets',[])])]:[];
   cross.enableIdentifiers=get('obfuscation.identifiers',true);
+  cross.layout=get('obfuscation.layout','original');if(!['original','compact','flat'].includes(cross.layout))throw Error('Invalid project layout.');
   cross.preserve=get('exclusions.preserve',[]);
   return {profile,css,js,html,cross,enabled:{html:get('minification.html',true),php:get('minification.php',true),css:get('minification.css',true),javascript:get('minification.javascript',true),json:get('minification.json',true)}};
 }

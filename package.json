@@ -208,6 +208,22 @@
               "type": "string"
             },
             "markdownDescription": "Keep names used by external code, public links or other consumers. Example: `checkoutButton` or `--brand-color`. Enter the exact name, without a leading `.` or `#`."
+          },
+          "crossminify.obfuscation.layout": {
+            "type": "string",
+            "enum": [
+              "original",
+              "compact",
+              "flat"
+            ],
+            "default": "original",
+            "scope": "resource",
+            "enumDescriptions": [
+              "Keep the original directory hierarchy.",
+              "Move eligible selected media files into short directory paths.",
+              "Move eligible selected media files to the project root."
+            ],
+            "markdownDescription": "Choose the layout for explicitly selected private assets. Requires File Renaming. Compact and Flat currently relocate leaf media only; scripts, stylesheets, public paths and assets with unresolved references remain in place. Review the build report."
           }
         }
       },

@@ -43,3 +43,5 @@ This roadmap records research priorities, not implementation commitments or clai
 ## Implementation increment
 
 JSON whitespace minification preserves original number and string tokens. Static string expressions can resolve literal concatenations and template literals without executing JavaScript. Full directory relocation, dynamic suffix families, scope-aware bindings and nested JSON key mangling remain future work. No runtime mapping or project execution is introduced.
+
+Initial optional Compact/Flat layout implementation relocates explicitly selected eligible leaf media with recognized references only. Original remains the default. Local server configuration, unsupported inline attribute paths and ambiguous dependencies block relocation. Moving source files and dynamic filename families still requires a separate dependency analysis pass.
