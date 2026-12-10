@@ -1,97 +1,126 @@
 # CrossMinify
 
-**Cross-file mangling & project-wide minification for Visual Studio Code.**  
+**Project-wide minification and cross-file mangling for Visual Studio Code.**
+
 Developed by [MEBIUS Agency](https://mebius.cc).
 
-CrossMinify creates a separate production build of a static or PHP website. It synchronizes supported identifiers across project files, then minifies files using its own embedded engines. Your original files remain untouched.
-
-## Features
-
-- Cross-file renaming of supported HTML/CSS classes, IDs, CSS custom properties and keyframe names.
-- Synchronization of recognized DOM selectors, ARIA references and inline JavaScript/CSS.
-- Optional, explicitly declared private data attributes, font families, JSON keys, PHP dictionary lookups and asset filenames.
-- Conservative fallback: unresolved, public or ambiguous references are preserved and reported.
-- Minification using embedded Clean-CSS, Terser and HTML Minifier Next engines.
-- Separate output directory and private JSON report; no browser-side decoder or obfuscation runtime.
+CrossMinify creates a separate production build of a local static or simple PHP website. It analyzes supported relationships across project files, synchronizes private identifiers and resource paths, and minifies content with embedded engines. The original source directory is never overwritten. The extension does not execute your website or add a runtime decoder.
 
 ## Getting started
 
 1. Install CrossMinify. No other extension is required.
-2. Open a trusted local folder containing only the website's deployment sources. Save all open changes.
+2. Open a trusted local folder containing your website's deployment sources. Save all open changes.
 3. Run **CrossMinify: Obfuscate & Minify Project** from the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`).
-4. Review the report and test the generated site before deploying it.
+4. Review the build report and test the generated site before deploying it.
 
-The generated directory is a sibling of the source directory. The report (`*.report.json`) is written next to it, **not inside it**. Never publish the report: it contains the identifier and filename mapping.
+The generated directory is a sibling of the source directory. Use **Open folder** or **Open report** after the build. The private JSON report is written next to the generated directory, not inside it. Never deploy that report because it contains original-to-output name mappings.
 
-## Configuration
+## What CrossMinify does
 
-Project Layout defaults to Original. Compact and Flat currently relocate explicitly selected private media, stylesheets and JavaScript files with resolved references. Other text files and unresolved dynamic paths are preserved.
+| Feature | Behavior |
+| --- | --- |
+| HTML | Minify markup, with configurable comment and attribute-quote handling. |
+| PHP | Minify HTML in complete PHP documents; preserve PHP instructions except supported explicit dictionary key transformations. |
+| CSS | Compress styles, preserve relative URLs and protect supported modern math and color syntax. |
+| JavaScript | Compress with Terser and shorten eligible variable names. Classic script globals are protected by default. |
+| JSON | Remove whitespace without reserializing numbers, strings or keys. |
+| SVG | Optional XML attribute formatting compaction; no geometry rounding. |
+| Cross-file identifiers | Synchronize supported classes, IDs, custom properties, keyframes, DOM selectors and ARIA references. Private attributes, fonts and dictionary keys support explicit compatibility contracts. |
+| Resource paths | Optional file renaming and relocation with static reference rewriting and collision checks. |
+| Media | Copy binary content byte-for-byte; optional path renaming. No media re-encoding. |
 
-JSON minification removes whitespace without reserializing values. The extension never executes the user's project.
+## Settings
 
-Start with the Balanced profile. Each visual setting explains its purpose, includes a short example where useful, and identifies important risks. Language-specific settings can follow the profile or override it. Advanced JSON engine options take precedence over the visual options, except for integrity constraints. Local JavaScript mangling is distinct from cross-file identifier renaming. Disabling one does not disable the other.
+Run **CrossMinify: Open Settings** or search VS Code Settings for `@ext:mebiusagency.crossminify`.
 
-Open VS Code Settings and search for `@ext:mebiusagency.crossminify`. Choose a profile, enable or disable minification by language, configure identifier and file renaming, and add preservation patterns. Advanced engine options are available in `crossminify.advanced.css`, `crossminify.advanced.javascript` and `crossminify.advanced.html`. Matching supported files are copied unchanged; cross-file renaming is conservatively disabled for that build. CSS URL rebasing and import inlining are disabled to preserve paths; source maps are rejected. By default, top-level and property mangling are restricted to avoid breaking shared globals in classic scripts. Existing `.min` copies are regenerated only when explicitly enabled.
+Start with **Balanced**. Every setting has an explanation, with examples and cautions where useful. Language-specific settings can follow the selected profile or override it.
 
-Additional compatibility contracts are under `crossminify.options` in workspace settings. Start with defaults. The options below are explicit contracts about your project; enable them only after auditing how names are consumed.
+- **Minification:** enable or disable HTML, PHP, CSS, JavaScript, JSON and SVG minification.
+- **CSS, JavaScript, HTML:** select optimization levels and common language options.
+- **Obfuscation:** control cross-file identifier mangling and preserved names.
+- **Files & Folders:** opt in to file renaming, select private paths or referenced candidates, and choose a layout.
+- **Assets:** independently retain image, font, video, audio, binary, code or data paths.
+- **Exclusions:** preserve files unchanged, skip minification, keep paths or omit files.
+- **Advanced:** access embedded Clean-CSS, Terser and HTML Minifier Next options and explicit static-analysis contracts.
 
-| Option | Default | Purpose |
-| --- | --- | --- |
-| `keepIdentifiers` | `[]` | Preserve explicitly public/external names. |
-| `renamePublicIds` | `false` | Allow renaming semantic/public anchor IDs and standalone SVG IDs when references can be rewritten. External links cannot be discovered. |
-| `assumeClosedWorld` | `false` | Declare that excluded templates, opaque PHP and inline attributes do not introduce hidden references. This is not a general safety guarantee. |
-| `privateDataAttributes` | `[]` | Attribute names such as `data-action`, including recognized `dataset` and selector access. |
-| `privateFontFamilies` | `[]` | Private font families in recognized CSS and `document.fonts.load` contexts. |
-| `privateJsonKeys`, `privateJsonFiles` | `[]` | Selected top-level keys and root-relative JSON files. Values are not reserialized. |
-| `privateJsonBindings`, `privatePhpJsonBindings` | `[]` | Dedicated JS identifiers and PHP variables for those dictionaries; static property/key lookups only. Names must refer exclusively to the declared dictionary. |
-| `jsonKeyAttributes` | `[]` | Attributes whose values are dictionary keys; supports recognized `dataset` lookup. |
-| `idValueAttributes` | `[]` | Attributes whose values refer to IDs. |
-| `privateIdBindings`, `privateIdKeyObjects` | `[]` | Audited JS bindings containing IDs and object literals keyed by IDs. |
-| `trustedSelectorBindings` | `[]` | Audited JS identifiers whose dynamic selector values already follow rewritten markup. |
-| `privateAssets` | `[]` | Explicit root-relative internal files eligible for renaming. |
-| `assetUrlAttributes` | `[]` | Additional attributes containing simple static asset URLs or srcsets. |
-| `regenerateMinAliases` | `false` | Regenerate matching `.min` files from their original counterparts. |
-| `allowTopLevelMangle` | `false` | Forward potentially unsafe top-level/property mangling settings unchanged. |
+Advanced JSON engine options override visual engine settings, except project integrity constraints. Minification and cross-file renaming are independent. Disabling minification alone does not prevent necessary reference rewrites.
 
-Example for a small static project:
+### Project layout
+
+| Mode | Result |
+| --- | --- |
+| Original (default) | Keep the directory hierarchy. Selected private filenames may still be shortened when File Renaming is enabled. |
+| Compact | Move eligible resources into short directory paths and update their references. |
+| Flat | Move eligible resources to the project root and update their references. |
+
+File Renaming is disabled by default. Selected scope uses explicitly named private files. Referenced scope considers supported referenced assets automatically; this is a declaration that these assets have no outside consumers relying on their original names.
+
+Compact and Flat support eligible media, stylesheets and JavaScript with resolved references. PHP entry points, public routes, hidden files, paired assets, unresolved references and location-dependent scripts remain in place. Local server configuration and unknown consumers can block relocation.
+
+Compact can also move explicitly private leaf directory families referenced by supported dynamic absolute fetch expressions while preserving basenames. Only declare a family if all possible suffixes remain within that directory and external consumers do not rely on its original path.
+
+### Exclusions
+
+Use project-relative patterns with `/` separators, such as `assets/**` or `**/*.min.js`.
+
+| Control | Effect |
+| --- | --- |
+| Preserve Files | Copy the file unchanged and keep its path. Preserved text currently disables cross-file renaming for the build. |
+| Skip Minification | Keep formatting but allow supported identifier/reference updates. |
+| Keep Paths | Keep the original file path while allowing content changes. |
+| Omit | Do not export matching files. Known incoming static references block the build. Unknown or external consumers cannot be verified. |
+
+### Advanced contracts
+
+Use these only when the project has been audited. They declare facts about your project rather than overriding the laws of HTML, CSS or JavaScript.
+
+| Option in `crossminify.options` | Purpose |
+| --- | --- |
+| `renamePublicIds` | Allow semantic/public anchor IDs and standalone SVG IDs to be renamed. |
+| `assumeClosedWorld` | Declare that excluded templates and opaque PHP do not introduce hidden references. |
+| `privateDataAttributes`, `privateFontFamilies` | Select explicitly private data attributes and font family names. |
+| `privateJsonKeys`, `privateJsonFiles` | Declare selected private keys and their JSON source files. |
+| `privateJsonBindings`, `privatePhpJsonBindings` | Declare dedicated JS identifiers and PHP variables for those dictionaries. |
+| `privateNestedJsonKeys` | Enable static nested JavaScript property chains and array indices. Containers that escape, mutations and unknown paths prevent renaming. Nested mode does not support PHP or dynamic attribute bindings. |
+| `jsonKeyAttributes`, `idValueAttributes` | Declare attributes containing private dictionary keys or IDs. |
+| `privateIdBindings`, `privateIdKeyObjects`, `trustedSelectorBindings` | Declare audited bindings whose dynamic values already follow transformed names. |
+| `assetUrlAttributes` | Additional simple URL or srcset attributes. |
+| `regenerateMinAliases` | Regenerate paired .min assets from their original counterpart. |
+| `allowTopLevelMangle` | Expert override for potentially unsafe top-level/property mangling. Independent script calls do not automatically share global bindings. |
+
+The default is false for boolean contracts and an empty list for name/path lists. Visual settings also accept preserved identifiers, private assets and private directory families.
+
+Example:
 
 ```json
 {
   "crossminify.obfuscation.fileRenaming": true,
+  "crossminify.obfuscation.privateAssets": ["assets/banner.svg", "styles/theme.css"],
+  "crossminify.assets.renameFonts": false,
   "crossminify.options": {
-    "keepIdentifiers": ["contact"],
-    "privateDataAttributes": ["data-action"],
-    "privateAssets": ["assets/banner.svg", "styles/theme.css"]
+    "privateDataAttributes": ["data-action"]
   }
 }
 ```
 
-### Filename renaming
+## Build report
 
-This feature is opt-in. Files keep their directory and extension; CrossMinify rewrites recognized HTML attributes, simple `srcset` entries, CSS URLs/imports, relative JS module imports and `new URL(..., import.meta.url)` references. It preserves query strings and fragments. Public routes, compressed sidecars, hidden files, paired `.min` assets and unresolved paths are not renamed. Dynamic paths, external references, service workers, server routes and custom loaders require an explicit audit. A file with an unresolved reference is kept rather than guessed. The selected asset list is a declaration that no external consumers depend on those names.
+The output channel summarizes exported file counts, changed content, changed paths, actual uncompressed bytes before/after, renamed identifiers, preserved candidates and excluded inputs. The separate JSON report contains per-file measurements, mappings, recognized resource dependencies and reasons why transformations were skipped.
 
-## Scope and limitations
+Review every warning and omission, then validate the resulting website. A preserved name is not necessarily a failure: it often means the engine could not establish a safe supported rewrite.
 
-CrossMinify is designed for local, UTF-8 static sites and simple PHP templates, not an arbitrary application bundler. It is not a full HTML or PHP compiler. It cannot prove the behavior of arbitrary dynamic code, external libraries, templates, reflection, generated selectors or server routing. It intentionally retains identifiers when it cannot establish a supported rewrite. Excluded files and opaque inputs are reported; use a deployment-only folder and inspect the report. Unknown file types and development files are not copied automatically. Local Subresource Integrity hashes must be regenerated separately after minification.
+## Scope and compatibility
 
-Obfuscation makes code harder to read; it is **not encryption or protection for secrets**. Do not rely on it to conceal credentials or proprietary server-side logic. There is no added runtime decoder, but normal browser behavior still requires validation.
+CrossMinify targets local UTF-8 static sites and simple PHP templates, not an arbitrary application bundler. It cannot prove the behavior of dynamic code, external libraries, templates, reflection, service workers, generated selectors or server routing. Unknown input types and development files are not copied automatically. Use a deployment-only folder and review excluded inputs. Local Subresource Integrity hashes must be regenerated separately after minification. Source map directives are not supported in production output.
 
-The extension ships its own minification engines. VS Code 1.101 or later is required; platform compatibility is subject to the release validation matrix. VS Code Desktop and trusted local folders only; remote/web workspaces are not supported.
+Obfuscation increases resistance to reading and reverse engineering; it is not encryption or access control.
+
+The extension embeds its own engines. No separate Node.js or npm installation is required to use it. Desktop VS Code and trusted local folders only; remote/web workspaces are not supported. The manifest minimum VS Code version is provisional until the release compatibility matrix has been finalized.
 
 ## Development
 
-For development, tests and packaging, see [CONTRIBUTING.md](https://github.com/mebiusagency/crossminify/blob/main/CONTRIBUTING.md). No separate Node.js or npm installation is required to use the installed extension.
+For development, tests and packaging, see [CONTRIBUTING.md](https://github.com/mebiusagency/crossminify/blob/main/CONTRIBUTING.md).
 
 ## License
 
 Private development candidate. Distribution license pending approval. Do not redistribute until the release is approved.
-
-Nested JSON keys can be enabled in advanced options with `privateNestedJsonKeys: true`, together with explicit `privateJsonKeys`, `privateJsonFiles` and `privateJsonBindings`. This initial mode recognizes static JavaScript property chains and array indices. Unresolved keys, mutation and object escape prevent renaming. PHP and dynamic HTML attribute bindings are not supported in nested mode.
-
-File Renaming Scope can be Selected or Referenced. Referenced is an explicit declaration that supported internal asset URLs may be renamed, subject to static reference checks. The default remains Selected, and file renaming itself is disabled by default.
-
-SVG minification is opt-in and currently compacts XML attribute formatting only. It checks equivalent XML parser events and preserves text, geometry, attribute values, IDs and comments. Unsupported SVG is reported. This pass is separate from cross-file SVG identifier mangling.
-
-Advanced Compact layout can move an explicitly declared private leaf directory family (`privateDirectoryFamilies`). This supports recognized absolute `fetch` paths with a dynamic basename and fixed extension, preserving the original basenames and moving all files together. The declaration requires that every dynamic suffix stays within the directory and that no external consumers rely on it. Unknown references, server configuration, unsupported directory contents and excluded files block this operation.
-
-Exclusions distinguish Preserve (copy unchanged), Skip Minification (cross-file rewrites still allowed), Keep Paths (retain file locations), and Omit (do not copy). Omission rejects recognized incoming static references. External or dynamic consumers cannot be exhaustively verified. Preserved text files still conservatively disable cross-file renaming; preserved binary files do not.

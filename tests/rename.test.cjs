@@ -74,3 +74,16 @@ test('ambiguous URL and require bindings cannot rewrite local resource reference
     const f=new Map([['index.html','<img src="scripts/cover.png">'],['scripts/start.mjs',js]]);const r=renameAssets(f,[...f.keys(),'scripts/cover.png'],{privateAssets:['scripts/cover.png']});assert.equal(r.map.size,0,js);
   }
 });
+
+test('asset category exclusions retain paths without disabling other file candidates',()=>{
+ const f=new Map([['index.html','<img src="assets/cover.png"><video src="assets/clip.mp4"></video><link rel="stylesheet" href="styles/theme.css">'],['styles/theme.css','a{color:red}']]);
+ const r=renameAssets(f,[...f.keys(),'assets/cover.png','assets/clip.mp4'],{autoPrivateAssets:true,assetTypes:{images:false,video:false}});
+ assert.equal(r.map.size,1,JSON.stringify(r.skipped));assert(r.map.has('styles/theme.css'));assert.equal(r.skipped['assets/cover.png'],'Asset category path preserved by settings');assert(r.files.get('index.html').includes('assets/clip.mp4'));
+});
+test('directory family relocation is atomic when an asset category is preserved',()=>{
+ const f=new Map([['main.js','fetch("/media/luma/"+id+".bin")']]);
+ const r=renameAssets(f,[...f.keys(),'media/luma/one.bin'],{layout:'compact',privateDirectoryFamilies:['media/luma'],assetTypes:{binary:false}});assert.equal(r.map.size,0);
+});
+test('automatic renaming respects excluded server configuration as well as included configuration',()=>{
+ const f=new Map([['index.html','<img src="assets/cover.png">']]);assert.equal(renameAssets(f,[...f.keys(),'assets/cover.png'],{autoPrivateAssets:true,excludedPaths:['web.config']}).map.size,0);
+});

@@ -33,3 +33,8 @@ test('every advanced compatibility contract has a concise explanation',()=>{
   const p=require('../package.json');const contracts=p.contributes.configuration.find(g=>g.title==='Advanced').properties['crossminify.options'].properties;
   for(const [name,value] of Object.entries(contracts)){assert(value.markdownDescription,name);assert(!/[\u2013\u2014]/.test(value.markdownDescription),name);}
 });
+
+test('asset category controls preserve selected types independently of minification',()=>{
+ const s=readSettings(config({'assets.renameImages':false,'assets.renameVideo':false,'minification.svg':true}));
+ assert.equal(s.cross.assetTypes.images,false);assert.equal(s.cross.assetTypes.video,false);assert.equal(s.cross.assetTypes.fonts,true);assert.equal(s.enabled.svg,true);
+});

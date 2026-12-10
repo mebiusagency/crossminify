@@ -59,3 +59,6 @@ This candidate is not yet a public release. The previous internal version remain
 - Exercise the actual installed build command and verify the external report in VS Code smoke tests.
 
 - Extend guarded relocation to eligible classic JavaScript files; preserve paths when script location introspection or external scripts are present. Detect module-only syntax in .js and embedded scripts.
+
+- Add native per-category path controls for images, fonts, video, audio, binary, code and data. Disabled categories retain their original paths; no re-encoding is introduced.
+- Respect excluded server configuration during automatic asset selection.

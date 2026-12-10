@@ -83,3 +83,5 @@ Commit exact package-lock.json from Linux CI job 149556804949 (SHA-256 b8acb2bf3
 Add combined real-engine regression fixtures for Compact and Flat with stylesheet imports, module imports, binary resources and static dependency reports, plus a separate dynamic directory family build with byte-for-byte binary preservation. These exercise the full export pipeline in addition to focused parser tests.
 
 Reference-site suite now contains three synthetic source trees under tests/fixtures. It extends focused unit fixtures with complete HTML, module/data, and PHP websites. Static export runs on every integration campaign; Chromium and PHP behavior checks are development-only. User-site beta tests remain required.
+
+Add guided asset-category path controls. Users can preserve original image, font, video, audio, binary, code or data filenames independently, without disabling minification or the entire rename operation. Directory families remain atomic and respect category exclusions. No media codecs or runtime execution are added.

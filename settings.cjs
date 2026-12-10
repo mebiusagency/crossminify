@@ -43,6 +43,7 @@ function readSettings(config){
   cross.autoPrivateAssets=fileRenaming&&fileScope==='referenced';
   cross.privateDirectoryFamilies=fileRenaming?[...new Set([...(cross.privateDirectoryFamilies||[]),...get('obfuscation.privateDirectoryFamilies',[])])]:[];
   cross.privateAssets=fileRenaming?[...new Set([...(cross.privateAssets||[]),...get('obfuscation.privateAssets',[])])]:[];
+  cross.assetTypes=Object.fromEntries(['images','fonts','video','audio','binary','code','data'].map(type=>[type,get('assets.rename'+type[0].toUpperCase()+type.slice(1),true)]));
   cross.enableIdentifiers=get('obfuscation.identifiers',true);
   cross.layout=get('obfuscation.layout','original');if(!['original','compact','flat'].includes(cross.layout))throw Error('Invalid project layout.');
   cross.preserve=get('exclusions.preserve',[]);

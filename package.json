@@ -268,8 +268,56 @@
         "order": 7
       },
       {
+        "title": "Assets",
+        "properties": {
+          "crossminify.assets.renameImages": {
+            "type": "boolean",
+            "default": true,
+            "scope": "resource",
+            "markdownDescription": "Allow renaming eligible image files (SVG, PNG, JPEG, WebP and AVIF) when File Renaming is enabled. Disable to keep their original names and paths. This does not re-encode files or disable content minification."
+          },
+          "crossminify.assets.renameFonts": {
+            "type": "boolean",
+            "default": true,
+            "scope": "resource",
+            "markdownDescription": "Allow renaming eligible font files (WOFF2, WOFF, TTF and OTF) when File Renaming is enabled. Disable to keep their original names and paths. This does not re-encode files or disable content minification."
+          },
+          "crossminify.assets.renameVideo": {
+            "type": "boolean",
+            "default": true,
+            "scope": "resource",
+            "markdownDescription": "Allow renaming eligible video files (MP4, WebM and OGV) when File Renaming is enabled. Disable to keep their original names and paths. This does not re-encode files or disable content minification."
+          },
+          "crossminify.assets.renameAudio": {
+            "type": "boolean",
+            "default": true,
+            "scope": "resource",
+            "markdownDescription": "Allow renaming eligible audio files (MP3, OGG and WAV) when File Renaming is enabled. Disable to keep their original names and paths. This does not re-encode files or disable content minification."
+          },
+          "crossminify.assets.renameBinary": {
+            "type": "boolean",
+            "default": true,
+            "scope": "resource",
+            "markdownDescription": "Allow renaming eligible binary resources (BIN, KGL and KGL1) when File Renaming is enabled. Disable to keep their original names and paths. This does not re-encode files or disable content minification."
+          },
+          "crossminify.assets.renameCode": {
+            "type": "boolean",
+            "default": true,
+            "scope": "resource",
+            "markdownDescription": "Allow renaming eligible code assets (CSS and JavaScript) when File Renaming is enabled. Disable to keep their original names and paths. This does not re-encode files or disable content minification."
+          },
+          "crossminify.assets.renameData": {
+            "type": "boolean",
+            "default": true,
+            "scope": "resource",
+            "markdownDescription": "Allow renaming eligible data and document files (JSON, XML, TXT and PDF) when File Renaming is enabled. Disable to keep their original names and paths. This does not re-encode files or disable content minification."
+          }
+        },
+        "order": 8
+      },
+      {
         "title": "Exclusions",
-        "order": 8,
+        "order": 9,
         "properties": {
           "crossminify.exclusions.preserve": {
             "type": "array",
@@ -311,7 +359,7 @@
       },
       {
         "title": "Advanced",
-        "order": 9,
+        "order": 10,
         "properties": {
           "crossminify.advanced.css": {
             "type": "object",
