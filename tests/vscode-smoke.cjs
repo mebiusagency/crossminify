@@ -1,3 +1,18 @@
 'use strict';
-const assert=require('node:assert/strict'),vscode=require('vscode'),path=require('node:path'),fs=require('node:fs/promises'),os=require('node:os');
-exports.run=async()=>{const extension=vscode.extensions.getExtension('mebiusagency.crossminify');assert(extension);const {build}=require(path.join(extension.extensionPath,'build.cjs'));await extension.activate();assert((await vscode.commands.getCommands(true)).includes('crossminify.projectMinify'));assert(!vscode.extensions.getExtension('emapco.nu-minify'));const engines=require(path.join(extension.extensionPath,'engines.cjs'));const {readSettings}=require(path.join(extension.extensionPath,'settings.cjs'));const settings=readSettings(vscode.workspace.getConfiguration('crossminify'));const root=await fs.mkdtemp(path.join(os.tmpdir(),'crossminify-host-')),out=root+'-out';try{await fs.writeFile(path.join(root,'index.html'),'<!doctype html><html><body><div class="testPanel">Hello</div></body></html>');await fs.writeFile(path.join(root,'style.css'),'.testPanel{color:red}');const r=await build(root,out,engines,settings);assert(r.map.testPanel);assert((await fs.readFile(path.join(out,'index.html'),'utf8')).includes(r.map.testPanel));}finally{await fs.rm(root,{recursive:true,force:true});await fs.rm(out,{recursive:true,force:true});}};
+const assert=require('node:assert/strict'),vscode=require('vscode'),path=require('node:path'),fs=require('node:fs/promises');
+exports.run=async()=>{
+  const extension=vscode.extensions.getExtension('mebiusagency.crossminify');assert(extension);await extension.activate();
+  const commands=await vscode.commands.getCommands(true);assert(commands.includes('crossminify.projectMinify'));assert(commands.includes('crossminify.openSettings'));assert(!vscode.extensions.getExtension('emapco.nu-minify'));
+  const root=vscode.workspace.workspaceFolders[0].uri.fsPath;
+  const source='<!doctype html><html><body><div class="testPanel">Hello</div></body></html>';
+  await fs.writeFile(path.join(root,'index.html'),source);await fs.writeFile(path.join(root,'style.css'),'.testPanel{color:red}');
+  const result=await vscode.commands.executeCommand('crossminify.projectMinify');assert(result,'Build command returned no result');
+  const out=result.outputDirectory,report=result.reportPath;
+  try{
+    assert.equal(path.dirname(out),path.dirname(root));assert.equal(report,out+'.report.json');
+    const r=JSON.parse(await fs.readFile(report,'utf8'));assert(r.map.testPanel);assert.equal(r.summary.files,2);assert.equal(r.schemaVersion,1);
+    assert((await fs.readFile(path.join(out,'index.html'),'utf8')).includes(r.map.testPanel));
+    assert.equal(await fs.readFile(path.join(root,'index.html'),'utf8'),source);
+    assert(!(await fs.readdir(out)).some(name=>name.endsWith('.report.json')));
+  }finally{await fs.rm(out,{recursive:true,force:true});await fs.rm(report,{force:true});}
+};

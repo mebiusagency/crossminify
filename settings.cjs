@@ -2,7 +2,12 @@
 const plain=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 function merge(a,b){if(!plain(b))return b;const out={...a};for(const [k,v] of Object.entries(b)){if(['__proto__','constructor','prototype'].includes(k))throw Error('Invalid settings key: '+k);out[k]=plain(v)?merge(plain(out[k])?out[k]:{},v):v;}return out;}
 function readSettings(config){
-  const get=(k,d)=>config.get(k,d);
+  const get=(k,d)=>{
+    const value=config.get(k,d);
+    const valid=Array.isArray(d)?Array.isArray(value)&&value.every(x=>typeof x==='string'&&x.trim().length>0):plain(d)?plain(value):typeof value===typeof d;
+    if(!valid)throw Error('Invalid setting crossminify.'+k+': expected '+(Array.isArray(d)?'a list of non-empty strings':plain(d)?'an object':typeof d)+'.');
+    return value;
+  };
   const profile=get('profile','balanced');
   if(!['safe','balanced','advanced'].includes(profile))throw Error('Invalid optimization profile.');
   const advanced=profile==='advanced',safe=profile==='safe';
@@ -22,10 +27,15 @@ function readSettings(config){
   if(js.output){js.format=merge(js.format||{},js.output);delete js.output;}
   if(typeof js.format?.quote_style==='string'){const n=['best','single','double','original'].indexOf(js.format.quote_style);if(n<0)throw Error('Invalid JavaScript quote style.');js.format.quote_style=n;}
   const cross={...get('options',{})};
+  const contracts=require('./package.json').contributes.configuration.find(g=>g.title==='Advanced').properties['crossminify.options'].properties;
+  for(const [key,value] of Object.entries(cross)){
+    const schema=contracts[key];if(!Object.hasOwn(contracts,key))throw Error('Unknown advanced contract: '+key);
+    if(schema.type==='array'&&(!Array.isArray(value)||!value.every(v=>typeof v==='string'&&v.trim().length>0))||schema.type==='boolean'&&typeof value!=='boolean')throw Error('Invalid advanced contract: '+key);
+  }
   cross.keepIdentifiers=[...new Set([...(cross.keepIdentifiers||[]),...get('obfuscation.keepIdentifiers',[])])];
   const fileRenaming=get('obfuscation.fileRenaming',false),fileScope=get('obfuscation.fileRenamingScope','selected');if(!['selected','referenced'].includes(fileScope))throw Error('Invalid file renaming scope.');
   cross.autoPrivateAssets=fileRenaming&&fileScope==='referenced';
-  cross.privateDirectoryFamilies=fileRenaming?(cross.privateDirectoryFamilies||[]):[];
+  cross.privateDirectoryFamilies=fileRenaming?[...new Set([...(cross.privateDirectoryFamilies||[]),...get('obfuscation.privateDirectoryFamilies',[])])]:[];
   cross.privateAssets=fileRenaming?[...new Set([...(cross.privateAssets||[]),...get('obfuscation.privateAssets',[])])]:[];
   cross.enableIdentifiers=get('obfuscation.identifiers',true);
   cross.layout=get('obfuscation.layout','original');if(!['original','compact','flat'].includes(cross.layout))throw Error('Invalid project layout.');

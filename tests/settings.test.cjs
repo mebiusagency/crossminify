@@ -21,3 +21,15 @@ test('standalone SVG minification is opt-in',()=>{assert.equal(readSettings(conf
 test('private directory families require explicit file renaming opt-in',()=>{assert.deepEqual(readSettings(config({options:{privateDirectoryFamilies:['media/luma']}})).cross.privateDirectoryFamilies,[]);assert.deepEqual(readSettings(config({'obfuscation.fileRenaming':true,options:{privateDirectoryFamilies:['media/luma']}})).cross.privateDirectoryFamilies,['media/luma']);});
 
 test('exclusion controls resolve independently',()=>{const s=readSettings(config({'exclusions.preserve':['a.png'],'exclusions.skipMinification':['b.js'],'exclusions.keepPaths':['c.css'],'exclusions.omit':['d.jpg']})).cross;assert.deepEqual(s.preserve,['a.png']);assert.deepEqual(s.skipMinify,['b.js']);assert.deepEqual(s.keepPaths,['c.css']);assert.deepEqual(s.omit,['d.jpg']);});
+
+test('native private directory lists and advanced contracts merge without duplication',()=>{
+  const s=readSettings(config({'obfuscation.fileRenaming':true,'obfuscation.privateDirectoryFamilies':['media/first','media/second'],options:{privateDirectoryFamilies:['media/first']}}));
+  assert.deepEqual(s.cross.privateDirectoryFamilies,['media/first','media/second']);
+});
+test('malformed native and advanced settings fail with actionable setting names',()=>{
+  for(const [o,key] of [[{'advanced.css':null},'advanced.css'],[{'obfuscation.privateAssets':'asset.png'},'obfuscation.privateAssets'],[{'minification.json':'true'},'minification.json'],[{options:{privateJsonKeys:'name'}},'privateJsonKeys'],[{options:{typo:true}},'typo']])assert.throws(()=>readSettings(config(o)),new RegExp(key.replaceAll('.','\\.')));
+});
+test('every advanced compatibility contract has a concise explanation',()=>{
+  const p=require('../package.json');const contracts=p.contributes.configuration.find(g=>g.title==='Advanced').properties['crossminify.options'].properties;
+  for(const [name,value] of Object.entries(contracts)){assert(value.markdownDescription,name);assert(!/[\u2013\u2014]/.test(value.markdownDescription),name);}
+});

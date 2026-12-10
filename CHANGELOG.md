@@ -54,3 +54,6 @@ This candidate is not yet a public release. The previous internal version remain
 - Fix explicit ES module parsing (including top-level await), uncovered by the versioned catalog reference website.
 
 - Accept redundant leading dot segments in simple relative CSS URLs, keeping strict destination and suffix checks. Discovered during full reference-site exports.
+
+- Separate Files & Folders from identifier options, add an Open Settings command and a visual directory-family list. Document every advanced compatibility contract and validate invalid settings explicitly.
+- Exercise the actual installed build command and verify the external report in VS Code smoke tests.

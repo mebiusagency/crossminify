@@ -13,13 +13,18 @@
   ],
   "main": "./extension.cjs",
   "activationEvents": [
-    "onCommand:crossminify.projectMinify"
+    "onCommand:crossminify.projectMinify",
+    "onCommand:crossminify.openSettings"
   ],
   "contributes": {
     "commands": [
       {
         "command": "crossminify.projectMinify",
         "title": "CrossMinify: Obfuscate & Minify Project"
+      },
+      {
+        "command": "crossminify.openSettings",
+        "title": "CrossMinify: Open Settings"
       }
     ],
     "configuration": [
@@ -191,21 +196,6 @@
             "scope": "resource",
             "markdownDescription": "Rename supported identifiers consistently across HTML, CSS and JavaScript. Example: `.productCard` becomes `.m0` in the stylesheet, markup and recognized DOM selectors. Ambiguous names are preserved. This is not encryption."
           },
-          "crossminify.obfuscation.fileRenaming": {
-            "type": "boolean",
-            "default": false,
-            "scope": "resource",
-            "markdownDescription": "Rename files selected in **Private Assets** and update recognized internal references. Example: `images/banner.png` becomes `images/f0.png`. Public URLs and unresolved references are not safe to rename."
-          },
-          "crossminify.obfuscation.privateAssets": {
-            "type": "array",
-            "default": [],
-            "scope": "resource",
-            "items": {
-              "type": "string"
-            },
-            "markdownDescription": "Select internal files eligible for renaming. Example: `images/banner.png`. Use paths relative to your project, with `/` separators. Only used when File Renaming is enabled."
-          },
           "crossminify.obfuscation.keepIdentifiers": {
             "type": "array",
             "default": [],
@@ -214,22 +204,17 @@
               "type": "string"
             },
             "markdownDescription": "Keep names used by external code, public links or other consumers. Example: `checkoutButton` or `--brand-color`. Enter the exact name, without a leading `.` or `#`."
-          },
-          "crossminify.obfuscation.layout": {
-            "type": "string",
-            "enum": [
-              "original",
-              "compact",
-              "flat"
-            ],
-            "default": "original",
+          }
+        }
+      },
+      {
+        "title": "Files & Folders",
+        "properties": {
+          "crossminify.obfuscation.fileRenaming": {
+            "type": "boolean",
+            "default": false,
             "scope": "resource",
-            "enumDescriptions": [
-              "Keep the original directory hierarchy.",
-              "Move eligible selected media files into short directory paths.",
-              "Move eligible selected media files to the project root."
-            ],
-            "markdownDescription": "Choose the layout for private asset candidates. Requires File Renaming. Compact and Flat support eligible media, stylesheets and explicit ES modules (.mjs) with resolved references. Other text files, public paths and unresolved dependencies remain in place. Review the build report."
+            "markdownDescription": "Shorten eligible private filenames and update their recognized references across the project. Example: `images/banner.png` becomes `images/f0.png`. Choose the scope and layout below. Public and unresolved paths are preserved."
           },
           "crossminify.obfuscation.fileRenamingScope": {
             "type": "string",
@@ -244,12 +229,47 @@
               "Consider all supported referenced assets as candidates."
             ],
             "markdownDescription": "Choose which assets to consider when File Renaming is enabled. Referenced automatically discovers supported candidates. Enable it only when these URLs are private to the project. Public routes, unresolved references, server configuration and external code may prevent renaming."
+          },
+          "crossminify.obfuscation.privateAssets": {
+            "type": "array",
+            "default": [],
+            "scope": "resource",
+            "items": {
+              "type": "string"
+            },
+            "markdownDescription": "List private files eligible for renaming. Example: `images/banner.png`. Enter project-relative paths with `/` separators. Used when File Renaming is enabled; Referenced scope can also discover candidates automatically."
+          },
+          "crossminify.obfuscation.layout": {
+            "type": "string",
+            "enum": [
+              "original",
+              "compact",
+              "flat"
+            ],
+            "default": "original",
+            "scope": "resource",
+            "enumDescriptions": [
+              "Keep the source directory hierarchy.",
+              "Shorten directory paths for eligible resources.",
+              "Move eligible resources to the project root."
+            ],
+            "markdownDescription": "Choose the layout for private asset candidates. Requires File Renaming. Compact and Flat support eligible media, stylesheets and explicit ES modules (.mjs) with resolved references. Other text files, public paths and unresolved dependencies remain in place. Review the build report."
+          },
+          "crossminify.obfuscation.privateDirectoryFamilies": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [],
+            "scope": "resource",
+            "markdownDescription": "In Compact layout, move explicitly private leaf directories used by dynamically generated absolute fetch paths. Example: `media/luminance` in `fetch('/media/luminance/' + id + '.bin')`. Basenames stay unchanged. Only use when all suffixes stay within the directory and no external consumer depends on its original path."
           }
-        }
+        },
+        "order": 7
       },
       {
         "title": "Exclusions",
-        "order": 7,
+        "order": 8,
         "properties": {
           "crossminify.exclusions.preserve": {
             "type": "array",
@@ -291,7 +311,7 @@
       },
       {
         "title": "Advanced",
-        "order": 8,
+        "order": 9,
         "properties": {
           "crossminify.advanced.css": {
             "type": "object",
@@ -321,114 +341,132 @@
                 "items": {
                   "type": "string"
                 },
-                "default": []
+                "default": [],
+                "markdownDescription": "Exact names that must remain unchanged, such as `checkoutButton` or `--brand-color`. Also available in the visual settings."
               },
               "renamePublicIds": {
                 "type": "boolean",
-                "default": false
+                "default": false,
+                "markdownDescription": "Allow renaming semantic anchor IDs and SVG IDs. Example: `#contact` may change. Enable only if external links never depend on these IDs."
               },
               "assumeClosedWorld": {
                 "type": "boolean",
-                "default": false
+                "default": false,
+                "markdownDescription": "Declare that opaque PHP, excluded templates and unsupported markup do not introduce hidden references. This relaxes conservative checks and is not a proof of safety."
               },
               "privateDataAttributes": {
                 "type": "array",
                 "items": {
                   "type": "string"
                 },
-                "default": []
+                "default": [],
+                "markdownDescription": "Private HTML data attributes to synchronize with recognized JavaScript and CSS references. Example: `data-action`."
               },
               "privateFontFamilies": {
                 "type": "array",
                 "items": {
                   "type": "string"
                 },
-                "default": []
+                "default": [],
+                "markdownDescription": "Private CSS font-family names. Example: `Studio Display`. Font files are controlled by File Renaming."
               },
               "privateJsonKeys": {
                 "type": "array",
                 "items": {
                   "type": "string"
                 },
-                "default": []
+                "default": [],
+                "markdownDescription": "Exact private dictionary keys, such as `headingCopy`. Use with Private JSON Files and dictionary bindings."
               },
               "privateJsonFiles": {
                 "type": "array",
                 "items": {
                   "type": "string"
                 },
-                "default": []
+                "default": [],
+                "markdownDescription": "Project-relative JSON files whose selected keys may be shortened. Example: `data/strings.json`."
               },
               "privateJsonBindings": {
                 "type": "array",
                 "items": {
                   "type": "string"
                 },
-                "default": []
+                "default": [],
+                "markdownDescription": "JavaScript identifiers dedicated to those dictionaries. Example: `dictionary` in `dictionary.headingCopy`. Do not reuse the identifier for unrelated objects."
               },
               "jsonKeyAttributes": {
                 "type": "array",
                 "items": {
                   "type": "string"
                 },
-                "default": []
+                "default": [],
+                "markdownDescription": "HTML attributes whose values are dictionary keys. Example: `data-copy`. CrossMinify rewrites supported references together."
               },
               "privateAssets": {
                 "type": "array",
                 "items": {
                   "type": "string"
                 },
-                "default": []
+                "default": [],
+                "markdownDescription": "Project-relative private asset paths eligible for renaming. Also available in the visual settings."
               },
               "assetUrlAttributes": {
                 "type": "array",
                 "items": {
                   "type": "string"
                 },
-                "default": []
+                "default": [],
+                "markdownDescription": "Additional attributes that contain simple resource URLs. Example: `data-image`."
               },
               "regenerateMinAliases": {
                 "type": "boolean",
-                "default": false
+                "default": false,
+                "markdownDescription": "Regenerate paired `.min` files from their original counterparts instead of retaining a separately edited copy. Enable only if the pair is intentionally equivalent."
               },
               "allowTopLevelMangle": {
                 "type": "boolean",
-                "default": false
+                "default": false,
+                "markdownDescription": "Expert override for Terser top-level/property mangling. Independent script calls do not automatically share global bindings. Use only after auditing all consumers."
               },
               "idValueAttributes": {
                 "type": "array",
                 "items": {
                   "type": "string"
                 },
-                "default": []
+                "default": [],
+                "markdownDescription": "Attributes whose values are HTML IDs. Example: `data-target`."
               },
               "privateIdBindings": {
                 "type": "array",
                 "items": {
                   "type": "string"
                 },
-                "default": []
+                "default": [],
+                "markdownDescription": "JavaScript identifiers that exclusively contain IDs already synchronized with the markup."
               },
               "privateIdKeyObjects": {
                 "type": "array",
                 "items": {
                   "type": "string"
                 },
-                "default": []
+                "default": [],
+                "markdownDescription": "JavaScript object literal names whose keys are private IDs. Example: `panelMap`."
               },
               "trustedSelectorBindings": {
                 "type": "array",
                 "items": {
                   "type": "string"
                 },
-                "default": []
+                "default": [],
+                "markdownDescription": "JavaScript identifiers containing selectors derived from already rewritten markup. Enable only when the derivation is audited."
               },
               "privatePhpJsonBindings": {
                 "type": "array",
                 "items": {
                   "type": "string"
                 },
-                "default": []
+                "default": [],
+                "markdownDescription": "PHP variable names (without `$`) dedicated to declared private JSON dictionaries. Example: `messages`."
               },
               "privateNestedJsonKeys": {
                 "type": "boolean",
