@@ -7,7 +7,14 @@ const {phpKeys}=require('./php.cjs'),{minifyJSON}=require('./json.cjs'),{compact
 const postcss=require('postcss'), valueParser=require('postcss-value-parser');
 const {snapshot,verifySnapshot,digest}=require('./integrity.cjs'),{summarizeFiles}=require('./report.cjs');
 function cssUrls(s){const out=[];const ast=postcss.parse(s,{map:false});const read=(value,isImport=false)=>{const v=valueParser(value);v.walk(n=>{if(n.type==='function'&&n.value.toLowerCase()==='url'){const a=n.nodes.filter(x=>x.type!=='space'&&x.type!=='comment');out.push(a.length===1?a[0].value:valueParser.stringify(a));return false;}});if(isImport){const n=v.nodes.find(x=>x.type!=='space'&&x.type!=='comment');if(n?.type==='string')out.push(n.value);}};ast.walkDecls(d=>read(d.value));ast.walkAtRules('import',n=>read(n.params,true));return new Set(out);}
-function verifyCssUrls(before,after,p){const a=cssUrls(before),b=cssUrls(after);if(a.size!==b.size||[...a].some(x=>!b.has(x)))throw Error(`${p}: CSS URLs changed; build cancelled.`);}
+function canonicalCssUrl(value){
+  // Clean-CSS can remove redundant leading ./ segments. Only normalize a
+  // simple local path; schemes, escaped paths, queries and fragments must
+  // retain their original semantics.
+  const match=/^((?:\.\/)+)([A-Za-z0-9_.-][A-Za-z0-9_./-]*)([?#][\s\S]*)?$/.exec(value);
+  return match?match[2]+(match[3]||''):value;
+}
+function verifyCssUrls(before,after,p){const a=new Set([...cssUrls(before)].map(canonicalCssUrl)),b=new Set([...cssUrls(after)].map(canonicalCssUrl));if(a.size!==b.size||[...a].some(x=>!b.has(x)))throw Error(p+': CSS URLs changed; build cancelled. Missing: '+JSON.stringify([...a].filter(x=>!b.has(x)))+'; unexpected: '+JSON.stringify([...b].filter(x=>!a.has(x))));}
 const codeExt=new Set(['.css','.js','.mjs','.cjs','.html','.htm','.php']);
 const assetExt=new Set(['.svg','.png','.jpg','.jpeg','.webp','.avif','.gif','.ico','.woff','.woff2','.ttf','.otf','.mp4','.webm','.ogv','.mp3','.ogg','.wav','.bin','.kgl','.kgl1','.gz','.br','.json','.xml','.txt','.pdf','.webmanifest']);
 const auditExt=new Set(['.svg','.json','.xml','.txt','.webmanifest']);

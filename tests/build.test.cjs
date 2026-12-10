@@ -51,3 +51,9 @@ test('explicit ES modules select module parsing while classic script global prot
   await build(root,out,{...passthrough,terser:{minify:async(s,o)=>{assert.equal(o.module,true);assert.equal(o.mangle.properties,false);checked=true;return {code:s};}}},{css:{},js:{mangle:{properties:{}}},html:{}});
   assert(checked);
 });
+
+test('CSS URL integrity accepts only redundant simple relative dot prefixes',()=>{
+  const {verifyCssUrls}=require('../build.cjs');
+  verifyCssUrls('@import "./base.css";a{background:url(./images/cover.png?v=2#x)}','@import url(base.css);a{background:url(images/cover.png?v=2#x)}','style.css');
+  for(const [a,b] of [['./cover.png','/cover.png'],['../cover.png','cover.png'],['./https:example','https:example'],['./cover.png?v=1','cover.png?v=2'],['./cover.png#x','cover.png#y']])assert.throws(()=>verifyCssUrls('a{background:url("'+a+'")}','a{background:url("'+b+'")}','style.css'),/CSS URLs changed/);
+});
