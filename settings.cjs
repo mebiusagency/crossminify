@@ -30,6 +30,9 @@ function readSettings(config){
   cross.enableIdentifiers=get('obfuscation.identifiers',true);
   cross.layout=get('obfuscation.layout','original');if(!['original','compact','flat'].includes(cross.layout))throw Error('Invalid project layout.');
   cross.preserve=get('exclusions.preserve',[]);
+  cross.skipMinify=get('exclusions.skipMinification',[]);
+  cross.keepPaths=get('exclusions.keepPaths',[]);
+  cross.omit=get('exclusions.omit',[]);
   return {profile,css,js,html,cross,enabled:{html:get('minification.html',true),php:get('minification.php',true),css:get('minification.css',true),javascript:get('minification.javascript',true),json:get('minification.json',true),svg:get('minification.svg',false)}};
 }
 function glob(pattern){

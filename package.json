@@ -258,7 +258,34 @@
             "items": {
               "type": "string"
             },
-            "markdownDescription": "Copy matching supported files unchanged. Examples: `scripts/vendor.js`, `assets/**`, `**/*.min.js`. This does not omit files from the build. Currently, any matching file disables cross-file renaming for the entire build to protect references."
+            "markdownDescription": "Copy matching supported files unchanged. Examples: `scripts/vendor.js`, `assets/**`. Preserved text files currently disable cross-file renaming to protect references; preserved binary files keep their original paths."
+          },
+          "crossminify.exclusions.skipMinification": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [],
+            "scope": "resource",
+            "markdownDescription": "Skip minification of matching files. Their identifiers and recognized references may still be updated by cross-file mangling. Example: `scripts/vendor.js`."
+          },
+          "crossminify.exclusions.keepPaths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [],
+            "scope": "resource",
+            "markdownDescription": "Keep the original file paths of matching resources while still allowing content transformations. Example: `images/public/**`."
+          },
+          "crossminify.exclusions.omit": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [],
+            "scope": "resource",
+            "markdownDescription": "Do not include matching supported files in the output directory. Example: `assets/draft.png`. Recognized internal references block the build; unresolved dynamic and external consumers cannot be verified. Use only for files you know are not required."
           }
         }
       },

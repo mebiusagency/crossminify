@@ -18,24 +18,24 @@ function renameAssets(text,paths,options={}){
   const movable=new Set('.css .mjs .png .jpg .jpeg .webp .avif .gif .ico .woff .woff2 .ttf .otf .mp4 .webm .ogv .mp3 .ogg .wav .bin .kgl .kgl1'.split(' '));
   const occupied=new Set(paths.flatMap(p=>{const parts=norm(p).toLowerCase().split('/');return parts.map((_,i)=>parts.slice(0,i+1).join('/'));}));
   const dirMap=new Map();let dirCount=0;const relocateDir=dir=>{if(dir==='.')return '.';if(dirMap.has(dir))return dirMap.get(dir);const parent=relocateDir(path.dirname(dir));let dest;do{dest=path.join(parent,'d'+(dirCount++).toString(36));}while(occupied.has(dest.toLowerCase()));occupied.add(dest.toLowerCase());dirMap.set(dir,dest);return dest;};
-  const serverConfig=paths.some(p=>/(?:^|\/)(?:\.htaccess|web\.config)$/i.test(norm(p)));
+  const serverConfig=[...paths,...(options.excludedPaths||[])].some(p=>/(?:^|\/)(?:\.htaccess|web\.config)$/i.test(norm(p)));
   const attrs=new Set([...urlAttrs,...(options.assetUrlAttributes||[])]);
-  const familyPlans=new Map(),familyOf=new Map();
+  const familyPlans=new Map(),familyOf=new Map(),keptPaths=new Set((options.keepPaths||[]).map(norm));
   const familyExt=new Set('.png .jpg .jpeg .webp .avif .gif .ico .woff .woff2 .ttf .otf .mp4 .webm .ogv .mp3 .ogg .wav .bin .kgl .kgl1'.split(' '));
   for(const raw of options.privateDirectoryFamilies||[]){
     const dir=norm(raw);const members=paths.map(norm).filter(p=>p.startsWith(dir+'/'));
-    if(layout!=='compact'||serverConfig||!dir.split('/').every(x=>/^[\w-]+$/.test(x))||!members.length||members.some(p=>path.dirname(p)!==dir||!familyExt.has(path.extname(p).toLowerCase())||!/^[-\w.]+$/.test(path.basename(p))||familyOf.has(p))||(options.excludedPaths||[]).some(p=>norm(p)===dir||norm(p).startsWith(dir+'/'))){skip[dir+'/']='Directory family requires Compact layout and a complete private leaf directory without server configuration';continue;}
+    if(layout!=='compact'||serverConfig||!dir.split('/').every(x=>/^[\w-]+$/.test(x))||!members.length||members.some(p=>path.dirname(p)!==dir||!familyExt.has(path.extname(p).toLowerCase())||!/^[-\w.]+$/.test(path.basename(p))||familyOf.has(p)||keptPaths.has(p))||(options.excludedPaths||[]).some(p=>norm(p)===dir||norm(p).startsWith(dir+'/'))){skip[dir+'/']='Directory family requires Compact layout and a complete private leaf directory without server configuration';continue;}
     const target=relocateDir(dir);familyPlans.set(dir,{target,members});
     for(const p of members){const next=path.join(target,path.basename(p));if(occupied.has(next.toLowerCase()))throw Error('Directory family path collision: '+next);occupied.add(next.toLowerCase());proposed.set(p,next);familyOf.set(p,dir);}
   }
-  for(const p of selected){if(familyOf.has(p))continue;const e=path.extname(p).toLowerCase();if(!all.has(p.toLowerCase())||all.get(p.toLowerCase())!==p||!allowed.has(e)||!p.split('/').every(x=>/^[\w.-]+$/.test(x)&&x!=='.'&&x!=='..')||p.split('/').some(x=>x.startsWith('.'))||/^(?:robots\.txt|sitemap\.xml|manifest\.json)$/i.test(path.basename(p))||/\.min\./i.test(p)||all.has(p.toLowerCase()+'.gz')||all.has(p.toLowerCase()+'.br')||all.has(p.replace(/(\.[^.]+)$/i,'.min$1').toLowerCase())){skip[p]='Unsupported, missing, public or paired file';continue;}
+  for(const p of selected){if(familyOf.has(p))continue;if(keptPaths.has(p)){skip[p]='Path explicitly preserved';continue;}const e=path.extname(p).toLowerCase();if(!all.has(p.toLowerCase())||all.get(p.toLowerCase())!==p||!allowed.has(e)||!p.split('/').every(x=>/^[\w.-]+$/.test(x)&&x!=='.'&&x!=='..')||p.split('/').some(x=>x.startsWith('.'))||/^(?:robots\.txt|sitemap\.xml|manifest\.json)$/i.test(path.basename(p))||/\.min\./i.test(p)||all.has(p.toLowerCase()+'.gz')||all.has(p.toLowerCase()+'.br')||all.has(p.replace(/(\.[^.]+)$/i,'.min$1').toLowerCase())){skip[p]='Unsupported, missing, public or paired file';continue;}
     if(layout!=='original'&&(!movable.has(e)||serverConfig)){skip[p]='Relocation is limited to supported assets without local server configuration';continue;}
     const dir=layout==='flat'?'.':layout==='compact'?relocateDir(path.dirname(p)):path.dirname(p);
     let next;do{next=path.join(dir,'f'+(count++).toString(36)+e);}while(occupied.has(next.toLowerCase()));occupied.add(next.toLowerCase());all.set(next.toLowerCase(),next);proposed.set(p,next);
   }
   if(options.autoPrivateAssets&&paths.some(p=>/(?:^|\/)(?:\.htaccess|web\.config)$/i.test(norm(p)))){for(const p of proposed.keys())skip[p]='Automatic asset selection is disabled by local server configuration';return {files:new Map(text),map:new Map(),skipped:skip,notes:['Automatic asset renaming disabled because local server configuration may define public paths.'],dependencies:[]};}
-  if(options.opaqueInputs?.length&&!options.assumeClosedWorld){for(const p of proposed.keys())skip[p]='Excluded executable or template inputs';return {files:new Map(text),map:new Map(),skipped:skip,notes:['Asset renaming disabled because executable/template files were excluded.']};}
-  if(!proposed.size)return {files:new Map(text),map:new Map(),skipped:skip,notes:[],dependencies:[]};
+  if(!options.auditOnly&&options.opaqueInputs?.length&&!options.assumeClosedWorld){for(const p of proposed.keys())skip[p]='Excluded executable or template inputs';return {files:new Map(text),map:new Map(),skipped:skip,notes:['Asset renaming disabled because executable/template files were excluded.']};}
+  if(!proposed.size&&!options.auditOnly)return {files:new Map(text),map:new Map(),skipped:skip,notes:[],dependencies:[]};
   const pathsByName=new Set(paths.map(norm));
   const block=msg=>notes.add(msg);
   const familyHits=new Set();

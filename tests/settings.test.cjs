@@ -19,3 +19,5 @@ test('automatic asset selection requires explicit file renaming opt-in',()=>{ass
 test('standalone SVG minification is opt-in',()=>{assert.equal(readSettings(config({})).enabled.svg,false);assert.equal(readSettings(config({'minification.svg':true})).enabled.svg,true);});
 
 test('private directory families require explicit file renaming opt-in',()=>{assert.deepEqual(readSettings(config({options:{privateDirectoryFamilies:['media/luma']}})).cross.privateDirectoryFamilies,[]);assert.deepEqual(readSettings(config({'obfuscation.fileRenaming':true,options:{privateDirectoryFamilies:['media/luma']}})).cross.privateDirectoryFamilies,['media/luma']);});
+
+test('exclusion controls resolve independently',()=>{const s=readSettings(config({'exclusions.preserve':['a.png'],'exclusions.skipMinification':['b.js'],'exclusions.keepPaths':['c.css'],'exclusions.omit':['d.jpg']})).cross;assert.deepEqual(s.preserve,['a.png']);assert.deepEqual(s.skipMinify,['b.js']);assert.deepEqual(s.keepPaths,['c.css']);assert.deepEqual(s.omit,['d.jpg']);});

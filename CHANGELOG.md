@@ -37,3 +37,5 @@ This candidate is not yet a public release. The previous internal version remain
 - Add opt-in XML-validated SVG attribute formatting compaction without geometry or text changes.
 
 - Add guarded Compact directory families for explicitly declared dynamic absolute fetch paths with preserved basenames.
+
+- Separate preservation, minification, path and omission exclusions with recognized reference checks.
