@@ -223,7 +223,21 @@
               "Move eligible selected media files into short directory paths.",
               "Move eligible selected media files to the project root."
             ],
-            "markdownDescription": "Choose the layout for explicitly selected private assets. Requires File Renaming. Compact and Flat support eligible media, stylesheets and explicit ES modules (.mjs) with resolved references. Other text files, public paths and unresolved dependencies remain in place. Review the build report."
+            "markdownDescription": "Choose the layout for private asset candidates. Requires File Renaming. Compact and Flat support eligible media, stylesheets and explicit ES modules (.mjs) with resolved references. Other text files, public paths and unresolved dependencies remain in place. Review the build report."
+          },
+          "crossminify.obfuscation.fileRenamingScope": {
+            "type": "string",
+            "enum": [
+              "selected",
+              "referenced"
+            ],
+            "default": "selected",
+            "scope": "resource",
+            "enumDescriptions": [
+              "Rename only explicitly selected private files.",
+              "Consider all supported referenced assets as candidates."
+            ],
+            "markdownDescription": "Choose which assets to consider when File Renaming is enabled. Referenced automatically discovers supported candidates. Enable it only when these URLs are private to the project. Public routes, unresolved references, server configuration and external code may prevent renaming."
           }
         }
       },

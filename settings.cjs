@@ -23,7 +23,9 @@ function readSettings(config){
   if(typeof js.format?.quote_style==='string'){const n=['best','single','double','original'].indexOf(js.format.quote_style);if(n<0)throw Error('Invalid JavaScript quote style.');js.format.quote_style=n;}
   const cross={...get('options',{})};
   cross.keepIdentifiers=[...new Set([...(cross.keepIdentifiers||[]),...get('obfuscation.keepIdentifiers',[])])];
-  cross.privateAssets=get('obfuscation.fileRenaming',false)?[...new Set([...(cross.privateAssets||[]),...get('obfuscation.privateAssets',[])])]:[];
+  const fileRenaming=get('obfuscation.fileRenaming',false),fileScope=get('obfuscation.fileRenamingScope','selected');if(!['selected','referenced'].includes(fileScope))throw Error('Invalid file renaming scope.');
+  cross.autoPrivateAssets=fileRenaming&&fileScope==='referenced';
+  cross.privateAssets=fileRenaming?[...new Set([...(cross.privateAssets||[]),...get('obfuscation.privateAssets',[])])]:[];
   cross.enableIdentifiers=get('obfuscation.identifiers',true);
   cross.layout=get('obfuscation.layout','original');if(!['original','compact','flat'].includes(cross.layout))throw Error('Invalid project layout.');
   cross.preserve=get('exclusions.preserve',[]);

@@ -31,3 +31,5 @@ This candidate is not yet a public release. The previous internal version remain
 - Resolve bounded conditional resource path alternatives and preserve relative module specifier syntax after relocation.
 
 - Add opt-in nested JSON key mangling for statically accessed private dictionaries with escape/mutation guards.
+
+- Add opt-in automatic discovery of referenced private asset candidates, while keeping explicit selection and Original layout as defaults.

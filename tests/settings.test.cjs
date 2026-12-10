@@ -13,3 +13,5 @@ test('all primary settings have native types and concise English descriptions',(
 test('JSON minification defaults on and can be disabled',()=>{assert.equal(readSettings(config({})).enabled.json,true);assert.equal(readSettings(config({'minification.json':false})).enabled.json,false);});
 
 test('layout defaults to original and does not implicitly opt in assets',()=>{assert.equal(readSettings(config({})).cross.layout,'original');const b=readSettings(config({'obfuscation.layout':'flat'}));assert.equal(b.cross.layout,'flat');assert.deepEqual(b.cross.privateAssets,[]);});
+
+test('automatic asset selection requires explicit file renaming opt-in',()=>{assert.equal(readSettings(config({'obfuscation.fileRenamingScope':'referenced'})).cross.autoPrivateAssets,false);assert.equal(readSettings(config({'obfuscation.fileRenaming':true,'obfuscation.fileRenamingScope':'referenced'})).cross.autoPrivateAssets,true);assert.equal(readSettings(config({})).cross.autoPrivateAssets,false);});

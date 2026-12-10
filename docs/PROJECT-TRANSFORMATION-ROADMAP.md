@@ -65,3 +65,5 @@ Extend guarded relocation to explicitly selected .mjs files. Static imports and 
 Resolve bounded conditional path alternatives without evaluating their condition. Keep unknown branches intact. Preserve explicit relative module specifier syntax after relocation and avoid relocation when import-map scopes may affect resolution. Arbitrary computed suffix families remain open.
 
 First nested JSON key implementation: opt-in explicitly declared private key names, files and JS dictionary roots. Static property chains and array indices are supported; unknown paths, escaping containers, mutation, PHP bindings and dynamic attributes block the nested transformation. Preserve raw number/string tokens. Escaped JSON tokens are included in residual and collision checks. General automatic dictionary inference is still a research task.
+
+Optional Referenced file-renaming scope discovers supported asset candidates without requiring a manually entered filename list. It remains opt-in, preserves unresolved and unreferenced paths, and is blocked by external scripts and local server configuration. Selected remains the default scope.

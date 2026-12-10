@@ -87,3 +87,5 @@ For development, tests and packaging, see [CONTRIBUTING.md](https://github.com/m
 Private development candidate. Distribution license pending approval. Do not redistribute until the release is approved.
 
 Nested JSON keys can be enabled in advanced options with `privateNestedJsonKeys: true`, together with explicit `privateJsonKeys`, `privateJsonFiles` and `privateJsonBindings`. This initial mode recognizes static JavaScript property chains and array indices. Unresolved keys, mutation and object escape prevent renaming. PHP and dynamic HTML attribute bindings are not supported in nested mode.
+
+File Renaming Scope can be Selected or Referenced. Referenced is an explicit declaration that supported internal asset URLs may be renamed, subject to static reference checks. The default remains Selected, and file renaming itself is disabled by default.
