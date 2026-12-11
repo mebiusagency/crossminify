@@ -107,6 +107,6 @@ async function build(root,out,engines,settings,log=()=>{},progress=()=>{}){
     for(const [p,h] of sourceHashes)if(hash(await fs.readFile(path.join(root,p),'utf8'))!==h)throw Error(p+': Source changed during export; rerun the command.');
   }catch(e){await fs.rm(out,{recursive:true,force:true});throw e;}
 
-  return {schemaVersion:1,layout:cfg.layout||'original',durationMs:Date.now()-started,summary:summarizeFiles(entries),fileDetails:entries,renamed:r.map.size,skipped:r.skipped,skippedDetails:r.skippedDetails,profile:r.profile,notes,excluded,preserved,omitted,noMinify,keepPaths,aliases:[...aliases],files:files.length,map:Object.fromEntries(r.map),renamedFiles:asset.map.size,fileMap:Object.fromEntries(asset.map),skippedFiles:asset.skipped,resourceDependencies:asset.dependencies||[]};
+  return {schemaVersion:1,features:{identifiers:cfg.enableIdentifiers!==false,fileRenaming:cfg.fileRenamingEnabled??Boolean(cfg.autoPrivateAssets||cfg.privateAssets?.length||cfg.privateDirectoryFamilies?.length),blockedByPreservedText:preservedText},layout:cfg.layout||'original',durationMs:Date.now()-started,summary:summarizeFiles(entries),fileDetails:entries,renamed:r.map.size,skipped:r.skipped,skippedDetails:r.skippedDetails,profile:r.profile,notes,excluded,preserved,omitted,noMinify,keepPaths,aliases:[...aliases],files:files.length,map:Object.fromEntries(r.map),renamedFiles:asset.map.size,fileMap:Object.fromEntries(asset.map),skippedFiles:asset.skipped,resourceDependencies:asset.dependencies||[]};
 }
 module.exports={build,collect,minifyOptions,verifyCssUrls};
