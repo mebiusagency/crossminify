@@ -22,7 +22,7 @@ Represent files, directories, declarations, scoped symbols, JSON paths and URL r
 
 Analyze immutable constants, template literals, concatenation, simple string operations, finite lookup tables and bounded branches without executing project code. Track lexical scopes, writes and dataflow. Recognize families of files constructed from a stable prefix and a runtime suffix. Rename the directory or shared filename component without changing the suffix when possible. Rename individual files only if every possible reference is accounted for, or via a deliberately chosen mapping with measured overhead. Do not silently add runtime machinery.
 
-Example (synthetic): fetch('/media/luminance/' + imageId + '.bin') can become fetch('/a/b/' + imageId + '.bin') if the directory mapping is complete and no other consumers depend on the old directory. Individual basename renaming requires an additional proof or mapping.
+Example (synthetic): fetch('/media/tiles/' + imageId + '.bin') can become fetch('/a/b/' + imageId + '.bin') if the directory mapping is complete and no other consumers depend on the old directory. Individual basename renaming requires an additional proof or mapping.
 
 Move directories only after all reference kinds can be rewritten or explicitly preserved. Recalculate relative references from the new location of the referring file to the new target, respecting CSS URL bases, ES module imports, document-relative fetch, PHP filesystem paths and server routing. Detect collisions, compressed sidecars and directory-index semantics.
 
