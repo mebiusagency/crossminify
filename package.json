@@ -29,7 +29,7 @@
     ],
     "configuration": [
       {
-        "title": "CrossMinify",
+        "title": "Optimization",
         "order": 1,
         "properties": {
           "crossminify.profile": {
@@ -42,15 +42,15 @@
               "advanced"
             ],
             "enumDescriptions": [
-              "Conservative transformations.",
-              "Recommended balance of size and compatibility.",
-              "More compression; validate your project before deployment."
+              "Less intensive minification to limit compatibility risks.",
+              "Recommended balance of compression and compatibility.",
+              "More intensive CSS and JavaScript optimization and HTML minification. Validate the output before deployment."
             ],
-            "markdownDescription": "Global optimization profile. **Balanced** is recommended for most websites. Language settings set to **Follow global profile** inherit this choice. Explicit language settings and advanced JSON options override it. File renaming and identifier obfuscation are configured independently. Always test your production build.",
+            "markdownDescription": "Choose the global **optimization profile** (compression intensity). **Balanced** is recommended. Language settings set to **Follow global profile** inherit this choice; explicit language settings and advanced JSON options override it. Identifier obfuscation and file renaming are independent.",
             "enumItemLabels": [
-              "Safe",
+              "Conservative",
               "Balanced",
-              "Advanced"
+              "Aggressive"
             ]
           }
         }
@@ -111,7 +111,7 @@
             "default": "profile",
             "scope": "resource",
             "enumDescriptions": [
-              "Inherit the behavior of CrossMinify's global Optimization Profile (Safe, Balanced or Advanced). Explicit choices below override it for this setting.",
+              "Inherit the behavior of CrossMinify's global optimization profile (Conservative, Balanced or Aggressive). Explicit choices below override it for this setting.",
               "Optimize individual declarations.",
               "Also optimize and merge compatible rules."
             ],
@@ -138,7 +138,7 @@
             "default": "profile",
             "scope": "resource",
             "enumDescriptions": [
-              "Inherit the behavior of CrossMinify's global Optimization Profile (Safe, Balanced or Advanced). Explicit choices below override it for this setting.",
+              "Inherit the behavior of CrossMinify's global optimization profile (Conservative, Balanced or Aggressive). Explicit choices below override it for this setting.",
               "One compression pass.",
               "Three compression passes with additional variable optimization."
             ],
@@ -177,7 +177,7 @@
             "default": "profile",
             "scope": "resource",
             "enumDescriptions": [
-              "Inherit the behavior of CrossMinify's global Optimization Profile (Safe, Balanced or Advanced). Explicit choices below override it for this setting.",
+              "Inherit the behavior of CrossMinify's global optimization profile (Conservative, Balanced or Aggressive). Explicit choices below override it for this setting.",
               "Keep HTML comments.",
               "Remove ordinary HTML comments."
             ],
@@ -198,7 +198,7 @@
             "default": "profile",
             "scope": "resource",
             "enumDescriptions": [
-              "Inherit the behavior of CrossMinify's global Optimization Profile (Safe, Balanced or Advanced). Explicit choices below override it for this setting.",
+              "Inherit the behavior of CrossMinify's global optimization profile (Conservative, Balanced or Aggressive). Explicit choices below override it for this setting.",
               "Keep attribute quotes.",
               "Remove optional attribute quotes."
             ],
