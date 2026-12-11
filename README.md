@@ -39,7 +39,7 @@ Start with **Balanced**. Every setting has an explanation, with examples and cau
 - **CSS, JavaScript, HTML:** select optimization levels and common language options.
 - **Obfuscation:** control cross-file identifier mangling and preserved names.
 - **Files & Folders:** opt in to file renaming, select private paths or referenced candidates, and choose a layout.
-- **Assets:** independently retain image, font, video, audio, binary, code or data paths.
+- **Assets:** independently retain image, font, video, audio, binary, code or data paths. Additional Binary Extensions accepts explicitly declared suffixes such as `.dat` or `.mesh`, which are exported byte-for-byte and use the normal binary path rules. Nonstandard binary formats are no longer implicitly included; declare only deployment resources, never source code or secrets.
 - **Exclusions:** preserve files unchanged, skip minification, keep paths or omit files.
 - **Advanced:** access embedded Clean-CSS, Terser and HTML Minifier Next options and explicit static-analysis contracts.
 
