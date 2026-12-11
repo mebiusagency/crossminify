@@ -43,9 +43,14 @@ function singleUseLocalStrings(ast,walk){
       const occurrences=ids.get(name)||[];if(occurrences.length!==2)continue;
       const use=occurrences.find(n=>n!==d.id);
       if(!use||use.start<=d.end||nearestFunctionBody(use)!==body)continue;
-      // Only a direct argument/source is eligible, never an arbitrary use.
-      const parent=parents.get(use);
-      if(!(parent?.type==='ImportExpression'&&parent.source===use)&&!(['CallExpression','NewExpression'].includes(parent?.type)&&parent.arguments[0]===use))continue;
+      // Only an argument/source or a value branch of that expression is
+      // eligible. A reference in a conditional test can observe the value.
+      let candidate=use,parent=parents.get(candidate);
+      while(parent?.type==='ConditionalExpression'&&parent.test!==candidate){
+        candidate=parent;
+        parent=parents.get(candidate);
+      }
+      if(!(parent?.type==='ImportExpression'&&parent.source===candidate)&&!(['CallExpression','NewExpression'].includes(parent?.type)&&parent.arguments[0]===candidate))continue;
       // Avoid references in nested blocks/scopes (catch, loop, class, etc.).
       let q=parent,blocked=false;while(q&&q!==body){if(['BlockStatement','CatchClause','ForStatement','ForInStatement','ForOfStatement','ClassBody','SwitchStatement'].includes(q.type)){blocked=true;break;}q=parents.get(q);}
       if(blocked||q!==body)continue;

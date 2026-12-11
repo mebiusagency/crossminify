@@ -67,6 +67,8 @@ Compact and Flat support eligible media, stylesheets and JavaScript with resolve
 
 Compact can also move explicitly private leaf directory families referenced by supported dynamic absolute fetch expressions while preserving basenames. Only declare a family if all possible suffixes remain within that directory and external consumers do not rely on its original path.
 
+Bounded relative `fetch()` calls in a local script use the HTML document's URL base when rewriting eligible paths. Literal paths, bounded conditional alternatives and single-use local string initializers are supported when the document base is known. Recognized navigation changes and URL introspection preserve the affected resources.
+
 ### Exclusions
 
 Use project-relative patterns with `/` separators, such as `assets/**` or `**/*.min.js`.

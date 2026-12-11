@@ -84,6 +84,42 @@ test('automatically infer private dataset names and local font families',async t
 test('finite dataset URL identity transfer enables automatic file rename; path observation preserves original',async t=>{
  for(const observe of [false,true]){const files=new Map([['index.html','<!doctype html><html><body><img id="photoNode" data-image="assets/picture.png"><script src="entry.js"></script></body></html>'],['entry.js','const photo=document.getElementById("photoNode");photo.src=photo.dataset.image;'+(observe?'console.log(photo.currentSrc);':'')],['assets/picture.png',Buffer.from([1,2,3])]]);const {root,out}=await fixture(t,files),r=await build(root,out,require('../engines.cjs'),settings);if(observe)assert(!r.fileMap['assets/picture.png']);else{assert(r.fileMap['assets/picture.png'],JSON.stringify(r.skippedFiles));const html=await fs.readFile(path.join(out,'index.html'),'utf8');assert(html.includes(r.fileMap['assets/picture.png']));assert.deepEqual(await fs.readFile(path.join(out,r.fileMap['assets/picture.png'])),Buffer.from([1,2,3]));}}
 });
+test('bounded fetch alternatives keep document-relative paths when files move',async t=>{
+  for(const layout of ['original','compact','flat','history','observed']){
+    const source='async function load(){const second="../downloads/"+"second-payload.bin?download=1#item";'+
+      'return fetch(globalThis.preferFirst?"../downloads/first-payload.bin?download=1#item":second);}' +
+      (layout==='history'?'history.replaceState(null,"","/another/");':'')+
+      (layout==='observed'?'load().then(response=>response.url);':'load();');
+    const {root,out}=await fixture(t,new Map([
+      ['views/index.html','<!doctype html><html><body><script src="../scripts/entry.js"></script></body></html>'],
+      ['scripts/entry.js',source],
+      ['downloads/first-payload.bin',Buffer.from([1,2,3])],
+      ['downloads/second-payload.bin',Buffer.from([4,5,6])]
+    ]));
+    const preserve=layout==='history'||layout==='observed';
+    const result=await build(root,out,require('../engines.cjs'),{...settings,cross:{...settings.cross,layout:preserve?'flat':layout}});
+    const script=await fs.readFile(path.join(out,result.fileMap['scripts/entry.js']||'scripts/entry.js'),'utf8');
+    for(const [name,data] of [['first-payload',Buffer.from([1,2,3])],['second-payload',Buffer.from([4,5,6])]]){
+      const original='downloads/'+name+'.bin';
+      const renamed=result.fileMap[original];
+      if(preserve){
+        assert.equal(renamed,undefined);
+        continue;
+      }
+      assert(renamed,JSON.stringify(result.skippedFiles));
+      const relative=path.posix.relative('views',renamed);
+      assert(script.includes(relative+'?download=1#item'));
+      assert.deepEqual(await fs.readFile(path.join(out,renamed)),data);
+      assert(result.resourceDependencies.some(edge=>edge.from==='scripts/entry.js'&&edge.target===original));
+      const request=await require('node:vm').runInNewContext(script,{
+        preferFirst:name==='first-payload',fetch:argument=>new URL(argument,'https://example.test/views/index.html')
+      });
+      assert.equal(request.pathname,'/'+renamed);
+      assert.equal(request.search,'?download=1');
+      assert.equal(request.hash,'#item');
+    }
+  }
+});
 test('exact SVG path compaction preserves decimal lexemes, colors, IDs and public references',()=>{
  const d='M 0 0 L 10.123456789 0.5000 L 10.123456789 -0.400 Z';const source='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path id="shape" fill="hsl(0,0%,90%)" d="'+d+'"/></svg>',out=minifySVG(source,{paths:true});assert(out.length<source.length);assert(out.includes('hsl(0,0%,90%)'));assert(out.includes('id="shape"'));assert.deepEqual(pathTokens(d),pathTokens(compactPath(d)));assert(out.includes('10.123456789'));for(const d of ['M0 0A1 2 3 0 0 4 5','M 0 0 L 3','M 0 0,'])assert.equal(compactPath(d),d);
 });

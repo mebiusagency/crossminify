@@ -190,8 +190,20 @@ function analyzeScript(ast,file,context){
   const prefix=n=>n?.type==='BinaryExpression'&&n.operator==='+'?prefix(n.left):n?.type==='TemplateLiteral'?n.quasis[0].value.cooked:literal(n);
   const suffix=n=>n?.type==='BinaryExpression'&&n.operator==='+'?suffix(n.right):n?.type==='TemplateLiteral'?n.quasis.at(-1).value.cooked:literal(n);
   const existingBindings=singleUseLocalStrings(ast,walk);
-  function existingAbsolute(n,depth=0){if(!n||depth>12)return false;if(n.type==='ConditionalExpression')return existingAbsolute(n.consequent,depth+1)&&existingAbsolute(n.alternate,depth+1);const v=existingBindings.get(n)?.value??staticString(n);return typeof v==='string'&&v.startsWith('/')&&!v.startsWith('//')&&!/[\\%&{}<>\s'"]/.test(v);}
   const localOnly=values=>values.every(v=>!!v&&!/^(?:[a-z][\w+.-]*:|\/\/|#)/i.test(v)&&!/[\\%&{}<>\s'"]/.test(v));
+  function existingLocal(n,absolute,depth=0){
+    if(!n||depth>12)return false;
+    if(n.type==='ConditionalExpression')return existingLocal(n.consequent,absolute,depth+1)&&existingLocal(n.alternate,absolute,depth+1);
+    const v=existingBindings.get(n)?.value??staticString(n);
+    return typeof v==='string'&&localOnly([v])&&(!absolute||v.startsWith('/'));
+  }
+  const existingAbsolute=n=>existingLocal(n,true);
+  // Relative fetch URLs use the document base, even after the script moves.
+  // History mutations can change the base. Response URL reads can expose
+  // the spelling of a rewritten request URL to application code.
+  const stableFetchBase=/\.html?$/i.test(context.document||'')&&
+    !nodes.some(n=>['history','navigation','pushState','replaceState'].includes(id(n)??member(n)??literal(n))||
+      member(n)==='url'||n.type==='Property'&&(id(n.key)??literal(n.key))==='url');
   function scriptBase(n){const b=resolve(n);if(b?.kind!=='const'||b.written||!b.init)return false;const c=b.init,o=c.callee?.object;return c.type==='CallExpression'&&member(c.callee)==='replace'&&c.arguments[0]?.regex?.pattern==='\\/$'&&literal(c.arguments[1])===''&&member(o)==='pathname'&&o.object?.type==='NewExpression'&&builtin(o.object.callee,'URL')&&/^(?:\.\.?\/)+$/.test(literal(o.object.arguments[0])||'')&&member(o.object.arguments[1])==='src'&&globalMember(o.object.arguments[1].object,'document','currentScript');}
   const localPathPattern=n=>/^\/(?!\/)[A-Za-z0-9_.-]+\//.test(prefix(n)||'')||n?.type==='TemplateLiteral'&&n.quasis[0].value.cooked===''&&scriptBase(n.expressions[0])&&/^\/(?!\/)[A-Za-z0-9_.-]+\//.test(n.quasis[1]?.value.cooked||'');
   const urlSinks=active.filter(n=>n.type==='AssignmentExpression'&&['src','srcset','poster','href','data','xlink:href'].includes(member(n.left)));
@@ -250,7 +262,14 @@ function analyzeScript(ast,file,context){
         else if(k==='href'&&receiver.tags.every(t=>t.name==='link'&&tagAttr(t,'rel')==='canonical')&&/^https?:\/\/[A-Za-z0-9.-]+/i.test(prefix(n.right)||''))protect(n,[],'canonical-url');
       }
       if(n.type==='CallExpression'&&builtin(n.callee,'fetch')&&n.arguments.length){const arg=n.arguments[0],d=value(arg);
-        if(d?.kind==='strings'){const t=targetsFor(d.values);if(t)protect(n,t,'finite-fetch',{localOnly:localOnly(d.values),preserve:!existingAbsolute(arg)});}
+        if(d?.kind==='strings'){
+          const targets=targetsFor(d.values);
+          if(targets){
+            const absolute=existingAbsolute(arg);
+            const document=!absolute&&stableFetchBase&&existingLocal(arg,false)?context.document:null;
+            protect(n,targets,'finite-fetch',{localOnly:localOnly(d.values),preserve:!absolute&&!document,...(document&&{document})});
+          }
+        }
         else if(d?.kind==='path'){const end=suffix(arg),m=end&&/\.([A-Za-z0-9]+)$/.exec(end);if(m)protect(n,[...context.paths].filter(p=>path.extname(p).toLowerCase()==='.'+m[1].toLowerCase()),'path-suffix-fetch',{localOnly:localPathPattern(arg)});}
         else {const derived=derivedURL(arg);if(derived){protect(n,derived.targets,'derived-media-url');protect(derived.init,derived.targets,'derived-media-url');}}
       }
