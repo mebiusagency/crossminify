@@ -55,7 +55,7 @@ Advanced JSON engine options override visual engine settings, except project int
 
 File Renaming is disabled by default. Selected scope uses explicitly named private files. Referenced scope considers supported referenced assets automatically; this is a declaration that these assets have no outside consumers relying on their original names.
 
-Compact and Flat support eligible media, stylesheets and JavaScript with resolved references. PHP entry points, public routes, hidden files, paired assets, unresolved references and location-dependent scripts remain in place. Local server configuration and unknown consumers can block relocation.
+Compact and Flat support eligible media, stylesheets and JavaScript with resolved references. PHP entry points, public routes, hidden files, paired assets, unresolved references and location-dependent scripts remain in place. Local server configuration and unknown consumers can block relocation. A proven relocation-only issue preserves the affected candidate instead of disabling independent paths. Finite root-relative DOM URL assignments on direct document lookups and static or conditional DOM selector strings can be rewritten without executing code. PHP output remains opaque unless a narrow finite plain-text or boolean-attribute expression can be established.
 
 Compact can also move explicitly private leaf directory families referenced by supported dynamic absolute fetch expressions while preserving basenames. Only declare a family if all possible suffixes remain within that directory and external consumers do not rely on its original path.
 
