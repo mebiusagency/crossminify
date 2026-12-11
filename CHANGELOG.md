@@ -2,6 +2,8 @@
 
 ## 0.7.0 development candidate
 
+- Isolate lexical cross-script checks to scripts sharing a document context; retain conservative handling of shared scripts and ambiguous markup. Update the SVG export regression to assert the exact new path spelling and equivalent path tokens.
+
 - Integrate pinned Acorn, ESLint Scope, php-parser, parse5 and SVGO, retaining existing strict XML and exact CSS fidelity checks.
 - Use PHP AST source positions for dictionary references, and compact verified whitespace tokens in PHP instructions. Preserve location-sensitive sources.
 - Resolve JavaScript lexical bindings with ESLint Scope. Validate supported HTML source locations against parse5 and analyze bounded multi-document script contexts.

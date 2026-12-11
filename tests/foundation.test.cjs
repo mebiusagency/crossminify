@@ -24,6 +24,7 @@ test('scope identities distinguish shadowed variables and writes',()=>{
 test('HTML5 positions and isolated documents support separate DOM flow domains',()=>{
  const f=new Map([['a.html','<!doctype html><html><body><a id="one" href="#alpha">A</a><div id="alpha"></div><script src="a.js"></script></body></html>'],['b.html','<!doctype html><html><body><a id="two" href="#beta">B</a><div id="beta"></div><script src="b.js"></script></body></html>'],['a.js','const a=document.getElementById("one");const href=a.getAttribute("href");document.querySelector(href);'],['b.js','const a=document.getElementById("two");const href=a.getAttribute("href");document.querySelector(href);']]);
  const r=analyzeProject(f,[...f.keys()]);assert.equal(r.report.documents.length,2);assert(r.report.flows.every(x=>x.closed),JSON.stringify(r.report));assert(r.report.flows.find(x=>x.file==='a.js').selectorLookups.some(x=>x.values.includes('alpha')));assert(!r.report.flows.find(x=>x.file==='a.js').selectorLookups.some(x=>x.values.includes('beta')));
+ const shared=new Map(f);shared.set('b.html',shared.get('b.html').replace('src="b.js"','src="a.js"'));shared.delete('b.js');assert(!analyzeProject(shared,[...shared.keys()]).report.flows[0].selectorLookups.some(x=>x.values.includes('beta')));
  f.set('a.html',f.get('a.html').replace('id="one"','id="one" ID="other"'));assert(analyzeProject(f,[...f.keys()]).report.flows.every(x=>!x.closed));
 });
 test('automatically infer private dataset names and local font families',async t=>{
