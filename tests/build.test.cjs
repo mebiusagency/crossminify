@@ -101,3 +101,16 @@ test('compact feedback distinguishes disabled options and aggregates HTML and JS
   const summary=summarizeFiles([{type:'htm',sourceBytes:100,outputBytes:50},{type:'html',sourceBytes:100,outputBytes:70},{type:'mjs',sourceBytes:100,outputBytes:20},{type:'cjs',sourceBytes:100,outputBytes:40}]);
   assert.deepEqual(successLines({summary,renamed:0,renamedFiles:0,features:{identifiers:false,fileRenaming:false}}),['✅ Successfully CrossMinified','📉 55.0% minification (HTML 40%, JS 70%)','🔒 0 identifiers obfuscated (disabled)','🏷️ 0 files renamed (disabled)']);
 });
+
+test('custom binary formats are opt-in, byte-preserving and follow binary path settings',async t=>{
+  const {root,out}=await fixture(t);await fs.mkdir(path.join(root,'media'));
+  const bytes=Buffer.from([0,2,128,255]);await fs.writeFile(path.join(root,'media','geometry.mesh'),bytes);
+  await fs.writeFile(path.join(root,'index.html'),'<object data="media/geometry.mesh"></object>');
+  const settings={css:{},js:{},html:{},cross:{layout:'flat',autoPrivateAssets:true,enableIdentifiers:true}};
+  const baseline=await build(root,out,passthrough,settings);assert(baseline.excluded.some(p=>p.endsWith('geometry.mesh')));assert(!baseline.fileMap['media/geometry.mesh']);
+  const enabled=await build(root,out+'-custom',passthrough,{...settings,cross:{...settings.cross,additionalBinaryExtensions:['.mesh']}});
+  const target=enabled.fileMap['media/geometry.mesh'];assert(target,JSON.stringify(enabled.skippedFiles));assert.deepEqual(await fs.readFile(path.join(out+'-custom',target)),bytes);
+  assert((await fs.readFile(path.join(out+'-custom','index.html'),'utf8')).includes(target));
+  const retained=await build(root,out+'-retained',passthrough,{...settings,cross:{...settings.cross,additionalBinaryExtensions:['.mesh'],assetTypes:{binary:false}}});
+  assert(!retained.fileMap['media/geometry.mesh']);assert.deepEqual(await fs.readFile(path.join(out+'-retained','media','geometry.mesh')),bytes);
+});
