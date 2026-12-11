@@ -128,6 +128,28 @@ test('PHP private associative keys follow literal accesses without changing esca
     assert.equal(run(out),run(root));
   }
 });
+test('direct private PHP method calls can be renamed in an isolated final class',async t=>{
+  for(const observed of [false,true]){
+    const source=`<?php
+      final class Formatter {
+        private function formatCaption($value) { return '[' . $value . ']'; }
+        public function render($value) { return $this->FORMATCAPTION($value); }
+      }
+      $helper = new Formatter();
+      echo $helper->render(value: 'ready');
+      ${observed?'echo method_exists($helper, "formatCaption") ? ": present" : ": missing";':''}`;
+    const {root,out}=await fixture(t,new Map([['index.php',source]]));
+    const report=await build(root,out,require('../engines.cjs'),{...settings,cross:{}});
+    assert.equal(report.scopedIdentifiers.filter(entry=>entry.kind==='php-method').length,observed?0:1);
+    const candidate=await fs.readFile(path.join(out,'index.php'),'utf8');
+    assert.equal(/formatCaption/i.test(candidate),observed);
+    assert.match(candidate,/function render\(\$value\)/);
+    if(process.env.REQUIRE_PHP==='1'){
+      const run=dir=>require('node:child_process').execFileSync('php',[path.join(dir,'index.php')],{encoding:'utf8'});
+      assert.equal(run(out),run(root));
+    }
+  }
+});
 test('scope identities distinguish shadowed variables and writes',()=>{
  const ast=require('acorn').parse('const key="outer"; function read(key){return key;} let state=1;state++;console.log(key);',{ecmaVersion:'latest',sourceType:'module'});const x=lexical(ast),keys=x.bindings.filter(b=>b.token.name==='key');assert.equal(keys.length,2);assert(keys.every(b=>b.refs.length===1&&x.resolve(b.refs[0])===b));assert(keys.every(b=>!b.written));assert(x.bindings.find(b=>b.token.name==='state').written);
 });

@@ -5,7 +5,7 @@ const {renameAssets,normalizeBinaryExtensions}=require('./assets.cjs');
 const {scanMarkup,edits}=require('./markup.cjs');
 const {analyzeProject}=require('./analysis.cjs');
 const {privateObjectKeys}=require('./flow.cjs');
-const {phpKeys,minifyPHP,phpInstructionSpans,maskPhpInstructions,locationSensitivePHP,obfuscatePhpLocals,withPhpAnalysis}=require('./php.cjs'),{minifyJSON}=require('./json.cjs'),{minifyCss,whitespaceSelectors}=require('./css-fidelity.cjs'),{minifySVG}=require('./svg.cjs');
+const {phpKeys,minifyPHP,phpInstructionSpans,maskPhpInstructions,locationSensitivePHP,obfuscatePhpLocals,obfuscatePhpPrivateMethods,withPhpAnalysis}=require('./php.cjs'),{minifyJSON}=require('./json.cjs'),{minifyCss,whitespaceSelectors}=require('./css-fidelity.cjs'),{minifySVG}=require('./svg.cjs');
 const postcss=require('postcss'), valueParser=require('postcss-value-parser');
 const {snapshot,verifySnapshot,digest}=require('./integrity.cjs'),{summarizeFiles}=require('./report.cjs'),{requiresModule,withJavaScriptAnalysis}=require('./script-mode.cjs');
 function cssUrls(s){const out=[];const ast=postcss.parse(s,{map:false});const read=(value,isImport=false)=>{const v=valueParser(value);v.walk(n=>{if(n.type==='function'&&n.value.toLowerCase()==='url'){const a=n.nodes.filter(x=>x.type!=='space'&&x.type!=='comment');out.push(a.length===1?a[0].value:valueParser.stringify(a));return false;}});if(isImport){const n=v.nodes.find(x=>x.type!=='space'&&x.type!=='comment');if(n?.type==='string')out.push(n.value);}};ast.walkDecls(d=>read(d.value));ast.walkAtRules('import',n=>read(n.params,true));return new Set(out);}
@@ -68,6 +68,9 @@ function rewriteScopedIdentifiers(files,cross,globalMap){
   const keepNames=new Set([...(cross.keepIdentifiers||[]),...globalMap.keys(),...globalMap.values()]);
   const keepBindings=new Set([...(cross.privateJsonBindings||[]),...(cross.privateIdKeyObjects||[])]);
   const mappings=[];
+  const isolatedPhp=[...files.keys()].filter(file=>/\.php$/i.test(file)).length===1&&
+    !cross.excludedPaths.some(file=>/\.php$/i.test(file))&&!cross.opaqueInputs.length&&
+    ![...files.keys(),...cross.excludedPaths].some(file=>/(?:^|[\\/])(?:\.htaccess|web\.config)$/i.test(file));
   function rewrite(source,file,offset){
     if(!source.includes('const')||!source.includes('{'))return source;
     let plan;
@@ -89,10 +92,13 @@ function rewriteScopedIdentifiers(files,cross,globalMap){
       if(changes.length)files.set(file,edits(source,changes));
     }
     if(/\.php$/i.test(file)){
-      const result=obfuscatePhpLocals(files.get(file),keepNames);
-      if(result.mappings.length){
-        files.set(file,result.source);
-        for(const mapping of result.mappings)mappings.push({file,...mapping});
+      const transforms=isolatedPhp?[obfuscatePhpLocals,obfuscatePhpPrivateMethods]:[obfuscatePhpLocals];
+      for(const transform of transforms){
+        const result=transform(files.get(file),keepNames);
+        if(result.mappings.length){
+          files.set(file,result.source);
+          for(const mapping of result.mappings)mappings.push({file,...mapping});
+        }
       }
     }
   }

@@ -193,6 +193,57 @@ function obfuscatePhpLocals(source,keepNames){
   try{parsePHP(output);}catch{return {source,mappings:[]};}
   return {source:output,mappings};
 }
+function obfuscatePhpPrivateMethods(source,keepNames){
+  if(!/\bfinal\s+class\b/i.test(source)||
+    /\b(?:Reflection\w*|method_exists|get_class_methods|is_callable|call_user_func(?:_array)?|class_alias|debug_(?:print_)?backtrace|getTrace(?:AsString)?|eval|include(?:_once)?|require(?:_once)?|__METHOD__|__FUNCTION__)\b|\bnew\s+\$|(?:->|::)\s*(?:bind|bindTo|call)\b/i.test(source))return {source,mappings:[]};
+  let ast;
+  try{ast=parsePHP(source);}catch{return {source,mappings:[]};}
+  const changes=[],mappings=[],observed=new Set([...keepNames].map(name=>name.toLowerCase()));
+  walkPHP(ast,node=>{if(node.kind==='string')observed.add(node.value.toLowerCase());});
+  const classKinds=new Set(['class','trait','interface','enum']);
+  walkPHP(ast,scope=>{
+    if(scope.kind!=='class'||!scope.isFinal||!scope.name||scope.extends||scope.implements?.length||
+      scope.body.some(child=>child.kind==='traituse'))return;
+    const methods=scope.body.filter(node=>node.kind==='method');
+    const occupied=new Set(methods.map(method=>method.name.name.toLowerCase()));
+    if([...occupied].some(name=>name.startsWith('__')))return;
+    const candidates=new Map(methods.filter(method=>method.visibility==='private'&&!method.isStatic&&
+      /^[A-Za-z_][\w]*$/.test(method.name.name)).map(method=>[method.name.name.toLowerCase(),{method,calls:[]}]));
+    if(!candidates.size)return;
+    const blocked=new Set(observed);
+    let opaque=false;
+    walkPHP(scope,(node,parent)=>{
+      if(node!==scope&&classKinds.has(node.kind))opaque=true;
+      if(!['propertylookup','staticlookup','nullsafepropertylookup'].includes(node.kind))return;
+      if(parent?.kind==='call'&&parent.what===node){
+        if(node.offset?.kind!=='identifier'){opaque=true;return;}
+      }else if(node.offset?.kind!=='identifier')return;
+      const name=node.offset.name.toLowerCase(),candidate=candidates.get(name);
+      if(!candidate)return;
+      if(node.kind==='propertylookup'&&node.what?.kind==='variable'&&node.what.name==='this'&&
+        parent?.kind==='call'&&parent.what===node&&!parent.arguments.some(argument=>argument.kind==='variadicplaceholder')){
+        candidate.calls.push(node.offset);
+      }else blocked.add(name);
+    });
+    if(opaque)return;
+    let counter=0;
+    for(const [name,{method,calls}] of candidates){
+      if(blocked.has(name)||!calls.length)continue;
+      let replacement;
+      do{replacement='m'+(counter++).toString(36);}while(occupied.has(replacement)||blocked.has(replacement));
+      if(replacement.length>=name.length)continue;
+      const tokens=[method.name,...calls];
+      if(tokens.some(token=>source.slice(token.loc.start.offset,token.loc.end.offset)!==token.name))continue;
+      for(const token of tokens)changes.push([token.loc.start.offset,token.loc.end.offset,replacement]);
+      mappings.push({kind:'php-method',binding:scope.name.name,bindingOffset:method.name.loc.start.offset,
+        original:method.name.name,replacement});
+    }
+  });
+  if(!changes.length)return {source,mappings:[]};
+  const output=edits(source,changes);
+  try{parsePHP(output);}catch{return {source,mappings:[]};}
+  return {source:output,mappings};
+}
 function minifyPHP(source,onNote=()=>{}){
   // Magic line/byte offsets are observable, including in otherwise static HTML.
   if(locationSensitivePHP(source))return source;
@@ -214,4 +265,5 @@ function minifyPHP(source,onNote=()=>{}){
     parsePHP(output);return output;
   }catch(e){onNote('PHP instructions preserved: '+e.message);return source;}
 }
-module.exports={phpKeys,parsePHP,walkPHP,phpTokens,phpInstructionSpans,maskPhpInstructions,minifyPHP,locationSensitivePHP,obfuscatePhpLocals,withPhpAnalysis};
+module.exports={phpKeys,parsePHP,walkPHP,phpTokens,phpInstructionSpans,maskPhpInstructions,minifyPHP,locationSensitivePHP,
+  obfuscatePhpLocals,obfuscatePhpPrivateMethods,withPhpAnalysis};

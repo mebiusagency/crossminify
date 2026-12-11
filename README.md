@@ -63,6 +63,8 @@ PHP can shorten local variables initialized by a direct assignment in a named fu
 
 Associative array literals can also use shorter top-level keys when a local array is accessed only through known string offsets. Returned arrays, dynamic lookups and externally consumed keys keep their spelling.
 
+An isolated PHP source can shorten private instance methods on final classes when all modeled calls are direct `$this` calls. Public methods, dynamic dispatch and recognized method introspection retain their names.
+
 ### Project layout
 
 | Mode | Result |

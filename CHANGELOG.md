@@ -20,6 +20,7 @@
 - Relocate inferred JavaScript-only dictionaries in Compact and Flat layouts and validate the relocated loader.
 - Connect document entry modules to proven local declaration-only imports and retain independent DOM flow analysis.
 - Validate the checked-out revision's installed VSIX on the minimum declared VS Code version for all four package targets.
+- Obfuscate direct private instance methods in isolated PHP final classes with no recognized introspection.
 
 - Isolate lexical cross-script checks to scripts sharing a document context; retain conservative handling of shared scripts and ambiguous markup. Update the SVG export regression to assert the exact new path spelling and equivalent path tokens.
 
