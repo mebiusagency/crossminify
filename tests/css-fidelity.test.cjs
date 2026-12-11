@@ -1,0 +1,91 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const {colorSafeOptions,colorSignature,minifyCss}=require('../css-fidelity.cjs');
+const {readSettings}=require('../settings.cjs'),{verifyCssUrls,build}=require('../build.cjs');
+const engines=require('../engines.cjs');
+const {mkdtemp,writeFile,readFile,rm}=require('node:fs/promises'),os=require('node:os'),path=require('node:path');
+const source=String.raw`
+:root { --channels: 230 229 228; --tone: oklch(0.6156789 0.2234567 31.1234567 / .789123); }
+.sample {
+  color: hsl(0, 0%, 90%);
+  background: linear-gradient(90deg, color(display-p3 .1234567 .2345678 .3456789), color-mix(in srgb, #abc 50%, #def));
+  border: 1px solid rgb(var(--channels) / .7000001);
+  outline: 1px solid #12345678;
+  box-shadow: 0 0 2px var(--tone);
+  text-shadow: 0 1px 2px rgba(21, 22, 23, .123456789);
+  opacity: .987654321;
+  width: 120px;
+  height: 40px;
+}
+@supports (color: color(display-p3 .1 .2 .3)) {
+  .sample { text-decoration-color: color(display-p3 .1234567 .2345678 .3456789); }
+}
+@media (min-width: 700px) { .sample { color: hsl(45, 33%, 83%); } }
+`;
+const config=(profile,extra={})=>readSettings({get:(k,d)=>k==='profile'?profile:extra[k]??d});
+const min=(s,o,Engine=engines.CleanCSS,notes=[])=>minifyCss(s,o,Engine,(a,b)=>verifyCssUrls(a,b,'fixture.css'),n=>notes.push(n));
+test('all CSS profiles and explicit engine overrides disable color conversion and rounding',()=>{
+  for(const p of ['safe','balanced','advanced']){
+    const o=colorSafeOptions(config(p).css);assert.match(o.compatibility,/-properties\.colors$/);assert.equal(o.level[1].roundingPrecision,false);
+  }
+  for(const compatibility of ['*,+properties.colors','ie9,+properties.colors',{properties:{colors:true}}]){
+    const o=colorSafeOptions({compatibility,level:{1:{roundingPrecision:2},2:true}});
+    if(typeof o.compatibility==='object')assert.equal(o.compatibility.properties.colors,false);else assert.match(o.compatibility,/-properties\.colors$/);
+    assert.equal(o.level[1].roundingPrecision,false);
+  }
+  assert.equal(colorSafeOptions({level:2}).level[1].roundingPrecision,false);
+});
+test('real CSS optimization keeps exact color tokens, custom properties, opacity and conditional contexts',()=>{
+  for(const p of ['safe','balanced','advanced']){
+    const o=config(p,{'advanced.css':{compatibility:{properties:{colors:true}},level:{1:{roundingPrecision:2}}}}).css;
+    const out=min(source,o);assert.equal(colorSignature(out),colorSignature(source),p);
+    assert(out.includes('90%'));assert(out.includes('.123456789'));assert(out.includes('.987654321'));assert(out.length<source.length,p);
+  }
+});
+test('independent guard restores modified color tokens and rejects structural changes',()=>{
+  const s='a { color: hsl(0,0%,90%); } b { color: rgb(1,2,3); }';
+  class Round{minify(x){return {styles:x.replace('hsl(0,0%,90%)','#e5e5e5'),errors:[]};}}
+  const notes=[];const restored=min(s,{level:1},Round,notes);
+  assert.equal(colorSignature(restored),colorSignature(s));assert(notes.some(n=>n.includes('restored')));
+  class Reorder{minify(){return {styles:'b{color:rgb(1,2,3)}a{color:#e5e5e5}',errors:[]};}}
+  const fallback=[];const out=min(s,{level:2},Reorder,fallback);
+  assert.equal(colorSignature(out),colorSignature(s));assert(fallback.some(n=>n.includes('skipped')));
+  assert.notEqual(colorSignature('a{color:hsl(0,0%,90%)}'),colorSignature('a{color:#e5e5e5}'));
+  assert.notEqual(colorSignature('a{--c:230 229 228}'),colorSignature('a{--c:230 229 227}'));
+});
+test('HTML style elements and style attributes use the same exact CSS policy',async()=>{
+  const html='<html><head><style>'+source+'</style></head><body><div style="color: hsl(0,0%,90%); opacity: .987654321">Text</div><svg xmlns="http://www.w3.org/2000/svg"><rect fill="hsl(0,0%,90%)" width="1" height="1"/></svg></body></html>';
+  const out=await engines.htmlMinify(html,{minifyCSS:true,collapseWhitespace:true});
+  const css=out.match(/<style[^>]*>([\s\S]*?)<\/style>/i)?.[1];assert(css);assert.equal(colorSignature(css),colorSignature(source));
+  assert.match(out,/style="color:hsl\(0,0%,90%\);opacity:\.987654321"/);
+  assert.match(out,/fill="hsl\(0,0%,90%\)"/);
+});
+test('full build preserves exact CSS in files and embedded styles with no extra configuration',async t=>{
+  const root=await mkdtemp(path.join(os.tmpdir(),'crossminify-colors-')),out=root+'-out';t.after(async()=>{await rm(root,{recursive:true,force:true});await rm(out,{recursive:true,force:true});});
+  const html='<!doctype html><html><head><style>.inline{color:hsl(0,0%,90%)}</style><link rel="stylesheet" href="style.css"></head><body><div class="sample" style="background-color:hsl(45,33%,83%)">Text</div></body></html>';
+  await writeFile(path.join(root,'index.html'),html);await writeFile(path.join(root,'style.css'),source);
+  const settings=config('advanced',{'obfuscation.identifiers':false});settings.cross.enableIdentifiers=false;
+  await build(root,out,engines,settings);
+  const output=await readFile(path.join(out,'style.css'),'utf8'),markup=await readFile(path.join(out,'index.html'),'utf8');
+  assert.equal(colorSignature(output),colorSignature(source));assert(markup.includes('hsl(0,0%,90%)'));assert(markup.includes('hsl(45,33%,83%)'));
+  assert.equal(await readFile(path.join(root,'style.css'),'utf8'),source);
+});
+test('Chromium exact computed colors and rendered pixels match across viewport sizes', {skip:process.env.REQUIRE_BROWSER!=='1'},async()=>{
+  const {chromium}=require('playwright');const browser=await chromium.launch();
+  try{
+    const optimized=min(source,config('advanced').css);
+    for(const width of [360,768,1440]){
+      const states=[];
+      for(const css of [source,optimized]){
+        const page=await browser.newPage({viewport:{width,height:200},deviceScaleFactor:1});
+        try{
+          await page.setContent('<!doctype html><style>'+css+'</style><div class="sample">Exact colors</div>');
+          const styles=await page.locator('.sample').evaluate(e=>{const s=getComputedStyle(e);return ['color','backgroundImage','borderTopColor','outlineColor','boxShadow','textShadow','opacity','textDecorationColor'].map(k=>s[k]);});
+          states.push({styles,pixels:await page.screenshot({animations:'disabled'})});
+        }finally{await page.close();}
+      }
+      assert.deepEqual(states[1].styles,states[0].styles,'Computed values at '+width);
+      assert.deepEqual(states[1].pixels,states[0].pixels,'Rendered pixels at '+width);
+    }
+  }finally{await browser.close();}
+});

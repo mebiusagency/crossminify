@@ -21,7 +21,7 @@ The generated directory is a sibling of the source directory. Use **Open folder*
 | --- | --- |
 | HTML | Minify markup, with configurable comment and attribute-quote handling. |
 | PHP | Minify HTML in complete PHP documents; preserve PHP instructions except supported, synchronized dictionary key transformations. |
-| CSS | Compress styles, preserve relative URLs and protect supported modern math and color syntax. |
+| CSS | Compress styles, preserve relative URLs and exact recognized color expressions, including modern color spaces, custom properties and embedded CSS. |
 | JavaScript | Compress with Terser and shorten eligible variable names. Classic script globals are protected by default. |
 | JSON | Remove whitespace without reserializing numbers, strings or keys. |
 | SVG | Optional XML attribute formatting compaction; no geometry rounding. |
@@ -77,6 +77,8 @@ Use project-relative patterns with `/` separators, such as `assets/**` or `**/*.
 | Omit | Do not export matching files. Known incoming static references block the build. Unknown or external consumers cannot be verified. |
 
 ### Advanced contracts
+
+Color fidelity is mandatory in every optimization profile. CSS color conversions and numeric rounding are disabled even for advanced engine options. CrossMinify compares the ordered tokens and contexts of recognized color-sensitive declarations, restores exact source values when safe, and reduces optimization or preserves formatting when the audit cannot establish equivalence. The report records these fallbacks. This is a conservative static check, not a proof of every possible runtime rendering.
 
 Use these only when the project has been audited. They declare facts about your project rather than overriding the laws of HTML, CSS or JavaScript.
 

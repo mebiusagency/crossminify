@@ -1,0 +1,113 @@
+'use strict';
+const postcss=require('postcss'),valueParser=require('postcss-value-parser'),selector=require('postcss-selector-parser');
+const {compactMathCustomProperties}=require('./css-math.cjs');
+// A lossless policy applies to all profiles and embedded CSS. Never permit a
+// numerical color conversion even when an advanced engine option requests it.
+function colorSafeOptions(options={}){
+  const cfg={...options,rebase:false,inline:['none'],sourceMap:false};
+  const c=cfg.compatibility;
+  cfg.compatibility=c&&typeof c==='object'?{...c,properties:{...c.properties,colors:false}}:
+    ((typeof c==='string'&&c?c:'*').split(',').filter(x=>!/^[-+]properties\.colors$/.test(x)).join(',')||'*')+',-properties.colors';
+  const level=cfg.level;
+  if(level===0||level==='0')return cfg;
+  if(level===undefined||level===1||level==='1'||level===2||level==='2')cfg.level={1:{roundingPrecision:false},2:level===2||level==='2'};
+  else if(level&&typeof level==='object'){
+    const one=level[1];
+    cfg.level={...level};
+    if(one!==false&&(one!==undefined||level[2]))cfg.level[1]=typeof one==='string'?one+';roundingPrecision:false':{...(one&&typeof one==='object'?one:{}),roundingPrecision:false};
+    else if(level[2])cfg.level[1]={roundingPrecision:false};
+  }
+  return cfg;
+}
+const sensitiveProperty=/color|background|border|outline|shadow|fill|stroke|filter|opacity|mask|blend|text-decoration|text-emphasis|column-rule|initial-value|paint|lighting|^--/i;
+const sensitiveValue=/#|\\|\b(?:rgb|rgba|hsl|hsla|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark|device-cmyk|contrast-color|color-contrast|var|attr|env)\s*\(|\b(?:currentcolor|transparent)\b/i;
+// Compare exact value tokens, not rounded RGB conversions. Ignore formatting
+// whitespace around delimiters and between tokens, not the tokens themselves.
+function valueTokens(value){
+  function read(nodes){const out=[];for(const n of nodes){
+    if(n.type==='comment')continue;
+    if(n.type==='space'){if(out.length&&!['space','div'].includes(out.at(-1)[0]))out.push(['space']);continue;}
+    if(n.type==='div'&&out.at(-1)?.[0]==='space')out.pop();
+    if(n.type==='function')out.push(['function',n.value,!!n.unclosed,read(n.nodes)]);
+    else out.push([n.type,n.value,n.quote||'',!!n.unclosed]);
+  }if(out.at(-1)?.[0]==='space')out.pop();return out;}
+  return read(valueParser(value).nodes);
+}
+function selectors(s){try{const ast=selector().astSync(s,{lossless:false});ast.walkAttributes(n=>{if(n.operator&&typeof n.value==='string')n.setValue(n.value,{quoteMark:'\"'});});return ast.nodes.map(n=>n.toString()).sort();}catch{return [s];}}
+function contextOf(n){const result=[];for(let p=n.parent;p&&p.type!=='root';p=p.parent){
+  if(p.type==='rule')result.unshift(['rule',selectors(p.selector)]);
+  else if(p.type==='atrule')result.unshift(['at',p.name,valueTokens(p.params)]);
+  else result.unshift([p.type]);
+}return result;}
+function colorRecords(source){
+  const ast=postcss.parse(source,{map:false}),records=[];
+  ast.walk(n=>{
+    if(n.type==='atrule'&&/^(?:supports|property)$/i.test(n.name))records.push({key:[contextOf(n),'at',n.name],value:valueTokens(n.params),node:n});
+    if(n.type!=='decl'||(!sensitiveProperty.test(n.prop)&&!sensitiveValue.test(n.value)))return;
+    const raw=n.raws.value?.raw??n.value;
+    records.push({key:[contextOf(n),n.prop,!!n.important],value:valueTokens(raw),node:n,raw});
+  });
+  return {ast,records};
+}
+const signature=records=>JSON.stringify(records.map(r=>[r.key,r.value]));
+function colorSignature(source){return signature(colorRecords(source).records);}
+// With only single-property optimizations enabled, restore an exact source
+// value if its declaration still has the same ordered structural identity.
+// Never restore across shorthand merges, removed declarations or changed rules.
+function restoreValues(before,after){
+  const a=before.records,b=after.records;
+  if(a.length!==b.length||a.some((r,i)=>JSON.stringify(r.key)!==JSON.stringify(b[i].key)))return null;
+  let count=0;
+  for(let i=0;i<a.length;i++)if(JSON.stringify(a[i].value)!==JSON.stringify(b[i].value)){
+    if(a[i].node.type!=='decl'||b[i].node.type!=='decl')return null;
+    b[i].node.value=a[i].raw;delete b[i].node.raws.value;count++;
+  }
+  return {css:after.ast.toString(),count};
+}
+// Last-resort formatting compaction only: do not reserialize declaration
+// values, remove comments, change selectors or reorder anything.
+function compactFormatting(source,options){
+  if(options.format||options.level===0||options.level==='0'||options.level?.[1]===false||options.level?.[1]?.removeWhitespace===false)return source;
+  const ast=postcss.parse(source,{map:false});
+  ast.walk(n=>{
+    if(typeof n.raws.before==='string'&&/^\s*$/.test(n.raws.before))n.raws.before='';
+    if(typeof n.raws.after==='string'&&/^\s*$/.test(n.raws.after))n.raws.after='';
+    if(n.type==='rule'||n.type==='atrule'){if(typeof n.raws.between==='string'&&/^\s*$/.test(n.raws.between))n.raws.between='';}
+    if(n.type==='decl'&&!n.prop.startsWith('--')&&typeof n.raws.between==='string'&&/^\s*:\s*$/.test(n.raws.between))n.raws.between=':';
+  });
+  if(/^\s*$/.test(ast.raws.after||''))ast.raws.after='';
+  return ast.toString();
+}
+function minifyCss(source,options,Engine,verify,onNote=()=>{}){
+  const cfg=colorSafeOptions(options),before=colorRecords(source),baseline=signature(before.records);
+  function candidate(config,repair=false){
+    const q=new Engine(config).minify(source);
+    if(q.errors?.length)throw Error(q.errors.join('; '));
+    if(q.warnings?.length)onNote(q.warnings.join('; '));
+    const output=compactMathCustomProperties(q.styles,config);
+    verify(source,output);
+    const after=colorRecords(output);
+    if(signature(after.records)===baseline)return output;
+    if(repair){const fixed=restoreValues(before,after);if(fixed){
+      const restored=compactMathCustomProperties(fixed.css,config);
+      verify(source,restored);
+      if(colorSignature(restored)===baseline){onNote('CSS exact source values restored ('+fixed.count+' declarations).');return restored;}
+    }}
+    return null;
+  }
+  const structural=cfg.level&&typeof cfg.level==='object'&&!!cfg.level[2];
+  let output=candidate(cfg,!structural);
+  if(output!==null)return output;
+  // Structural rewrites can change color declarations even with the value
+  // optimizer disabled. Retry without those transformations, then fall back
+  // to formatting only if the independent token audit still disagrees.
+  if(structural){
+    output=candidate({...cfg,level:{...cfg.level,2:false}},true);
+    if(output!==null){onNote('CSS structural optimization reduced to preserve exact color declarations.');return output;}
+  }
+  output=compactFormatting(source,cfg);
+  verify(source,output);
+  onNote('CSS value optimization skipped to preserve exact color declarations.');
+  return colorSignature(output)===baseline?output:source;
+}
+module.exports={colorSafeOptions,colorSignature,minifyCss};

@@ -11,6 +11,12 @@
 
 This candidate is not yet a public release.
 
+## 0.6.3 development candidate
+
+- Enforce exact CSS color values in all profiles, including style attributes and style elements. Disable Clean-CSS color conversion and numeric rounding even in advanced options.
+- Audit recognized color-sensitive declaration tokens and contexts independently. Restore original values only after a nonstructural pass with matching declaration identities; otherwise retry with reduced optimization or use formatting-only fallback. Report the reason for the fallback.
+- Add synthetic regression tests for modern color spaces, precision, custom properties, opacity, conditional contexts, embedded CSS, deliberately corrupted optimizer output and exact browser comparisons. No new runtime dependencies.
+
 ## 0.6.2 development candidate
 
 - Promote the already locked jsonc-parser 3.3.1 dependency to production after initial qualification. Use strict JSON structural property locations and paths for synchronized key edits, preserving duplicate properties and exact value lexemes. Existing key eligibility and minification policies remain unchanged.

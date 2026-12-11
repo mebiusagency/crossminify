@@ -114,3 +114,7 @@ GitHub Actions runs 48805336889 (all four platform packages passed) and 48805336
 - SVG: SVGO 4.1.0 targeted path optimization reduced a 230-byte fixture to 214 bytes, preserving IDs and fragment references; pixels were identical at 32, 128 and 512 px. Saxes 6.0.0 rejected undeclared namespaces. Broader geometry and interaction tests are required before promotion.
 
 Next: validate the new JSON adapter in full CI; qualify the HTML minifier successor and AST-based PHP/JS integrations without removing existing safeguards. Keep 0.6.1 as a separately validated revision.
+
+### Exact color fidelity gate (0.6.3)
+
+Clean-CSS 5.3.3 converted a non-integer HSL channel to an 8-bit hex approximation. The new shared CSS adapter disables color conversion and numeric rounding and compares recognized color-sensitive value tokens in their ordered rule and at-rule contexts. A nonstructural optimization may restore an exact source declaration only with matching ordered identities; a structural mismatch triggers reduced optimization, then formatting-only preservation. Both stylesheet and embedded CSS paths use the same policy. Existing URL checks remain active. Keep Lightning CSS in research until its automatic color evaluation and precision changes can be prevented and equivalent transformations demonstrated. Extend the same lossless policy to future SVG optimization; high float precision is not a proof of exact geometry. The synthetic and private reference checks are evidence for their tested contexts only, not universal rendering equivalence.

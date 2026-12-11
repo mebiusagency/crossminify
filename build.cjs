@@ -4,7 +4,7 @@ const {rename}=require('./rename.cjs'),{preserveMatcher}=require('./settings.cjs
 const {renameAssets,normalizeBinaryExtensions}=require('./assets.cjs');
 const {scanMarkup}=require('./markup.cjs');
 const {analyzeProject}=require('./analysis.cjs');
-const {phpKeys}=require('./php.cjs'),{minifyJSON}=require('./json.cjs'),{compactMathCustomProperties}=require('./css-math.cjs'),{minifySVG}=require('./svg.cjs');
+const {phpKeys}=require('./php.cjs'),{minifyJSON}=require('./json.cjs'),{minifyCss}=require('./css-fidelity.cjs'),{minifySVG}=require('./svg.cjs');
 const postcss=require('postcss'), valueParser=require('postcss-value-parser');
 const {snapshot,verifySnapshot,digest}=require('./integrity.cjs'),{summarizeFiles}=require('./report.cjs'),{requiresModule}=require('./script-mode.cjs');
 function cssUrls(s){const out=[];const ast=postcss.parse(s,{map:false});const read=(value,isImport=false)=>{const v=valueParser(value);v.walk(n=>{if(n.type==='function'&&n.value.toLowerCase()==='url'){const a=n.nodes.filter(x=>x.type!=='space'&&x.type!=='comment');out.push(a.length===1?a[0].value:valueParser.stringify(a));return false;}});if(isImport){const n=v.nodes.find(x=>x.type!=='space'&&x.type!=='comment');if(n?.type==='string')out.push(n.value);}};ast.walkDecls(d=>read(d.value));ast.walkAtRules('import',n=>read(n.params,true));return new Set(out);}
@@ -63,7 +63,7 @@ async function build(root,out,engines,settings,log=()=>{},progress=()=>{}){
   if(opts.js.sourceMap||opts.css.sourceMap)throw Error('Source maps are not supported in production builds.');
   progress('Minifying project files');
   const results=new Map();
-  const cssMin=(s,p,options=opts.css)=>{const cfg={...options,rebase:false,inline:['none'],sourceMap:false};const q=new engines.CleanCSS(cfg).minify(s);if(q.errors?.length)throw Error(`${p}: ${q.errors.join('; ')}`);if(q.warnings?.length)notes.push(`${p}: ${q.warnings.join('; ')}`);const result=compactMathCustomProperties(q.styles,cfg);verifyCssUrls(s,result,p);return result;};
+  const cssMin=(s,p,options=opts.css)=>minifyCss(s,options,engines.CleanCSS,(before,after)=>verifyCssUrls(before,after,p),note=>notes.push(p+': '+note));
   for(const [p,s] of r.files){const e=suffix(p);let value=s;
     if(preservedSet.has(p)||noMinifySet.has(p)){if(codeExt.has(e)&&/sourceMappingURL\s*=/.test(s))throw Error(`${p}: Source map reference detected.`);results.set(p,s);continue;}
     if(e==='.json'&&enabled.json===true){try{value=minifyJSON(s);}catch{notes.push(p+': invalid JSON preserved without minification.');}}
@@ -77,7 +77,7 @@ async function build(root,out,engines,settings,log=()=>{},progress=()=>{}){
         if(enabled.css===false)h.minifyCSS=false;if(enabled.javascript===false)h.minifyJS=false;
         if(h.minifyCSS===true)h.minifyCSS={...opts.css,rebase:false,inline:['none']};else if(h.minifyCSS&&typeof h.minifyCSS==='object')h.minifyCSS={...h.minifyCSS,rebase:false,inline:['none']};
         if(h.minifyJS===true)h.minifyJS=safeJS(opts.js,'.js',cfg.allowTopLevelMangle);else if(h.minifyJS&&typeof h.minifyJS==='object')h.minifyJS=safeJS(h.minifyJS,'.js',cfg.allowTopLevelMangle);
-        value=await engines.htmlMinify(s,h);
+        value=await engines.htmlMinify(s,h,note=>notes.push(p+': '+note));
         if(JSON.stringify(phpBlocks(value))!==JSON.stringify(php))throw Error(`${p}: PHP fragments changed; build cancelled.`);
       }
     }

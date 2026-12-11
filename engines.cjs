@@ -1,17 +1,15 @@
 'use strict';
-const CleanCSS=require('clean-css'),terser=require('terser'),{compactMathCustomProperties}=require('./css-math.cjs'),{requiresModule}=require('./script-mode.cjs');
-async function htmlMinify(source,options){
+const CleanCSS=require('clean-css'),terser=require('terser'),{minifyCss}=require('./css-fidelity.cjs'),{requiresModule}=require('./script-mode.cjs');
+async function htmlMinify(source,options,onNote=()=>{}){
   const {minify}=await import('html-minifier-next');
   const h={...options,continueOnMinifyError:false,minifyURLs:false,minifySVG:false};
+  if(h.minifyCSS===true)h.minifyCSS={};
   if(h.minifyCSS&&typeof h.minifyCSS==='object'){
     const css={...h.minifyCSS,rebase:false,inline:['none'],sourceMap:false};
     h.minifyCSS=(text,type)=>{
       if(type==='media')return text; // A media condition is not a stylesheet.
       const inline=type==='inline';const input=inline?'a{'+text+'}':text;
-      const result=new CleanCSS(css).minify(input);
-      if(result.errors?.length)throw Error(result.errors.join('; '));
-      const output=compactMathCustomProperties(result.styles||'',css);
-      require('./build.cjs').verifyCssUrls(input,output,'Embedded CSS');
+      const output=minifyCss(input,css,CleanCSS,(before,after)=>require('./build.cjs').verifyCssUrls(before,after,'Embedded CSS'),onNote);
       if(!inline)return output;
       if(!output)return '';
       if(!output.startsWith('a{')||!output.endsWith('}'))throw Error('Unexpected inline CSS output.');
