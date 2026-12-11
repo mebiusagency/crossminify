@@ -1,17 +1,31 @@
 name: Validate and build
 on:
   push:
-    branches: ['**']
+    # Development branches validate through their pull request. Avoid running
+    # both push and PR pipelines for every intermediate development commit.
+    branches: [main, autonomous-engine, release-preparation, 'release/**']
   pull_request:
   workflow_dispatch:
 permissions:
   contents: read
+# Superseded commits must not occupy scarce runners for the same PR/branch.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   test:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2022, macos-15]
+        include:
+          - os: ubuntu-24.04
+            target: linux-x64
+          - os: windows-2022
+            target: win32-x64
+          - os: macos-15
+            target: darwin-arm64
+          - os: macos-15-intel
+            target: darwin-x64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 50
     env:
@@ -77,6 +91,10 @@ jobs:
         shell: bash
         run: |
           target=$(node -p "process.platform + '-' + process.arch")
+          if [ "$target" != "${{ matrix.target }}" ]; then
+            echo "Expected ${{ matrix.target }}, got $target"
+            exit 1
+          fi
           echo "target=$target" >> "$GITHUB_OUTPUT"
       - name: Package native platform dependencies
         shell: bash

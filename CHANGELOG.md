@@ -13,6 +13,8 @@ This candidate is not yet a public release.
 
 ## 0.5.0 development
 
+- Prevent redundant development CI runs and cancel superseded revisions of the same pull request or branch. Validate and package macOS Intel and ARM64 independently, with explicit target architecture checks.
+
 - Fix source-integrity false positives from timestamp-only metadata changes. Stream SHA-256 for all source files at baseline, preflight and final verification, verify copied bytes against the original baseline, preserve file identity and path guards, and reject real edits even when size and modification time are unchanged.
 
 - Clarify global optimization intensity with Conservative, Balanced and Aggressive labels, grouped under Optimization. Keep the existing JSON key, values, defaults and behavior unchanged.
