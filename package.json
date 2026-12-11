@@ -296,7 +296,7 @@
             },
             "default": [],
             "scope": "resource",
-            "markdownDescription": "In Compact layout, move explicitly private leaf directories used by dynamically generated absolute fetch paths. Example: `media/luminance` in `fetch('/media/luminance/' + id + '.bin')`. Basenames stay unchanged. Only use when all suffixes stay within the directory and no external consumer depends on its original path."
+            "markdownDescription": "In Compact layout, move explicitly private leaf directories used by dynamically generated absolute fetch paths. Example: `media/tiles` in `fetch('/media/tiles/' + id + '.bin')`. Basenames stay unchanged. Only use when all suffixes stay within the directory and no external consumer depends on its original path."
           }
         },
         "order": 7
