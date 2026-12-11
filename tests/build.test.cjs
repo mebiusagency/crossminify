@@ -114,3 +114,42 @@ test('custom binary formats are opt-in, byte-preserving and follow binary path s
   const retained=await build(root,out+'-retained',passthrough,{...settings,cross:{...settings.cross,additionalBinaryExtensions:['.mesh'],assetTypes:{binary:false}}});
   assert(!retained.fileMap['media/geometry.mesh']);assert.deepEqual(await fs.readFile(path.join(out+'-retained','media','geometry.mesh')),bytes);
 });
+
+test('timestamp-only changes to text and binary files during build do not cancel export',async t=>{
+  const {root,out}=await fixture(t),page=path.join(root,'index.php'),font=path.join(root,'font.woff2');
+  const html='<!doctype html><html><body>Example</body></html>',bytes=Buffer.from([1,2,3,4]);
+  await fs.writeFile(page,html);await fs.writeFile(font,bytes);
+  const old=new Date('2001-01-01T00:00:00Z'),later=new Date('2002-01-01T00:00:00Z');
+  const touch=async time=>{for(const file of [page,font])await fs.utimes(file,time,time);};
+  const r=await build(root,out,{...passthrough,htmlMinify:async s=>{await touch(old);return s;}},{css:{},js:{},html:{}},()=>{},phase=>{
+    if(phase==='Exporting and verifying files')for(const file of [page,font])require('node:fs').utimesSync(file,later,later);
+  });
+  assert.equal(r.files,2);assert.equal(await fs.readFile(path.join(out,'index.php'),'utf8'),html);
+  assert.deepEqual(await fs.readFile(path.join(out,'font.woff2')),bytes);
+  assert.deepEqual(await fs.readFile(font),bytes);assert.equal(await fs.readFile(page,'utf8'),html);
+});
+test('same-size content edits with restored mtime still cancel build',async t=>{
+  const {root,out}=await fixture(t),file=path.join(root,'asset.bin');
+  await fs.writeFile(path.join(root,'index.html'),'<p>Hello</p>');await fs.writeFile(file,Buffer.from([1,2,3]));
+  const time=new Date('2001-01-01T00:00:00Z');await fs.utimes(file,time,time);
+  await assert.rejects(build(root,out,{...passthrough,htmlMinify:async s=>{await fs.writeFile(file,Buffer.from([4,5,6]));await fs.utimes(file,time,time);return s;}},{css:{},js:{},html:{}}),/SHA-256 content mismatch/);
+  await assert.rejects(fs.stat(out),/ENOENT/);
+});
+test('a same-size edit after preflight is rejected and partial export removed',async t=>{
+  const {root,out}=await fixture(t),file=path.join(root,'asset.bin');
+  await fs.writeFile(path.join(root,'index.html'),'<p>Hello</p>');await fs.writeFile(file,Buffer.from([1,2,3]));
+  await assert.rejects(build(root,out,passthrough,{css:{},js:{},html:{}},()=>{},phase=>{
+    if(phase==='Exporting and verifying files')require('node:fs').writeFileSync(file,Buffer.from([4,5,6]));
+  }),/Source changed during build|Copied resource integrity check failed/);
+  await assert.rejects(fs.stat(out),/ENOENT/);
+});
+test('source integrity full verification detects same-size changes regardless of timestamp hints',async t=>{
+  const {root}=await fixture(t),file=path.join(root,'asset.bin'),{snapshot,verifySnapshot}=require('../integrity.cjs');
+  await fs.writeFile(file,Buffer.from([1,2,3]));const before=await snapshot(file,root);
+  const nextTime=new Date('2003-01-01T00:00:00Z');await fs.utimes(file,nextTime,nextTime);
+  await verifySnapshot(file,root,before,{full:false});await verifySnapshot(file,root,before);
+  await fs.writeFile(file,Buffer.from([9,8,7]));const stat=await fs.lstat(file,{bigint:true});
+  // Simulate filesystem timestamp hints that failed to expose a content edit.
+  before.mtime=stat.mtimeNs;before.ctime=stat.ctimeNs;
+  await assert.rejects(verifySnapshot(file,root,before),/SHA-256 content mismatch/);
+});
