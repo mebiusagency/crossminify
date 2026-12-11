@@ -146,3 +146,27 @@ test('finite absolute DOM URL assignments rewrite both paths and retain unknown 
     f.set('main.js',js);assert.equal(renameAssets(f,paths,{layout:'flat',autoPrivateAssets:true}).map.size,0,js);
   }
 });
+
+test('finite PHP class and ID values protect only the names they can produce',()=>{
+  const html='<div class="staticPanel"><div class="card<?= $mode === "small" ? "Small" : "Large" ?>" id="panel<?= $mode === "small" ? "One" : "Two" ?>"></div></div>';
+  const f=new Map([['index.php',html],['style.css','.staticPanel{color:red}.cardSmall,.cardLarge,#panelOne,#panelTwo{display:block}']]);
+  const r=rename(f);assert(r.map.has('staticPanel'),JSON.stringify(r.skippedDetails));
+  for(const name of ['cardSmall','cardLarge','panelOne','panelTwo'])assert(!r.map.has(name),name);
+  assert(r.files.get('index.php').includes('card<?= $mode === "small" ? "Small" : "Large" ?>'));
+  f.set('index.php','<div class="staticPanel" title="<?= $unknown ?>"></div>');assert(!rename(f).map.has('staticPanel'));
+});
+test('finite PHP URL alternatives preserve their targets without blocking independent assets',()=>{
+  for(const layout of ['original','compact','flat']){
+    const html='<img src="assets/photo<?= $mode === "small" ? "Small" : "Large" ?>.png"><img src="assets/independent.png">';
+    const f=new Map([['index.php',html]]),paths=['index.php','assets/photoSmall.png','assets/photoLarge.png','assets/independent.png'];
+    const r=renameAssets(f,paths,{layout,autoPrivateAssets:true});
+    assert(r.map.has('assets/independent.png'),JSON.stringify(r.skipped));assert(!r.map.has('assets/photoSmall.png'));assert(!r.map.has('assets/photoLarge.png'));
+    assert(r.dependencies.some(e=>e.target==='assets/photoSmall.png'));assert(r.dependencies.some(e=>e.target==='assets/photoLarge.png'));
+    assert(r.files.get('index.php').includes('photo<?= $mode === "small" ? "Small" : "Large" ?>.png'));
+    f.set('index.php','<img src="assets/<?= $unknown ?>.png"><img src="assets/independent.png">');assert.equal(renameAssets(f,paths,{layout,autoPrivateAssets:true}).map.size,0);
+  }
+});
+test('shadowed document does not authorize dynamic asset rewriting',()=>{
+  const f=new Map([['index.html','<img src="/media/cover.png"><img src="/media/thumb.png">'],['main.js','function update(document){document.getElementById("panel").src = choose() ? "/media/cover.png" : "/media/thumb.png";}']]);
+  assert.equal(renameAssets(f,[...f.keys(),'media/cover.png','media/thumb.png'],{layout:'flat',autoPrivateAssets:true}).map.size,0);
+});
