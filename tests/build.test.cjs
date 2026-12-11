@@ -34,7 +34,7 @@ test('build report measures actual exported byte sizes, path and content changes
   assert.equal(r.summary.files,3);assert.equal(r.summary.pathChanged,1);assert.equal(r.summary.byType.bin.contentChanged,0);assert.equal(r.summary.byType.bin.sourceBytes,4);
   assert.equal(r.summary.outputBytes,r.fileDetails.reduce((sum,f)=>sum+f.outputBytes,0));assert.equal(r.summary.savedBytes,r.summary.sourceBytes-r.summary.outputBytes);
   for(const f of r.fileDetails){assert.equal((await fs.stat(path.join(out,f.target))).size,f.outputBytes);assert.equal((await fs.stat(path.join(root,f.source))).size,f.sourceBytes);}
-  assert.deepEqual(phases,['Scanning source files','Analyzing identifiers and resource paths','Minifying project files','Checking source integrity','Exporting and verifying files']);
+  assert.deepEqual(phases,['Scanning source files','Analyzing project dependencies','Analyzing identifiers and resource paths','Minifying project files','Checking source integrity','Exporting and verifying files']);
 });
 test('binary modifications during analysis fail closed and do not leave output',async t=>{
   const{root,out}=await fixture(t);await fs.writeFile(path.join(root,'index.html'),'<p>Hello</p>');const file=path.join(root,'asset.bin');await fs.writeFile(file,Buffer.from([1,2,3]));
