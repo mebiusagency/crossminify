@@ -1,6 +1,6 @@
 'use strict';
 const postcss=require('postcss'),acorn=require('acorn'),selector=require('postcss-selector-parser'),valueParser=require('postcss-value-parser');
-const {scanMarkup,edits,finitePhpOutput}=require('./markup.cjs');
+const {scanMarkup,edits,finitePhpOutput,finiteMarkupValue}=require('./markup.cjs');
 const {staticString}=require('./static-paths.cjs');
 const {phpKeys}=require('./php.cjs');
 const ext=p=>p.split('.').pop().toLowerCase();
@@ -139,7 +139,16 @@ function rename(files,options={}){
       if(discover&&tag.name==='script'&&attr.some(a=>a.name==='src'&&(/^(?:[a-z][\w+.-]*:|\/\/)/i.test(a.value||'')||!staticValue(a.value))))blockAll(p+': external/dynamic script');
       if(discover&&tag.name==='link'&&attr.some(a=>a.name==='rel'&&a.value==='stylesheet')&&attr.some(a=>a.name==='href'&&/^(?:[a-z][\w+.-]*:|\/\/)/i.test(a.value||'')))blockAll(p+': external stylesheet');
       for(const a of attr){const k=a.name,v=a.value;
-        if(discover){if(idrefs.has(k)&&!staticValue(v)&&!options.assumeClosedWorld)block('id',p+': dynamic ID reference');if(k==='class'||k==='id'){if(!staticValue(v)){if(!options.assumeClosedWorld)block(k,p+': dynamic '+k+' markup');continue;}for(const n of v.split(/\s+/)){add(n,k);if(k==='id')keepId(n,svg?'svg':tag.name);}}if(!options.renamePublicIds&&['href','xlink:href'].includes(k)&&v?.includes('#'))protectedNames.add(v.slice(v.lastIndexOf('#')+1));if(!options.assumeClosedWorld&&(/^on/i.test(k)||k==='style'))blockAll(p+': inline event/style attribute');continue;}
+        if(discover){
+          const finite=a.quote&&finiteMarkupValue(v);
+          const protectFinite=(kind,declare=false)=>{
+            if(!finite||!finite.every(staticValue))return false;
+            for(const value of finite)for(const n of value.split(/\s+/).filter(Boolean)){if(declare)add(n,kind);protectedNames.add(n);}
+            return true;
+          };
+          if((idrefs.has(k)||idValueAttrs.has(k))&&!staticValue(v)&&!protectFinite('id')&&!options.assumeClosedWorld)block('id',p+': dynamic ID reference');
+          if(jsonKeyAttrs.has(k)&&!staticValue(v)&&!protectFinite('json')&&!options.assumeClosedWorld)block('json',p+': dynamic dictionary key attribute');
+          if(k==='class'||k==='id'){if(!staticValue(v)){if(!protectFinite(k,true)&&!options.assumeClosedWorld)block(k,p+': dynamic '+k+' markup');continue;}for(const n of v.split(/\s+/)){add(n,k);if(k==='id')keepId(n,svg?'svg':tag.name);}}if(!options.renamePublicIds&&['href','xlink:href'].includes(k)&&v?.includes('#'))protectedNames.add(v.slice(v.lastIndexOf('#')+1));if(!options.assumeClosedWorld&&(/^on/i.test(k)||k==='style'))blockAll(p+': inline event/style attribute');continue;}
         if(attrKeys.has(k)&&get(k,'data')!==k)changes.push([a.start,a.end,get(k,'data')]);
         if(!staticValue(v))continue;let out=v;
         if(k==='class'||k==='id')out=list(v,k);else if(idrefs.has(k)||idValueAttrs.has(k))out=list(v,'id');else if(jsonKeyAttrs.has(k))out=list(v,'json');else if(['href','xlink:href'].includes(k)&&v.startsWith('#'))out='#'+get(v.slice(1),'id');else if(svg)out=v.replace(/url\(#([^\)]+)\)/g,(_,id)=>'url(#'+get(id,'id')+')');
