@@ -114,3 +114,35 @@ test('static concatenated selectors and identifiers are synchronized without exe
   assert(r.files.get('main.js').includes('querySelector(".'+r.map.get('cardPanel')+'")'));
   assert(r.files.get('main.js').includes('getElementById("'+r.map.get('detailPanel')+'")'));
 });
+
+test('finite PHP text and boolean attributes do not disable unrelated paths',()=>{
+  const html='<div class="cardPanel"<?= $mode === "small" ? " hidden" : "" ?>><img src="assets/photo.png"><?= $mode !== "small" ? "Large" : "Small" ?></div>';
+  const f=new Map([['index.php',html],['style.css','.cardPanel{color:red}']]);
+  const a=renameAssets(f,[...f.keys(),'assets/photo.png'],{layout:'flat',autoPrivateAssets:true});
+  assert(a.map.has('assets/photo.png'),JSON.stringify(a.skipped));
+  f.set('index.php',html+'<?= $untrusted ?>');assert.equal(renameAssets(f,[...f.keys(),'assets/photo.png'],{autoPrivateAssets:true}).map.size,0);
+});
+test('partial relocation preserves a stylesheet with a missing relative target and moves independent assets',()=>{
+  for(const layout of ['compact','flat']){
+    const f=new Map([['index.html','<link href="styles/theme.css"><img src="media/cover.png"><img src="media/thumbnail.png">'],['styles/theme.css','a{background:url(../missing.png)}b{background:url(../media/cover.png)}']]);
+    const r=renameAssets(f,[...f.keys(),'media/cover.png','media/thumbnail.png'],{layout,autoPrivateAssets:true});
+    assert(!r.map.has('styles/theme.css'),JSON.stringify(r.skipped));assert(r.map.has('media/cover.png'),JSON.stringify(r.skipped));assert(r.map.has('media/thumbnail.png'));
+    assert(r.files.get('styles/theme.css').includes('url(../missing.png)'));
+    const rel=require('node:path').posix.relative('styles',r.map.get('media/cover.png'));assert(r.files.get('styles/theme.css').includes('url('+rel+')'));
+  }
+});
+test('observable script location preserves scripts but not independent images',()=>{
+  const f=new Map([['index.html','<script src="scripts/interface.js"></script><img src="media/cover.png">'],['scripts/interface.js','console.log(document.currentScript.src)']]);
+  const r=renameAssets(f,[...f.keys(),'media/cover.png'],{layout:'flat',autoPrivateAssets:true});
+  assert(!r.map.has('scripts/interface.js'));assert(r.map.has('media/cover.png'),JSON.stringify(r.skipped));
+});
+test('finite absolute DOM URL assignments rewrite both paths and retain unknown consumers',()=>{
+  const f=new Map([['index.html','<img id="imagePanel" src="/media/cover.png"><img src="/media/thumb.png">'],['main.js','document.getElementById("imagePanel").src = choose() ? "/media/cover.png" : "/media/thumb.png";document.getElementById("imagePanel").setAttribute("src", "/media/" + "thumb.png");']]);
+  const paths=[...f.keys(),'media/cover.png','media/thumb.png'];const r=renameAssets(f,paths,{layout:'flat',autoPrivateAssets:true});
+  assert(r.map.has('media/cover.png'),JSON.stringify(r.skipped));assert(r.map.has('media/thumb.png'),JSON.stringify(r.skipped));
+  assert(r.files.get('main.js').includes('choose() ? "/'+r.map.get('media/cover.png')+'" : "/'+r.map.get('media/thumb.png')+'"'));
+  assert(r.files.get('main.js').includes('setAttribute("src", "/'+r.map.get('media/thumb.png')+'")'));
+  for(const js of ['document.getElementById("imagePanel").src=choose()?"/media/cover.png":unknown();','arbitraryObject.src=choose()?"/media/cover.png":"/media/thumb.png";']){
+    f.set('main.js',js);assert.equal(renameAssets(f,paths,{layout:'flat',autoPrivateAssets:true}).map.size,0,js);
+  }
+});
