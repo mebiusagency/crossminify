@@ -408,6 +408,15 @@ test('complete finite fetch directory families move without contracts or renamed
 test('exact SVG path compaction preserves decimal lexemes, colors, IDs and public references',()=>{
  const d='M 0 0 L 10.123456789 0.5000 L 10.123456789 -0.400 Z';const source='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path id="shape" fill="hsl(0,0%,90%)" d="'+d+'"/></svg>',out=minifySVG(source,{paths:true});assert(out.length<source.length);assert(out.includes('hsl(0,0%,90%)'));assert(out.includes('id="shape"'));assert.deepEqual(pathTokens(d),pathTokens(compactPath(d)));assert(out.includes('10.123456789'));for(const d of ['M0 0A1 2 3 0 0 4 5','M 0 0 L 3','M 0 0,'])assert.equal(compactPath(d),d);
 });
+test('SVG arc compaction preserves exact radii, angles, flags and destinations',()=>{
+  const d='M 0 0 A 12.3456789123456789 5.000 45.1250 01 20.25 20.50 a 3 3 0 0 0 -7.5 2';
+  const compact=compactPath(d);
+  assert(compact.length<d.length);
+  assert(compact.includes('12.3456789123456789'));
+  assert.deepEqual(pathTokens(d),pathTokens(compact));
+  assert.equal(pathTokens('M0 0 A 1 2 3 2 0 4 5'),null);
+  assert.equal(pathTokens('M0 0 A -1 2 3 0 0 4 5'),null);
+});
 test('SVG path proposals follow exact element names and original namespaces',()=>{
   const pathData='M 0 0 L 10 10 Z';
   const source='<svg xmlns="http://www.w3.org/2000/svg"><PATH d="'+pathData+'"/>'+
@@ -437,5 +446,5 @@ test('SVG assets relocate with their outgoing references in Compact and Flat lay
   }
 });
 test('exact SVG rendered pixels match at multiple resolutions', {skip:process.env.REQUIRE_BROWSER!=='1'},async()=>{
- const {chromium}=require('playwright'),browser=await chromium.launch();try{const page=await browser.newPage();const source='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path fill="hsl(0,0%,90%)" d="M 0.123456789 0 L 24.00 0 L 24 24 L 0.123456789 24 Z"/></svg>',optimized=minifySVG(source,{paths:true});const differences=await page.evaluate(async({source,optimized})=>{async function pixels(s,size){const url=URL.createObjectURL(new Blob([s],{type:'image/svg+xml'}));try{const image=new Image();image.src=url;await image.decode();const canvas=document.createElement('canvas');canvas.width=canvas.height=size;const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0,size,size);return ctx.getImageData(0,0,size,size).data;}finally{URL.revokeObjectURL(url);}}const result=[];for(const size of [32,128,512]){const a=await pixels(source,size),b=await pixels(optimized,size);let count=0;for(let i=0;i<a.length;i++)if(a[i]!==b[i])count++;result.push(count);}return result;},{source,optimized});assert.deepEqual(differences,[0,0,0]);}finally{await browser.close();}
+ const {chromium}=require('playwright'),browser=await chromium.launch();try{const page=await browser.newPage();const source='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path fill="hsl(0,0%,90%)" d="M 0.123456789 0 L 24.00 0 L 24 24 L 0.123456789 24 Z"/><path fill="none" stroke="black" d="M 26 3 A 1.123456789 3.5 30.625 01 29 18"/></svg>',optimized=minifySVG(source,{paths:true});assert(optimized.length<source.length);const differences=await page.evaluate(async({source,optimized})=>{async function pixels(s,size){const url=URL.createObjectURL(new Blob([s],{type:'image/svg+xml'}));try{const image=new Image();image.src=url;await image.decode();const canvas=document.createElement('canvas');canvas.width=canvas.height=size;const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0,size,size);return ctx.getImageData(0,0,size,size).data;}finally{URL.revokeObjectURL(url);}}const result=[];for(const size of [32,128,512]){const a=await pixels(source,size),b=await pixels(optimized,size);let count=0;for(let i=0;i<a.length;i++)if(a[i]!==b[i])count++;result.push(count);}return result;},{source,optimized});assert.deepEqual(differences,[0,0,0]);}finally{await browser.close();}
 });

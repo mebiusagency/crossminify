@@ -23,6 +23,7 @@
 - Obfuscate direct private instance methods in isolated PHP final classes with no recognized introspection.
 - Coordinate nested dictionary keys across independent JavaScript readers of the same local data, using file-specific bindings and preserving homonyms with different object paths.
 - Discover complete finite fetch directory families and move them atomically in Compact and Flat without manual directory contracts.
+- Compact supported SVG arc syntax without rounding radii, angles, flags or coordinates.
 
 - Isolate lexical cross-script checks to scripts sharing a document context; retain conservative handling of shared scripts and ambiguous markup. Update the SVG export regression to assert the exact new path spelling and equivalent path tokens.
 

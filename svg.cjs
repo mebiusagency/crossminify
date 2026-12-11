@@ -2,7 +2,7 @@
 const {SaxesParser}=require('saxes'),{scanMarkup,edits}=require('./markup.cjs');
 // Only exact decimal spelling and redundant path grammar are compacted. No
 // floating-point arithmetic, color conversion, transforms, or arc rounding.
-const arity={M:2,L:2,H:1,V:1,C:6,S:4,Q:4,T:2,Z:0};
+const arity={M:2,L:2,H:1,V:1,C:6,S:4,Q:4,T:2,A:7,Z:0};
 function exactNumber(value){
   const m=/^([+-]?)(\d*)(?:\.(\d*))?([eE][+-]?\d+)?$/.exec(value);if(!m)return value;
   let whole=m[2].replace(/^0+(?=\d)/,''),fraction=(m[3]||'').replace(/0+$/,'');
@@ -10,7 +10,7 @@ function exactNumber(value){
   return m[1]+(fraction?whole+'.'+fraction:whole||'0')+(m[4]||'');
 }
 function pathTokens(source){
-  if(typeof source!=='string'||source.length>2_000_000||/[Aa]/.test(source))return null;
+  if(typeof source!=='string'||source.length>2_000_000)return null;
   const out=[];let i=0,command=null,first=true;
   const space=()=>{while(i<source.length&&/[ \t\r\n]/.test(source[i]))i++;};
   while(i<source.length){space();if(i===source.length)break;
@@ -18,11 +18,17 @@ function pathTokens(source){
     if(Object.hasOwn(arity,c.toUpperCase())){command=c;i++;explicit=true;}
     else if(!command||command.toUpperCase()==='Z')return null;
     if(first&&command.toUpperCase()!=='M')return null;first=false;
-    const n=arity[command.toUpperCase()],args=[];
+    const type=command.toUpperCase(),n=arity[type],args=[];
     if(n===0){out.push([command,args]);command=null;continue;}
     for(let k=0;k<n;k++){
       space();if(source[i]===','){if(explicit&&k===0)return null;i++;space();}
+      if(type==='A'&&(k===3||k===4)){
+        if(source[i]!=='0'&&source[i]!=='1')return null;
+        args.push(source[i++]);
+        continue;
+      }
       const m=/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/.exec(source.slice(i));if(!m)return null;
+      if(type==='A'&&k<2&&/^[+-]/.test(m[0]))return null;
       args.push(exactNumber(m[0]));i+=m[0].length;
     }
     out.push([command,args]);if(command==='M')command='L';else if(command==='m')command='l';
