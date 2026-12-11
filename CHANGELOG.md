@@ -12,6 +12,7 @@
 - Obfuscate proven PHP locals inside named function and method scopes while preserving parameters, reflective scopes and interpolation.
 - Coordinate private PHP associative array keys across literal declarations and accesses. Reuse PHP syntax trees and instruction spans during a build.
 - Relocate eligible standalone SVG assets in Compact and Flat layouts while preserving outgoing resource references.
+- Share JavaScript syntax trees across build stages and skip residual filename scans when no path can change.
 
 - Isolate lexical cross-script checks to scripts sharing a document context; retain conservative handling of shared scripts and ambiguous markup. Update the SVG export regression to assert the exact new path spelling and equivalent path tokens.
 

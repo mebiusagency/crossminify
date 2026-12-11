@@ -1,5 +1,6 @@
 'use strict';
-const postcss=require('postcss'),acorn=require('acorn'),selector=require('postcss-selector-parser'),valueParser=require('postcss-value-parser');
+const postcss=require('postcss'),selector=require('postcss-selector-parser'),valueParser=require('postcss-value-parser');
+const {parseJS}=require('./script-mode.cjs');
 const {scanMarkup,edits,finitePhpOutput,finiteMarkupValue}=require('./markup.cjs');
 const {staticString,singleUseLocalStrings,preserveMatcher}=require('./static-paths.cjs');
 const {phpKeys}=require('./php.cjs');
@@ -26,7 +27,6 @@ function stringLeaves(n,depth=0,valueOf=staticString){
 }
 const member=n=>n?.type==='MemberExpression'?(n.computed?n.property.value:n.property.name):undefined;
 function walk(n,fn,parent=null){if(!n||typeof n!=='object')return;if(typeof n.type==='string')fn(n,parent);for(const v of Object.values(n)){if(Array.isArray(v))v.forEach(x=>walk(x,fn,n));else if(v&&typeof v==='object')walk(v,fn,n);}}
-function parseJS(s){try{return acorn.parse(s,{ecmaVersion:'latest',sourceType:'module',allowHashBang:true});}catch{return acorn.parse(s,{ecmaVersion:'latest',sourceType:'script',allowHashBang:true});}}
 const staticValue=s=>s!=null&&!/[<&%{}\\]/.test(s);
 function rename(files,options={}){
   const symbols=new Map(), blocked=new Map(), notes=new Set(), protectedNames=new Set(options.keepIdentifiers||[]);

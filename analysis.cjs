@@ -1,7 +1,7 @@
 'use strict';
 // Bounded project analysis. Never execute source code. Every proof has a
 // finite domain, a recognized syntax and a specific consumer.
-const path=require('node:path').posix,acorn=require('acorn'),{scanMarkup}=require('./markup.cjs'),{analyzeScript}=require('./flow.cjs');
+const path=require('node:path').posix,{scanMarkup}=require('./markup.cjs'),{analyzeScript}=require('./flow.cjs'),{parseJS}=require('./script-mode.cjs');
 const norm=p=>p.replaceAll('\\','/'),ext=p=>path.extname(p).toLowerCase();
 const max=64,strings=values=>values.length<=max&&values.every(v=>typeof v==='string'&&v.length<=16384)?{kind:'strings',values:[...new Set(values)]}:null;
 const ident='[A-Za-z_][A-Za-z0-9_]*',atom="(?:'[^'\\\\<>$;]*'|\"[^\"\\\\<>$;]*\")";
@@ -109,14 +109,13 @@ function phpProof(file,source,files,all=new Set(files.keys())){
 }
 function visit(n,fn,parent=null){if(!n||typeof n!=='object')return;if(typeof n.type==='string')fn(n,parent);for(const v of Object.values(n)){if(Array.isArray(v))for(const x of v)visit(x,fn,n);else if(v&&typeof v==='object')visit(v,fn,n);}}
 const member=n=>n?.type==='MemberExpression'?(n.computed?n.property.value:n.property.name):undefined;
-function parse(s){try{return acorn.parse(s,{ecmaVersion:'latest',sourceType:'module',allowHashBang:true});}catch{return acorn.parse(s,{ecmaVersion:'latest',sourceType:'script',allowHashBang:true});}}
 function analyzeProject(text,paths,options={}){
   const files=new Map([...text].map(([p,s])=>[norm(p),s])),all=new Set(paths.map(norm)),dirs=new Set(),php=new Map(),edges=[],assetAttributes=new Set(),dictionaries=[],issues=[],scripts=new Map(),flows=new Map(),tags=[],documents=[],documentContexts=new Map(),svgTags=[];let closed=!options.incomplete;
   for(const p of all)for(let d=path.dirname(p);d!=='.';d=path.dirname(d))dirs.add(d);
   for(const [p,s] of files){
     if(ext(p)==='.php'){let proof;try{proof=phpProof(p,s,files,all);}catch{}if(proof&&!options.incomplete){php.set(p,proof);edges.push(...proof.edges);}else if(s.includes('<?'))issues.push({file:p,kind:'unresolved-php'});}
     if(ext(p)==='.json')try{const d=JSON.parse(s);if(d&&typeof d==='object'&&!Array.isArray(d))dictionaries.push({file:p,keys:Object.keys(d)});}catch{}
-    if(['.js','.mjs','.cjs'].includes(ext(p)))try{const ast=parse(s);scripts.set(p,ast);visit(ast,n=>{if(n.type!=='AssignmentExpression'||n.operator!=='='||!['src','srcset','poster','href'].includes(member(n.left)))return;const r=n.right,l=n.left.object;if(l?.type==='Identifier'&&r?.type==='MemberExpression'&&member(r.object)==='dataset'&&r.object.object?.type==='Identifier'&&r.object.object.name===l.name&&typeof member(r)==='string'){const a='data-'+member(r).replace(/[A-Z]/g,c=>'-'+c.toLowerCase());if(/^data-[a-z][a-z0-9-]*$/.test(a))assetAttributes.add(a);}});}catch{closed=false;issues.push({file:p,kind:'unresolved-js'});}
+    if(['.js','.mjs','.cjs'].includes(ext(p)))try{const ast=parseJS(s);scripts.set(p,ast);visit(ast,n=>{if(n.type!=='AssignmentExpression'||n.operator!=='='||!['src','srcset','poster','href'].includes(member(n.left)))return;const r=n.right,l=n.left.object;if(l?.type==='Identifier'&&r?.type==='MemberExpression'&&member(r.object)==='dataset'&&r.object.object?.type==='Identifier'&&r.object.object.name===l.name&&typeof member(r)==='string'){const a='data-'+member(r).replace(/[A-Z]/g,c=>'-'+c.toLowerCase());if(/^data-[a-z][a-z0-9-]*$/.test(a))assetAttributes.add(a);}});}catch{closed=false;issues.push({file:p,kind:'unresolved-js'});}
   }
   // A dataset-to-URL edge proves a potential consumer, not exclusive ownership.
   // Preserve those paths until all consumers can be proven and rewritten.

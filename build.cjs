@@ -7,7 +7,7 @@ const {analyzeProject}=require('./analysis.cjs');
 const {privateObjectKeys}=require('./flow.cjs');
 const {phpKeys,minifyPHP,phpInstructionSpans,maskPhpInstructions,locationSensitivePHP,obfuscatePhpLocals,withPhpAnalysis}=require('./php.cjs'),{minifyJSON}=require('./json.cjs'),{minifyCss,whitespaceSelectors}=require('./css-fidelity.cjs'),{minifySVG}=require('./svg.cjs');
 const postcss=require('postcss'), valueParser=require('postcss-value-parser');
-const {snapshot,verifySnapshot,digest}=require('./integrity.cjs'),{summarizeFiles}=require('./report.cjs'),{requiresModule}=require('./script-mode.cjs');
+const {snapshot,verifySnapshot,digest}=require('./integrity.cjs'),{summarizeFiles}=require('./report.cjs'),{requiresModule,withJavaScriptAnalysis}=require('./script-mode.cjs');
 function cssUrls(s){const out=[];const ast=postcss.parse(s,{map:false});const read=(value,isImport=false)=>{const v=valueParser(value);v.walk(n=>{if(n.type==='function'&&n.value.toLowerCase()==='url'){const a=n.nodes.filter(x=>x.type!=='space'&&x.type!=='comment');out.push(a.length===1?a[0].value:valueParser.stringify(a));return false;}});if(isImport){const n=v.nodes.find(x=>x.type!=='space'&&x.type!=='comment');if(n?.type==='string')out.push(n.value);}};ast.walkDecls(d=>read(d.value));ast.walkAtRules('import',n=>read(n.params,true));return new Set(out);}
 function canonicalCssUrl(value){
   // Clean-CSS can remove redundant leading ./ segments. Only normalize a
@@ -100,7 +100,7 @@ function rewriteScopedIdentifiers(files,cross,globalMap){
 }
 
 function build(root,out,engines,settings,log,progress){
-  return withPhpAnalysis(()=>buildProject(root,out,engines,settings,log,progress));
+  return withPhpAnalysis(()=>withJavaScriptAnalysis(()=>buildProject(root,out,engines,settings,log,progress)));
 }
 async function buildProject(root,out,engines,settings,log=()=>{},progress=()=>{}){
   const started=Date.now();progress('Scanning source files');

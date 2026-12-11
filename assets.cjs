@@ -165,6 +165,9 @@ function renameAssets(text,paths,options={}){
   function transform(map,audit){return new Map([...text].map(([p,s])=>{const e=path.extname(p).toLowerCase();return [p,e==='.css'?css(s,p,map,audit):['.html','.htm','.php','.svg'].includes(e)?html(s,p,map,audit):['.js','.mjs','.cjs'].includes(e)?js(s,p,map,audit):s];}));}
   for(const e of inferredEdges){const reference=e.reference||e.target;edges.set(JSON.stringify([e.from,e.target,reference]),{from:e.from,target:e.target,reference});}
   const trial=transform(proposed,true),map=new Map();
+  // Audits without candidates need the dependency scan, but cannot reject or
+  // rewrite a filename. This also applies to the verification rescan.
+  if(!proposed.size)return {files:trial,map,skipped:skip,notes:[...notes],dependencies:[...edges.values()]};
   // Audit cooked JavaScript strings as well as raw text: escaped characters can
   // hide a reference from a lexical search (including template literals).
   const residualText=[...trial.values()];
