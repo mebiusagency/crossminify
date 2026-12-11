@@ -14,6 +14,15 @@ const selectorMethods=new Set(['querySelector','querySelectorAll','matches','clo
 const propMethods=new Set(['setProperty','getPropertyValue','removeProperty','getPropertyPriority']);
 const attrMethods=new Set(['setAttribute','getAttribute','hasAttribute','removeAttribute','toggleAttribute']);
 const literal=n=>n?.type==='Literal'&&typeof n.value==='string';
+// Only finite literal alternatives: retain the condition and its evaluation,
+// and fail closed for any branch whose string cannot be established.
+function stringLeaves(n,depth=0){
+  if(depth>8)return null;
+  if(literal(n))return [n];
+  if(n?.type!=='ConditionalExpression')return null;
+  const a=stringLeaves(n.consequent,depth+1),b=stringLeaves(n.alternate,depth+1);
+  return a&&b&&a.length+b.length<=32?[...a,...b]:null;
+}
 const member=n=>n?.type==='MemberExpression'?(n.computed?n.property.value:n.property.name):undefined;
 function walk(n,fn,parent=null){if(!n||typeof n!=='object')return;if(typeof n.type==='string')fn(n,parent);for(const v of Object.values(n)){if(Array.isArray(v))v.forEach(x=>walk(x,fn,n));else if(v&&typeof v==='object')walk(v,fn,n);}}
 function parseJS(s){try{return acorn.parse(s,{ecmaVersion:'latest',sourceType:'module',allowHashBang:true});}catch{return acorn.parse(s,{ecmaVersion:'latest',sourceType:'script',allowHashBang:true});}}
@@ -65,7 +74,7 @@ function rename(files,options={}){
       if(n.prop.toLowerCase()==='font-family'){const groups=[];let group=[];for(const t of val.nodes){if(t.type==='div'&&t.value===','){groups.push(group);groups.push([t]);group=[];}else group.push(t);}groups.push(group);val.nodes=groups.flatMap(g=>{const significant=g.filter(t=>t.type!=='space'&&t.type!=='comment');if(!significant.length||significant.some(t=>!['word','string'].includes(t.type)))return g;const name=significant.map(t=>t.value).join(' '),v=get(name,'font');return v===name?g:[{type:'word',value:v}];});}n.value=val.toString();});return ast.toString();}
   function jsWalk(s,p,map,audit=false){let ast;try{ast=parseJS(s);}catch(e){throw Error(p+': JavaScript parse failed: '+e.message);}const changes=[];const get=(n,k)=>symbols.get(n)?.has(k)&&map.has(n)?map.get(n):n;
     const change=(n,v)=>{if(v!==s.slice(n.start,n.end))changes.push([n.start,n.end,v]);};
-    const arg=(n,k,fn)=>{if(!literal(n)){if(audit)block(k,p+': unresolved '+k+' expression');return;}const v=fn(n.value);if(v!==n.value)change(n,JSON.stringify(v));};
+    const arg=(n,k,fn)=>{const leaves=stringLeaves(n);if(!leaves){if(audit)block(k,p+': unresolved '+k+' expression');return;}for(const leaf of leaves){const v=fn(leaf.value);if(v!==leaf.value)change(leaf,JSON.stringify(v));}};
     const list=(n,k)=>arg(n,k,v=>v.split(/(\s+)/).map(w=>get(w,k)).join(''));
     const dataName=k=>'data-'+k.replace(/[A-Z]/g,c=>'-'+c.toLowerCase());
     const isDOMRef=n=>n?.type==='CallExpression'&&member(n.callee)==='getAttribute'&&(idrefs.has(n.arguments[0]?.value)||idValueAttrs.has(n.arguments[0]?.value));
@@ -105,8 +114,8 @@ function rename(files,options={}){
       if(n.type!=='CallExpression'||n.callee.type!=='MemberExpression')return;
       const m=member(n.callee),a=n.arguments;
       if(selectorMethods.has(m)){
-        if(!literal(a[0])){if(audit&&!selectorBinding(a[0])){block('class',p+': dynamic selector');block('id',p+': dynamic selector');block('data',p+': dynamic selector');}return;}
-        try{const v=selector(root=>{root.walkClasses(t=>t.value=get(t.value,'class'));root.walkIds(t=>t.value=get(t.value,'id'));root.walkAttributes(t=>{const k=t.attribute;if(audit&&(k==='class'||k==='id')&&t.operator&&((k==='class'&&t.operator!=='~=')||(k==='id'&&t.operator!=='=')||t.insensitive))block(k,p+': partial or case-insensitive selector');if(k==='class'&&t.operator==='~='&&t.value)t.setValue(get(t.value,'class'),{quoteMark:t.quoteMark});if(k==='id'&&t.operator==='='&&t.value)t.setValue(get(t.value,'id'),{quoteMark:t.quoteMark});if(idValueAttrs.has(k)&&t.value&&t.operator==='=')t.setValue(get(t.value,'id'),{quoteMark:t.quoteMark});if(jsonKeyAttrs.has(k)&&t.value&&t.operator==='=')t.setValue(get(t.value,'json'),{quoteMark:t.quoteMark});t.attribute=get(k,'data');});}).processSync(a[0].value);if(v!==a[0].value)change(a[0],JSON.stringify(v));}catch{if(audit){block('class',p+': unsupported selector');block('id',p+': unsupported selector');block('data',p+': unsupported selector');}}
+        const leaves=stringLeaves(a[0]);if(!leaves){if(audit&&!selectorBinding(a[0])){block('class',p+': dynamic selector');block('id',p+': dynamic selector');block('data',p+': dynamic selector');}return;}
+        for(const leaf of leaves)try{const v=selector(root=>{root.walkClasses(t=>t.value=get(t.value,'class'));root.walkIds(t=>t.value=get(t.value,'id'));root.walkAttributes(t=>{const k=t.attribute;if(audit&&(k==='class'||k==='id')&&t.operator&&((k==='class'&&t.operator!=='~=')||(k==='id'&&t.operator!=='=')||t.insensitive))block(k,p+': partial or case-insensitive selector');if(k==='class'&&t.operator==='~='&&t.value)t.setValue(get(t.value,'class'),{quoteMark:t.quoteMark});if(k==='id'&&t.operator==='='&&t.value)t.setValue(get(t.value,'id'),{quoteMark:t.quoteMark});if(idValueAttrs.has(k)&&t.value&&t.operator==='=')t.setValue(get(t.value,'id'),{quoteMark:t.quoteMark});if(jsonKeyAttrs.has(k)&&t.value&&t.operator==='=')t.setValue(get(t.value,'json'),{quoteMark:t.quoteMark});t.attribute=get(k,'data');});}).processSync(leaf.value);if(v!==leaf.value)change(leaf,JSON.stringify(v));}catch{if(audit){block('class',p+': unsupported selector');block('id',p+': unsupported selector');block('data',p+': unsupported selector');}}
       }
       if(m==='getElementById'&&!isDOMRef(a[0])&&!isIdBinding(a[0]))list(a[0],'id');
       if(m==='getElementsByClassName')list(a[0],'class');
