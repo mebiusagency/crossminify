@@ -4,7 +4,7 @@
 
 Developed by [MEBIUS Agency](https://mebius.cc).
 
-CrossMinify creates a separate production build of a local static or simple PHP website. It analyzes supported relationships across project files, synchronizes private identifiers and resource paths, and minifies content with embedded engines. The original source directory is never overwritten. The extension does not execute your website or add a runtime decoder.
+CrossMinify creates a separate production build of a local static or simple PHP website. It analyzes supported relationships across project files, synchronizes private identifiers and resource paths, and minifies content with embedded engines. The original source directory is never overwritten. Source files are verified against their original SHA-256 content hashes before and after export; timestamp-only updates do not cancel a build, but actual content or file identity changes do. The extension does not execute your website or add a runtime decoder.
 
 ## Getting started
 
