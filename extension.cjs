@@ -1,6 +1,6 @@
 'use strict';
 const vscode=require('vscode'),path=require('node:path'),fs=require('node:fs/promises');
-const {build}=require('./build.cjs'),{readSettings}=require('./settings.cjs'),engines=require('./engines.cjs'),{summaryLines,notificationText}=require('./report.cjs');
+const {build}=require('./build.cjs'),{readSettings}=require('./settings.cjs'),engines=require('./engines.cjs'),{summaryLines,successLines,notificationText}=require('./report.cjs');
 function activate(context){const channel=vscode.window.createOutputChannel('CrossMinify');context.subscriptions.push(channel);let busy=false;
 context.subscriptions.push(vscode.commands.registerCommand('crossminify.openSettings',()=>vscode.commands.executeCommand('workbench.action.openSettings','@ext:mebiusagency.crossminify')));
 context.subscriptions.push(vscode.commands.registerCommand('crossminify.projectMinify',async()=>{if(busy){vscode.window.showWarningMessage('CrossMinify is already building a project.');return;}busy=true;try{
@@ -24,6 +24,7 @@ context.subscriptions.push(vscode.commands.registerCommand('crossminify.projectM
 
   // Keep the mapping private: outside the output directory, never in the deployable folder.
   const report=out+'.report.json';await fs.writeFile(report,JSON.stringify({version:context.extension.packageJSON.version,optimizationProfile:settings.profile,...r},null,2),{flag:'wx'});
+  channel.appendLine('\n'+successLines(r).join('\n'));
   channel.show(true);
   // A notification must not keep the build command pending until user input.
   Promise.resolve(vscode.window.showInformationMessage(notificationText(r), 'Open folder','Open report','Settings')).then(async action=>{
