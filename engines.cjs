@@ -1,8 +1,10 @@
 'use strict';
 const CleanCSS=require('clean-css'),terser=require('terser'),{minifyCss}=require('./css-fidelity.cjs'),{requiresModule}=require('./script-mode.cjs');
 async function htmlMinify(source,options,onNote=()=>{}){
-  const {minify}=await import('html-minifier-next');
-  const h={...options,continueOnMinifyError:false,minifyURLs:false,minifySVG:false};
+  const {minify}=await import('html-minifier');
+  // Keep the existing per-element boundaries. Script and stylesheet order,
+  // separate scopes, and element identity are observable.
+  const h={...options,continueOnMinifyError:false,minifyURLs:false,minifySVG:false,mergeScripts:false,mergeStyles:false};
   if(h.minifyCSS===true)h.minifyCSS={};
   if(h.minifyCSS&&typeof h.minifyCSS==='object'){
     const css={...h.minifyCSS,rebase:false,inline:['none'],sourceMap:false};

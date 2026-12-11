@@ -10,7 +10,7 @@ exports.run=async()=>{
     const entries=await fs.readdir(extension.extensionPath);
     const {createRequire}=require('node:module');
     const localRequire=createRequire(path.join(extension.extensionPath,'package.json'));
-    const htmlRequire=createRequire(path.join(extension.extensionPath,'node_modules','html-minifier-next','package.json'));
+    const htmlRequire=createRequire(path.join(extension.extensionPath,'node_modules','html-minifier','package.json'));
     assert.equal(htmlRequire.resolve('terser'),localRequire.resolve('terser'),'Packaged Terser copies diverged');
     assert.equal(localRequire('terser/package.json').version,extension.packageJSON.dependencies.terser);
     assert.deepEqual(entries.filter(name=>!allowed.has(name)),[],'Unexpected top-level packaged files');

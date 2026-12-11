@@ -5,6 +5,32 @@ const {lexical}=require('../flow.cjs'),{analyzeProject}=require('../analysis.cjs
 const {minifySVG,pathTokens,compactPath}=require('../svg.cjs');
 const settings=readSettings({get:(k,d)=>({'profile':'advanced','minification.svg':true,'obfuscation.fileRenaming':true,'obfuscation.fileRenamingScope':'referenced','obfuscation.layout':'flat'})[k]??d});
 async function fixture(t,files){const root=await fs.mkdtemp(path.join(os.tmpdir(),'crossminify-foundation-')),out=root+'-out';t.after(async()=>{await fs.rm(root,{recursive:true,force:true});await fs.rm(out,{recursive:true,force:true});});for(const [p,s] of files){const f=path.join(root,p);await fs.mkdir(path.dirname(f),{recursive:true});await fs.writeFile(f,s);}return{root,out};}
+test('HTML engine keeps protected content and established advanced settings',async t=>{
+  const json=String.raw`{"text":"\u003c/script>"}`;
+  const html='<!doctype html><html><head><style>p { color: hsl(0,0%,90%); }</style><style>em { color: blue; }</style></head>'+
+    '<body><!-- keep: authored --><!-- discard --><p title="short">Text</p><pre> A  B </pre>'+
+    '<textarea> C\n D </textarea><div title="{{ untouched value }}"></div>'+
+    '<script type="application/ld+json">'+json+'</script>'+
+    '<script>globalThis.result = 1 + 2;</script><script>globalThis.other = 3 + 4;</script></body></html>';
+  const {root,out}=await fixture(t,new Map([['index.html',html]]));
+  const config={'obfuscation.identifiers':false,'advanced.html':{
+    removeComments:true,removeAttributeQuotes:true,ignoreCustomComments:['^ keep:'],
+    ignoreCustomFragments:['{{[^}]+}}'],mergeStyles:true,mergeScripts:true
+  }};
+  await build(root,out,require('../engines.cjs'),readSettings({get:(k,d)=>config[k]??d}));
+  const result=await fs.readFile(path.join(out,'index.html'),'utf8');
+  assert(result.includes('<!-- keep: authored -->'));
+  assert(!result.includes('<!-- discard -->'));
+  assert(result.includes('title=short'));
+  assert(result.includes('<pre> A  B </pre>'));
+  assert(result.includes('<textarea> C\n D </textarea>'));
+  assert(result.includes('{{ untouched value }}'));
+  assert(result.includes(json));
+  assert.equal(result.match(/<style>/g)?.length,2);
+  assert.equal(result.match(/<script>/g)?.length,2);
+  assert(result.includes('color:hsl(0,0%,90%)'));
+  assert(result.includes('globalThis.result=3'));
+});
 test('PHP parser rewrites actual dictionary keys, not matching comments or string contents',()=>{
  const s='<?php $dict = []; /* $dict["privateKey"] */ $literal=\'$dict["privateKey"]\'; ?><p><?= $dict["privateKey"] ?></p>';
  const out=phpKeys(s,new Map([['privateKey','m0']]),['dict']);assert(out.includes('$dict["m0"]'));assert(out.includes('/* $dict["privateKey"] */'));assert(out.includes('\'$dict["privateKey"]\''));parsePHP(out);

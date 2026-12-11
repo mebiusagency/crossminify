@@ -41,7 +41,9 @@ The **Optimization** category contains the global optimization profile: **Conser
 - **Files & Folders:** opt in to file renaming, select private paths or referenced candidates, and choose a layout.
 - **Assets:** independently retain image, font, video, audio, binary, code or data paths. Additional Binary Extensions accepts explicitly declared suffixes such as `.dat` or `.mesh`, which are exported byte-for-byte and use the normal binary path rules. Nonstandard binary formats are no longer implicitly included; declare only deployment resources, never source code or secrets.
 - **Exclusions:** preserve files unchanged, skip minification, keep paths or omit files.
-- **Advanced:** access embedded Clean-CSS, Terser and HTML Minifier Next options and explicit static-analysis contracts.
+- **Advanced:** access embedded Clean-CSS, Terser and HTML Minifier options and explicit static-analysis contracts.
+
+Existing `crossminify.advanced.html` settings carry over from HTML Minifier Next. Embedded CSS and JavaScript use CrossMinify's configured engines. URL rewriting by the HTML minifier, inline SVG optimization, and script or stylesheet merging are disabled to preserve project dependencies and element boundaries.
 
 Advanced JSON engine options override visual engine settings, except project integrity constraints. Minification and cross-file renaming are independent. Disabling minification alone does not prevent necessary reference rewrites.
 

@@ -122,3 +122,7 @@ Clean-CSS 5.3.3 converted a non-integer HSL channel to an 8-bit hex approximatio
 Clean-CSS also truncated fractional milliseconds in its time-unit optimizer with rounding disabled. The shared CSS adapter now disables time-unit rewriting and removal of typed zeros, including with advanced overrides. The regression exercises both external and embedded CSS.
 
 Run `node scripts/benchmark-build.cjs PROJECT [CHECKOUT] [SETTINGS_JSON]` with the same Node version, input and settings for each checkout. The development harness reports cold and median warm wall/CPU times, process peak RSS and per-format raw/Gzip/Brotli sizes. It compares export paths and SHA-256 across runs and verifies non-web-text bytes. Use separate invocations for each revision. Keep private settings, measurements and build contents out of Git.
+
+### HTML engine migration
+
+HTML Minifier 5.5.3 (MIT, Node >=22.13) replaces the deprecated HTML Minifier Next 9.1.3. Qualified the exact package on Node 22.15.1 using existing integration, Chromium and native PHP coverage. Existing advanced JSON settings are passed to the successor; templating regexes, significant whitespace in preformatted elements, protected comments and JSON script text have regression coverage. CrossMinify retains control of embedded CSS and JavaScript and disables upstream URL/SVG optimization and script/style merging. The production audit still reports moderate transitive CSS selector advisories through SVGO; the package migration does not resolve them.
