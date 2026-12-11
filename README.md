@@ -45,6 +45,8 @@ The **Optimization** category contains the global optimization profile: **Conser
 
 Existing `crossminify.advanced.html` settings carry over from HTML Minifier Next. Embedded CSS and JavaScript use CrossMinify's configured engines. URL rewriting by the HTML minifier, inline SVG optimization, and script or stylesheet merging are disabled to preserve project dependencies and element boundaries.
 
+HTML whitespace collapse respects recognized `white-space` and `white-space-collapse` declarations in local stylesheets, style elements and style attributes. Matching elements retain their text spacing, including content that inherits the property.
+
 Advanced JSON engine options override visual engine settings, except project integrity constraints. Minification and cross-file renaming are independent. Disabling minification alone does not prevent necessary reference rewrites.
 
 ### Automatic project analysis

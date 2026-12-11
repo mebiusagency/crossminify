@@ -113,4 +113,34 @@ function minifyCss(source,options,Engine,verify,onNote=()=>{}){
   onNote('CSS value optimization skipped to preserve exact color declarations.');
   return colorSignature(output)===baseline?output:source;
 }
-module.exports={colorSafeOptions,colorSignature,minifyCss};
+// A selector's rightmost compound is enough to rule out elements that cannot
+// match. Discarding other selector conditions keeps the estimate conservative.
+function whitespaceSelectors(source){
+  if(!/white-space|\\/i.test(source))return [];
+  const rules=new Map();
+  try{
+    postcss.parse(source,{map:false}).walkDecls(declaration=>{
+      const property=declaration.prop.toLowerCase(),value=declaration.value.trim().toLowerCase();
+      if(property==='white-space'){
+        if(/^(?:normal|nowrap|collapse(?:\s+(?:wrap|nowrap))?)$/.test(value))return;
+      }else if(property==='white-space-collapse'){
+        if(value==='collapse')return;
+      }else if(!property.includes('\\'))return;
+      if(declaration.parent.type!=='rule'){
+        rules.set('',[]);
+        return;
+      }
+      const ast=selector().astSync(declaration.parent.selector);
+      for(const rule of ast.nodes){
+        let compound=[];
+        for(const node of rule.nodes){
+          if(node.type==='combinator')compound=[];
+          else if(['tag','class','id'].includes(node.type))compound.push([node.type,node.value]);
+        }
+        rules.set(JSON.stringify(compound),compound);
+      }
+    });
+    return [...rules.values()];
+  }catch{return [[]];}
+}
+module.exports={colorSafeOptions,colorSignature,minifyCss,whitespaceSelectors};

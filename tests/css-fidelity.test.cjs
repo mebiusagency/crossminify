@@ -84,6 +84,37 @@ test('full build preserves exact CSS in files and embedded styles with no extra 
   assert.equal(colorSignature(output),colorSignature(source));assert(markup.includes('hsl(0,0%,90%)'));assert(markup.includes('hsl(45,33%,83%)'));
   assert.equal(await readFile(path.join(root,'style.css'),'utf8'),source);
 });
+test('HTML optimization preserves inherited CSS whitespace in external and embedded rules',async t=>{
+  const root=await mkdtemp(path.join(os.tmpdir(),'crossminify-whitespace-')),out=root+'-out';
+  t.after(async()=>{await rm(root,{recursive:true,force:true});await rm(out,{recursive:true,force:true});});
+  const content='A  B\n<span>C  D\nE</span>';
+  const html='<!doctype html><html><head><link rel="stylesheet" href="style.css">'+
+    '<style>aside > #lines { white-space-collapse: preserve; }</style></head>'+
+    '<body><main class="frame"><p class="preformatted">'+content+'</p></main>'+
+    '<aside><p id="lines">'+content+'</p></aside><p style="white-space:break-spaces">'+content+'</p>'+
+    '<p>Ordinary  spacing</p></body></html>';
+  await writeFile(path.join(root,'index.html'),html);
+  await writeFile(path.join(root,'style.css'),'.frame .preformatted { white-space: pre; }');
+  await build(root,out,engines,config('advanced'));
+  const result=await readFile(path.join(out,'index.html'),'utf8');
+  assert.equal(result.split(content).length-1,3);
+  assert(result.includes('<p>Ordinary spacing</p>'));
+  if(process.env.REQUIRE_BROWSER==='1'){
+    const {chromium}=require('playwright'),browser=await chromium.launch();
+    try{
+      const snapshots=[];
+      for(const directory of [root,out]){
+        const page=await browser.newPage({viewport:{width:480,height:240}});
+        const css=await readFile(path.join(directory,'style.css'),'utf8');
+        await page.route('https://example.test/style.css',route=>route.fulfill({contentType:'text/css',body:css}));
+        await page.setContent((await readFile(path.join(directory,'index.html'),'utf8')).replace('href="style.css"','href="https://example.test/style.css"').replace('href=style.css','href=https://example.test/style.css'));
+        snapshots.push({text:await page.locator('main, aside, body > p[style]').allTextContents(),pixels:await page.screenshot()});
+        await page.close();
+      }
+      assert.deepEqual(snapshots[1],snapshots[0]);
+    }finally{await browser.close();}
+  }
+});
 test('Chromium exact computed colors and rendered pixels match across viewport sizes', {skip:process.env.REQUIRE_BROWSER!=='1'},async()=>{
   const {chromium}=require('playwright');const browser=await chromium.launch();
   try{

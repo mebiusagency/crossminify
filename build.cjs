@@ -4,7 +4,7 @@ const {rename}=require('./rename.cjs'),{preserveMatcher}=require('./settings.cjs
 const {renameAssets,normalizeBinaryExtensions}=require('./assets.cjs');
 const {scanMarkup}=require('./markup.cjs');
 const {analyzeProject}=require('./analysis.cjs');
-const {phpKeys,minifyPHP,phpInstructionSpans,maskPhpInstructions,locationSensitivePHP}=require('./php.cjs'),{minifyJSON}=require('./json.cjs'),{minifyCss}=require('./css-fidelity.cjs'),{minifySVG}=require('./svg.cjs');
+const {phpKeys,minifyPHP,phpInstructionSpans,maskPhpInstructions,locationSensitivePHP}=require('./php.cjs'),{minifyJSON}=require('./json.cjs'),{minifyCss,whitespaceSelectors}=require('./css-fidelity.cjs'),{minifySVG}=require('./svg.cjs');
 const postcss=require('postcss'), valueParser=require('postcss-value-parser');
 const {snapshot,verifySnapshot,digest}=require('./integrity.cjs'),{summarizeFiles}=require('./report.cjs'),{requiresModule}=require('./script-mode.cjs');
 function cssUrls(s){const out=[];const ast=postcss.parse(s,{map:false});const read=(value,isImport=false)=>{const v=valueParser(value);v.walk(n=>{if(n.type==='function'&&n.value.toLowerCase()==='url'){const a=n.nodes.filter(x=>x.type!=='space'&&x.type!=='comment');out.push(a.length===1?a[0].value:valueParser.stringify(a));return false;}});if(isImport){const n=v.nodes.find(x=>x.type!=='space'&&x.type!=='comment');if(n?.type==='string')out.push(n.value);}};ast.walkDecls(d=>read(d.value));ast.walkAtRules('import',n=>read(n.params,true));return new Set(out);}
@@ -29,6 +29,40 @@ const processingInstructions=s=>s.match(/<\?(?!xml\b)[\s\S]*?(?:\?>|$)/gi)??[];
 async function collect(root,additionalBinaryExtensions=[]){const custom=new Set(normalizeBinaryExtensions(additionalBinaryExtensions)),files=[],excluded=[];async function scan(dir){for(const x of (await fs.readdir(dir,{withFileTypes:true})).sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0)){const f=path.join(dir,x.name),rel=path.relative(root,f);if(x.isSymbolicLink()||x.name==='node_modules'||x.name==='vendor'||(x.name.startsWith('.')&&!publicNames.has(x.name))){excluded.push(rel);continue;}if(x.isDirectory()){await scan(f);continue;}if(!x.isFile()){excluded.push(rel);continue;}const e=suffix(f);if(denyNames.has(x.name.toLowerCase())||/\.map(?:\.gz|\.br)?$/i.test(f)||/\.(?:css|js|html|php)\.(?:gz|br)$/i.test(f)||(!codeExt.has(e)&&!assetExt.has(e)&&!custom.has(e)&&x.name!=='.htaccess')){excluded.push(rel);continue;}files.push({f,rel,e});}}await scan(root);return {files,excluded};}
 function minifyOptions(settings,root){return {css:{...substitute(copy(settings.css),root),rebase:false,inline:['none']},js:copy(settings.js),html:copy(settings.html)};}
 function safeJS(options,ext,allow){const cfg=copy(options);if(ext==='.mjs')cfg.module=true;if(!allow&&ext!=='.mjs'){cfg.toplevel=false;cfg.module=false;if(cfg.mangle&&typeof cfg.mangle==='object')cfg.mangle={...cfg.mangle,toplevel:false,properties:false};if(cfg.compress&&typeof cfg.compress==='object')cfg.compress={...cfg.compress,toplevel:false};}else if(!allow&&cfg.mangle&&typeof cfg.mangle==='object')cfg.mangle={...cfg.mangle,properties:false};return cfg;}
+function protectHtmlWhitespace(source,options,projectRules){
+  if(!options.collapseWhitespace)return;
+  const rules=[...projectRules],dynamicTags=new Set();
+  let hasStyleAttribute=false;
+  scanMarkup(source,tag=>{
+    for(const attribute of tag.attrs){
+      if(attribute.name==='style'&&attribute.value&&(attribute.value.includes('<?')||whitespaceSelectors('x{'+attribute.value+'}').length))hasStyleAttribute=true;
+      if(['class','id','style'].includes(attribute.name)&&attribute.value?.includes('<?'))dynamicTags.add(tag.name);
+    }
+    if(tag.dynamic)dynamicTags.add(tag.name);
+  },(kind,body)=>{
+    if(kind==='style')rules.push(...whitespaceSelectors(body));
+    if(kind==='script'&&/\bwhiteSpace(?:Collapse)?\b|\bwhite-space(?:-collapse)?\b/.test(body))rules.push([]);
+  });
+  if(!rules.length&&!hasStyleAttribute)return;
+  const protectedTag=(tag,attributes)=>{
+    const name=tag?.toLowerCase();
+    if(!name)return false;
+    if(dynamicTags.has(name))return true;
+    const attr=key=>attributes?.find(a=>a.name.toLowerCase()===key)?.value||'';
+    const style=attr('style');
+    if(hasStyleAttribute&&style&&whitespaceSelectors('x{'+style+'}').length)return true;
+    const id=attr('id').toLowerCase(),classes=attr('class').toLowerCase(),classNames=classes.split(/[ \t\r\n\f]+/);
+    return rules.some(compound=>compound.every(([type,value])=>{
+      const normalized=value.toLowerCase();
+      if(type==='tag')return name===normalized;
+      if(type==='id')return id===normalized||id.includes('&');
+      return classNames.includes(normalized)||classes.includes('&');
+    }));
+  };
+  const allow=(tag,attributes,defaultFn)=>!protectedTag(tag,attributes)&&defaultFn(tag);
+  options.canCollapseWhitespace=allow;
+  options.canTrimWhitespace=allow;
+}
 
 async function build(root,out,engines,settings,log=()=>{},progress=()=>{}){
   const started=Date.now();progress('Scanning source files');
@@ -67,6 +101,11 @@ async function build(root,out,engines,settings,log=()=>{},progress=()=>{}){
   }
   const notes=[...r.notes,...asset.notes];if(preservedText)notes.push('Cross-file renaming disabled because preserved text files may reference transformed identifiers or paths.');if(omitted.length)notes.push('Explicitly omitted files passed recognized static reference checks; external or unresolved dynamic consumers are not covered.');
   const opts=minifyOptions(settings,root);
+  const whitespaceRules=[];
+  if(opts.html.collapseWhitespace)for(const [p,s] of r.files){
+    if(suffix(p)==='.css')whitespaceRules.push(...whitespaceSelectors(s));
+    if(/\.[mc]?js$/i.test(p)&&/\bwhiteSpace(?:Collapse)?\b|\bwhite-space(?:-collapse)?\b/.test(s))whitespaceRules.push([]);
+  }
   if(files.some(f=>['.gz','.br'].includes(f.e)))notes.push('Precompressed resources detected. Verify Content-Encoding on the production server.');
   if(!cfg.allowTopLevelMangle)notes.push('CrossMinify disables top-level/property mangling for classic scripts by default to protect cross-file globals.');
   if(settings.css?.rebase!==false)notes.push('CSS URL rebasing disabled to preserve relative paths.');
@@ -84,6 +123,7 @@ async function build(root,out,engines,settings,log=()=>{},progress=()=>{}){
       if(e==='.php'&&locationSensitivePHP(s)){notes.push(`${p}: PHP location-sensitive code preserved without minification.`);value=s;}
       else if(e==='.php'&&!/<(?:!doctype\s+html|html\b)/i.test(s)){notes.push(`${p}: PHP fragment receives token-only minification; HTML tags preserved.`);value=minifyPHP(s,note=>notes.push(p+': '+note));}
       else{const h={...opts.html};for(const k of ['ignoreCustomFragments','ignoreCustomComments','customEventAttributes','customAttrAssign','customAttrSurround'])if(Array.isArray(h[k]))h[k]=h[k].map(x=>typeof x==='string'?new RegExp(x):x);
+        protectHtmlWhitespace(s,h,whitespaceRules);
         const masked=e==='.php'?maskPhpInstructions(s):null;
         const php=e==='.php'?(masked?.blocks??[]):processingInstructions(s);
         h.ignoreCustomFragments=[...(masked?[masked.pattern]:[]),...(h.ignoreCustomFragments??[]),/<\?[\s\S]*?(?:\?>|$)/g];
