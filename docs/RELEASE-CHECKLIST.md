@@ -21,4 +21,11 @@
 - [ ] Configure Marketplace Trusted Publishing for the exact repository and publish workflow.
 - [ ] Explicit approval for the actual publication. No automatic release on ordinary pushes.
 
-- [ ] Verify the actual installed package against the minimum VS Code version on Linux; expand minimum-version coverage if platform-specific issues are found. Check packaged top-level entries against an explicit allowlist.
+- [ ] Verify the installed package against VS Code 1.101.0 and the current stable host on all four targets. Check packaged top-level entries against an explicit allowlist and associate artifacts with the exact tested commit.
+
+## Remaining analysis work
+
+- Propagate values and side-effect evidence through general local module graphs and interacting classic scripts. Direct imports of declaration-only modules and independent companion scripts have coverage.
+- Plan atomic relocation for resources with related runtime basenames. Finite conditional URLs are covered. Derived media relationships currently protect affected assets when no coordinated rewrite is proved.
+- Extend automatic dictionary analysis across multiple readers and PHP templates. Independent PHP local arrays and a sole recognized JavaScript JSON loader have coverage. Public, observable and unresolved boundaries remain preserved.
+- Expand fidelity coverage for dynamically assigned text styles, numeric and layout combinations, and authored SVG commands outside the exact compactor's grammar. Repeat the CPU, memory and compression measurements against the baseline using the same profile.

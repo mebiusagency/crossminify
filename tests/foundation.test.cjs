@@ -194,6 +194,33 @@ test('scripts shared across directory bases can prove root paths while preservin
   assert.equal(flow.closed,true);
   assert.deepEqual(flow.provedUrls.map(proof=>proof.targets),[['assets/root.bin']]);
 });
+test('local declaration-only module imports participate in the document dependency graph',async t=>{
+  for(const unsafe of [false,true]){
+    const addition=unsafe?'document.querySelector("p").setAttribute("data-caption","changed");':'';
+    const {root,out}=await fixture(t,new Map([
+      ['index.html','<!doctype html><html><body><p id="captionNode" data-caption="Ready">Wait</p>'+
+        '<script type="module" src="modules/entry.mjs"></script></body></html>'],
+      ['modules/entry.mjs','import {label} from "./helper.mjs";const node=document.getElementById("captionNode");'+
+        'node.textContent=label+node.dataset.caption;'],
+      ['modules/helper.mjs','export const label="Status: ";'+addition]
+    ]));
+    const report=await build(root,out,require('../engines.cjs'),settings);
+    assert.equal(Boolean(report.map['data-caption']),!unsafe);
+    assert.equal(report.analysis.edges.some(e=>e.kind==='module-import'&&e.target==='modules/helper.mjs'),!unsafe);
+    if(!unsafe&&process.env.REQUIRE_BROWSER==='1'){
+      const {chromium}=require('playwright'),browser=await chromium.launch();
+      try{
+        const page=await browser.newPage();
+        await page.route('https://example.test/**',async route=>{
+          const file=new URL(route.request().url()).pathname.slice(1);
+          await route.fulfill({contentType:file.endsWith('.html')?'text/html':'text/javascript',body:await fs.readFile(path.join(out,file),'utf8')});
+        });
+        await page.goto('https://example.test/index.html');
+        await page.getByText('Status: Ready',{exact:true}).waitFor();
+      }finally{await browser.close();}
+    }
+  }
+});
 test('automatically coordinate nested JSON keys for a proven local JavaScript reader',async t=>{
   for(const escape of [false,true]){
     const js='const dictionary=await fetch("./data/copy-table.json").then(response=>response.json());'+

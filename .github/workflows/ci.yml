@@ -32,6 +32,8 @@ jobs:
       REQUIRE_REAL_ENGINES: '1'
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -121,11 +123,17 @@ jobs:
       - name: Smoke test installed standalone VSIX (Windows and macOS)
         if: runner.os != 'Linux'
         run: node scripts/vscode-smoke.cjs crossminify-test-${{ steps.platform.outputs.target }}.vsix
-      - name: Smoke test minimum declared VS Code version (Linux)
-        if: runner.os == 'Linux'
+      - name: Smoke test minimum declared VS Code version
+        shell: bash
         env:
           CROSSMINIFY_VSCODE_VERSION: '1.101.0'
-        run: xvfb-run -a node scripts/vscode-smoke.cjs crossminify-test-${{ steps.platform.outputs.target }}.vsix
+        run: |
+          package=crossminify-test-${{ steps.platform.outputs.target }}.vsix
+          if [[ "${{ runner.os }}" == "Linux" ]]; then
+            xvfb-run -a node scripts/vscode-smoke.cjs "$package"
+          else
+            node scripts/vscode-smoke.cjs "$package"
+          fi
       - name: Upload validated platform candidate
         uses: actions/upload-artifact@v4
         with:
