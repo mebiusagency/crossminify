@@ -219,6 +219,24 @@ test('isolated SVG image IDs are inferred only within the document scope',async 
  const svg='<svg xmlns="http://www.w3.org/2000/svg"><defs><clipPath id="internalClip"><rect width="10" height="10"/></clipPath></defs><path clip-path="url(#internalClip)" d="M 0 0 L 10.123456789 10 Z"/></svg>';
  const files=new Map([['index.html','<!doctype html><html><body><img src="art.svg"></body></html>'],['art.svg',svg]]),{root,out}=await fixture(t,files),r=await build(root,out,require('../engines.cjs'),settings);assert(r.map.internalClip,JSON.stringify(r.skippedDetails));const s=await fs.readFile(path.join(out,r.fileMap['art.svg']||'art.svg'),'utf8');assert(s.includes('url(#'+r.map.internalClip+')'));assert(!s.includes('internalClip'));assert(s.includes('10.123456789'));
 });
+test('SVG assets relocate with their outgoing references in Compact and Flat layouts',async t=>{
+  for(const layout of ['compact','flat']){
+    const staticSvg='<svg xmlns="http://www.w3.org/2000/svg"><image href="../img/tile.png?v=2#piece"/></svg>';
+    const complexSvg='<svg xmlns="http://www.w3.org/2000/svg" xml:base="../"><image href="img/tile.png"/></svg>';
+    const {root,out}=await fixture(t,new Map([
+      ['index.html','<!doctype html><html><body><img src="graphics/card.svg"><img src="graphics/complex.svg"></body></html>'],
+      ['graphics/card.svg',staticSvg],['graphics/complex.svg',complexSvg],['img/tile.png',Buffer.from([1,2,3])]
+    ]));
+    const config={...settings,cross:{...settings.cross,layout,keepPaths:['img/tile.png']}};
+    const report=await build(root,out,require('../engines.cjs'),config);
+    const moved=report.fileMap['graphics/card.svg'];
+    assert(moved,JSON.stringify(report.skippedFiles));
+    assert.equal(report.fileMap['graphics/complex.svg'],undefined);
+    const href=path.posix.relative(path.posix.dirname(moved),'img/tile.png')+'?v=2#piece';
+    assert((await fs.readFile(path.join(out,moved),'utf8')).includes('href="'+href+'"'));
+    assert.equal(await fs.readFile(path.join(out,'graphics/complex.svg'),'utf8'),complexSvg);
+  }
+});
 test('exact SVG rendered pixels match at multiple resolutions', {skip:process.env.REQUIRE_BROWSER!=='1'},async()=>{
  const {chromium}=require('playwright'),browser=await chromium.launch();try{const page=await browser.newPage();const source='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path fill="hsl(0,0%,90%)" d="M 0.123456789 0 L 24.00 0 L 24 24 L 0.123456789 24 Z"/></svg>',optimized=minifySVG(source,{paths:true});const differences=await page.evaluate(async({source,optimized})=>{async function pixels(s,size){const url=URL.createObjectURL(new Blob([s],{type:'image/svg+xml'}));try{const image=new Image();image.src=url;await image.decode();const canvas=document.createElement('canvas');canvas.width=canvas.height=size;const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0,size,size);return ctx.getImageData(0,0,size,size).data;}finally{URL.revokeObjectURL(url);}}const result=[];for(const size of [32,128,512]){const a=await pixels(source,size),b=await pixels(optimized,size);let count=0;for(let i=0;i<a.length;i++)if(a[i]!==b[i])count++;result.push(count);}return result;},{source,optimized});assert.deepEqual(differences,[0,0,0]);}finally{await browser.close();}
 });

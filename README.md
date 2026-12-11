@@ -77,6 +77,8 @@ Compact can also move explicitly private leaf directory families referenced by s
 
 Bounded relative `fetch()` calls in a local script use the HTML document's URL base when rewriting eligible paths. Literal paths, bounded conditional alternatives and single-use local string initializers are supported when the document base is known. Recognized navigation changes and URL introspection preserve the affected resources.
 
+Compact and Flat can relocate standalone SVG images with supported local references. The relocation pass checks outgoing paths against the destination. SVGs with an explicit XML base, executable markup or unsupported presentation URLs keep their original location.
+
 ### Exclusions
 
 Use project-relative patterns with `/` separators, such as `assets/**` or `**/*.min.js`.
