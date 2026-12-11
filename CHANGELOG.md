@@ -13,6 +13,8 @@ This candidate is not yet a public release.
 
 ## 0.5.0 development
 
+- Fix source-integrity false positives from timestamp-only metadata changes. Stream SHA-256 for all source files at baseline, preflight and final verification, verify copied bytes against the original baseline, preserve file identity and path guards, and reject real edits even when size and modification time are unchanged.
+
 - Clarify global optimization intensity with Conservative, Balanced and Aggressive labels, grouped under Optimization. Keep the existing JSON key, values, defaults and behavior unchanged.
 
 - Bound PHP attribute analysis to finite output alternatives; retain their exact identifier names and URL targets without suppressing unrelated candidates. Treat unbounded PHP output in quoted attributes as opaque.
