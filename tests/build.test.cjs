@@ -103,7 +103,7 @@ test('compact feedback distinguishes disabled options and aggregates HTML and JS
 });
 
 test('custom binary formats are opt-in, byte-preserving and follow binary path settings',async t=>{
-  const {root,out}=await fixture(t);await fs.mkdir(path.join(root,'media'));
+  const {root,out}=await fixture(t);t.after(()=>Promise.all(['-custom','-retained'].map(s=>fs.rm(out+s,{recursive:true,force:true}))));await fs.mkdir(path.join(root,'media'));
   const bytes=Buffer.from([0,2,128,255]);await fs.writeFile(path.join(root,'media','geometry.mesh'),bytes);
   await fs.writeFile(path.join(root,'index.html'),'<object data="media/geometry.mesh"></object>');
   const settings={css:{},js:{},html:{},cross:{layout:'flat',autoPrivateAssets:true,enableIdentifiers:true}};
