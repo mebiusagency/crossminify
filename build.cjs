@@ -1,8 +1,9 @@
 'use strict';
 const fs=require('node:fs/promises'), path=require('node:path');
 const {rename}=require('./rename.cjs'),{preserveMatcher}=require('./settings.cjs');
-const {renameAssets}=require('./assets.cjs');
+const {renameAssets,normalizeBinaryExtensions}=require('./assets.cjs');
 const {scanMarkup}=require('./markup.cjs');
+const {analyzeProject}=require('./analysis.cjs');
 const {phpKeys}=require('./php.cjs'),{minifyJSON}=require('./json.cjs'),{compactMathCustomProperties}=require('./css-math.cjs'),{minifySVG}=require('./svg.cjs');
 const postcss=require('postcss'), valueParser=require('postcss-value-parser');
 const {snapshot,verifySnapshot,digest}=require('./integrity.cjs'),{summarizeFiles}=require('./report.cjs'),{requiresModule}=require('./script-mode.cjs');
@@ -16,7 +17,7 @@ function canonicalCssUrl(value){
 }
 function verifyCssUrls(before,after,p){const a=new Set([...cssUrls(before)].map(canonicalCssUrl)),b=new Set([...cssUrls(after)].map(canonicalCssUrl));if(a.size!==b.size||[...a].some(x=>!b.has(x)))throw Error(p+': CSS URLs changed; build cancelled. Missing: '+JSON.stringify([...a].filter(x=>!b.has(x)))+'; unexpected: '+JSON.stringify([...b].filter(x=>!a.has(x))));}
 const codeExt=new Set(['.css','.js','.mjs','.cjs','.html','.htm','.php']);
-const assetExt=new Set(['.svg','.png','.jpg','.jpeg','.webp','.avif','.gif','.ico','.woff','.woff2','.ttf','.otf','.mp4','.webm','.ogv','.mp3','.ogg','.wav','.bin','.kgl','.kgl1','.gz','.br','.json','.xml','.txt','.pdf','.webmanifest']);
+const assetExt=new Set(['.svg','.png','.jpg','.jpeg','.webp','.avif','.gif','.ico','.woff','.woff2','.ttf','.otf','.mp4','.webm','.ogv','.mp3','.ogg','.wav','.bin','.gz','.br','.json','.xml','.txt','.pdf','.webmanifest']);
 const auditExt=new Set(['.svg','.json','.xml','.txt','.webmanifest']);
 const denyNames=new Set(['package.json','package-lock.json','composer.json','composer.lock','readme.txt','license.txt','changelog.txt','debug.log']);
 const publicNames=new Set(['.htaccess','.well-known']);
@@ -24,7 +25,7 @@ const suffix=p=>path.extname(p).toLowerCase();
 const copy=v=>JSON.parse(JSON.stringify(v??{}));
 function substitute(v,root){if(typeof v==='string')return v.replaceAll('${workspaceRoot}',root).replaceAll('${workspaceFolder}',root);if(Array.isArray(v))return v.map(x=>substitute(x,root));if(v&&typeof v==='object')return Object.fromEntries(Object.entries(v).map(([k,x])=>[k,substitute(x,root)]));return v;}
 const phpBlocks=s=>s.match(/<\?(?!xml\b)[\s\S]*?(?:\?>|$)/gi)??[];
-async function collect(root){const files=[],excluded=[];async function scan(dir){for(const x of (await fs.readdir(dir,{withFileTypes:true})).sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0)){const f=path.join(dir,x.name),rel=path.relative(root,f);if(x.isSymbolicLink()||x.name==='node_modules'||x.name==='vendor'||(x.name.startsWith('.')&&!publicNames.has(x.name))){excluded.push(rel);continue;}if(x.isDirectory()){await scan(f);continue;}if(!x.isFile()){excluded.push(rel);continue;}const e=suffix(f);if(denyNames.has(x.name.toLowerCase())||/\.map(?:\.gz|\.br)?$/i.test(f)||/\.(?:css|js|html|php)\.(?:gz|br)$/i.test(f)||(!codeExt.has(e)&&!assetExt.has(e)&&x.name!=='.htaccess')){excluded.push(rel);continue;}files.push({f,rel,e});}}await scan(root);return {files,excluded};}
+async function collect(root,additionalBinaryExtensions=[]){const custom=new Set(normalizeBinaryExtensions(additionalBinaryExtensions)),files=[],excluded=[];async function scan(dir){for(const x of (await fs.readdir(dir,{withFileTypes:true})).sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0)){const f=path.join(dir,x.name),rel=path.relative(root,f);if(x.isSymbolicLink()||x.name==='node_modules'||x.name==='vendor'||(x.name.startsWith('.')&&!publicNames.has(x.name))){excluded.push(rel);continue;}if(x.isDirectory()){await scan(f);continue;}if(!x.isFile()){excluded.push(rel);continue;}const e=suffix(f);if(denyNames.has(x.name.toLowerCase())||/\.map(?:\.gz|\.br)?$/i.test(f)||/\.(?:css|js|html|php)\.(?:gz|br)$/i.test(f)||(!codeExt.has(e)&&!assetExt.has(e)&&!custom.has(e)&&x.name!=='.htaccess')){excluded.push(rel);continue;}files.push({f,rel,e});}}await scan(root);return {files,excluded};}
 function minifyOptions(settings,root){return {css:{...substitute(copy(settings.css),root),rebase:false,inline:['none']},js:copy(settings.js),html:copy(settings.html)};}
 function safeJS(options,ext,allow){const cfg=copy(options);if(ext==='.mjs')cfg.module=true;if(!allow&&ext!=='.mjs'){cfg.toplevel=false;cfg.module=false;if(cfg.mangle&&typeof cfg.mangle==='object')cfg.mangle={...cfg.mangle,toplevel:false,properties:false};if(cfg.compress&&typeof cfg.compress==='object')cfg.compress={...cfg.compress,toplevel:false};}else if(!allow&&cfg.mangle&&typeof cfg.mangle==='object')cfg.mangle={...cfg.mangle,properties:false};return cfg;}
 
@@ -34,24 +35,29 @@ async function build(root,out,engines,settings,log=()=>{},progress=()=>{}){
   // Resolve the output parent to prevent a symlink from bypassing the source boundary.
   const realRoot=await fs.realpath(root),realParent=await fs.realpath(path.dirname(out));const physicalOut=path.join(realParent,path.basename(out)),physicalRelative=path.relative(realRoot,physicalOut);if(!physicalRelative||(!physicalRelative.startsWith('..'+path.sep)&&physicalRelative!=='..'&&!path.isAbsolute(physicalRelative)))throw Error('Output must be outside the source directory.');
   root=realRoot;out=physicalOut;
-  const cfg=settings.cross||{};const collected=await collect(root),excluded=collected.excluded;const omitMatcher=preserveMatcher(cfg.omit||[]),omitted=collected.files.filter(f=>omitMatcher(f.rel)).map(f=>f.rel),omittedSet=new Set(omitted);const files=collected.files.filter(f=>!omittedSet.has(f.rel)),byRel=new Map(files.map(f=>[f.rel,f]));
+  const cfg=settings.cross||{};const collected=await collect(root,cfg.additionalBinaryExtensions),excluded=collected.excluded;const omitMatcher=preserveMatcher(cfg.omit||[]),omitted=collected.files.filter(f=>omitMatcher(f.rel)).map(f=>f.rel),omittedSet=new Set(omitted);const files=collected.files.filter(f=>!omittedSet.has(f.rel)),byRel=new Map(files.map(f=>[f.rel,f]));
   const opaqueInputs=excluded.filter(p=>/\.(?:tsx?|jsx|vue|svelte|astro|twig|jinja2?|mustache|hbs|erb|ejs|jsp|aspx|py|rb)$/i.test(p));
   const matches=preserveMatcher(cfg.preserve||[]),preserved=files.filter(f=>matches(f.rel)).map(f=>f.rel),preservedSet=new Set(preserved);
   const skipMinify=preserveMatcher(cfg.skipMinify||[]),keepPath=preserveMatcher(cfg.keepPaths||[]);
   const keepPaths=files.filter(f=>keepPath(f.rel)||preservedSet.has(f.rel)).map(f=>f.rel),noMinify=files.filter(f=>skipMinify(f.rel)).map(f=>f.rel),noMinifySet=new Set(noMinify);
   const cross={...cfg,opaqueInputs,excludedPaths:[...excluded,...omitted],keepPaths,recordDependencies:true};const enabled=settings.enabled||{};
-  const aliases=new Map(), text=new Map(), sourceHashes=new Map(),snapshots=new Map(),entries=[];
+  const aliases=new Map(), text=new Map(),snapshots=new Map(),entries=[];
   const unique=new Set();for(const f of files){const n=f.rel.replaceAll('\\','/').toLowerCase();if(unique.has(n))throw Error('Case-insensitive path collision: '+f.rel);unique.add(n);}
   const crypto=require('node:crypto'), hash=b=>crypto.createHash('sha256').update(b).digest('hex');
-  for(const f of files){snapshots.set(f.rel,await snapshot(f.f,root));const original=f.rel.replace(/\.min(?=\.(?:css|js|mjs|cjs|html|htm|php)$)/i,'');if(cfg.regenerateMinAliases&&!preservedSet.has(f.rel)&&!preservedSet.has(original)&&original!==f.rel&&byRel.has(original)){aliases.set(f.rel,original);continue;}if(codeExt.has(f.e)||auditExt.has(f.e)||path.basename(f.rel)==='.htaccess'){const raw=await fs.readFile(f.f);const s=raw.toString('utf8');if(!Buffer.from(s,'utf8').equals(raw))throw Error(`${f.rel}: Non-UTF-8 encoding.`);text.set(f.rel,s);sourceHashes.set(f.rel,hash(s));}}
+  for(const f of files){snapshots.set(f.rel,await snapshot(f.f,root));const original=f.rel.replace(/\.min(?=\.(?:css|js|mjs|cjs|html|htm|php)$)/i,'');if(cfg.regenerateMinAliases&&!preservedSet.has(f.rel)&&!preservedSet.has(original)&&original!==f.rel&&byRel.has(original)){aliases.set(f.rel,original);continue;}if(codeExt.has(f.e)||auditExt.has(f.e)||path.basename(f.rel)==='.htaccess'){const raw=await fs.readFile(f.f);const s=raw.toString('utf8');if(!Buffer.from(s,'utf8').equals(raw))throw Error(`${f.rel}: Non-UTF-8 encoding.`);if(hash(raw)!==snapshots.get(f.rel).sha256)throw Error(`${f.rel}: Source changed during build (SHA-256 content mismatch); rerun the command.`);text.set(f.rel,s);}}
   if(![...text.keys()].some(p=>codeExt.has(suffix(p))))throw Error('No HTML, PHP, CSS or JavaScript files found.');
   for(const [p,s] of text)if(['.html','.htm','.php'].includes(suffix(p)))scanMarkup(s,t=>{if(t.attrs.some(a=>a.name==='integrity')&&t.attrs.some(a=>['src','href'].includes(a.name)&&a.value&&!/^(?:[a-z][\w+.-]*:|\/\/)/i.test(a.value)))throw Error(p+': local Subresource Integrity must be regenerated after minification.');});
   if(omitted.length){const audit=renameAssets(text,collected.files.map(f=>f.rel),{auditOnly:true});const targets=new Set(omitted.map(p=>p.replaceAll('\\','/')));const refs=(audit.dependencies||[]).filter(e=>targets.has(e.target));if(refs.length)throw Error('Cannot omit referenced resources: '+refs.map(e=>e.from+' -> '+e.target).join('; '));}
+  progress('Analyzing project dependencies');
+  const analysis=analyzeProject(text,files.map(f=>f.rel),{incomplete:opaqueInputs.length>0||omitted.length>0||aliases.size>0});cross.analysis=analysis;
+  const autoDictionary=analysis.dictionaryOptions;
+  const autoDictionaryApplied=cfg.enableIdentifiers!==false&&!preserved.some(p=>text.has(p))&&!!autoDictionary&&!['privateJsonFiles','privateJsonKeys','privateJsonBindings','privatePhpJsonBindings','jsonKeyAttributes','privateNestedJsonKeys'].some(k=>Object.hasOwn(cfg,k));
+  if(autoDictionaryApplied)Object.assign(cross,autoDictionary);
   progress('Analyzing identifiers and resource paths');
   // Audit opaque SVG and metadata too. Existing .min variants are regenerated from their original.
-  const preservedText=preserved.some(p=>text.has(p));const untouched={files:text,map:new Map(),skipped:{},notes:[]};const asset=preservedText?untouched:renameAssets(text,files.map(f=>f.rel),cross);const r=(preservedText||cfg.enableIdentifiers===false)?{files:asset.files,map:new Map(),skipped:[],skippedDetails:{},notes:[],profile:'disabled'}:rename(asset.files,cross);for(const [p,s] of text)if(suffix(p)==='.php'&&JSON.stringify(phpBlocks(phpKeys(s,new Map([...r.map].filter(([k])=>(cfg.privateJsonKeys||[]).includes(k))),cfg.privatePhpJsonBindings||[])))!==JSON.stringify(phpBlocks(r.files.get(p))))throw Error(`${p}: PHP block changed; build cancelled.`); const notes=[...r.notes,...asset.notes];if(preservedText)notes.push('Cross-file renaming disabled because preserved text files may reference transformed identifiers or paths.');if(omitted.length)notes.push('Explicitly omitted files passed recognized static reference checks; external or unresolved dynamic consumers are not covered.');
+  const preservedText=preserved.some(p=>text.has(p));const untouched={files:text,map:new Map(),skipped:{},notes:[]};const asset=preservedText?untouched:renameAssets(text,files.map(f=>f.rel),cross);const r=(preservedText||cfg.enableIdentifiers===false)?{files:asset.files,map:new Map(),skipped:[],skippedDetails:{},notes:[],profile:'disabled'}:rename(asset.files,cross);for(const [p,s] of text)if(suffix(p)==='.php'&&JSON.stringify(phpBlocks(phpKeys(s,new Map([...r.map].filter(([k])=>(cross.privateJsonKeys||[]).includes(k))),cross.privatePhpJsonBindings||[])))!==JSON.stringify(phpBlocks(r.files.get(p))))throw Error(`${p}: PHP block changed; build cancelled.`); const notes=[...r.notes,...asset.notes];if(preservedText)notes.push('Cross-file renaming disabled because preserved text files may reference transformed identifiers or paths.');if(omitted.length)notes.push('Explicitly omitted files passed recognized static reference checks; external or unresolved dynamic consumers are not covered.');
   const opts=minifyOptions(settings,root);
-  if(files.some(f=>f.e==='.bin')&&!files.some(f=>path.basename(f.rel)==='.htaccess'))notes.push('No .htaccess found. If binary assets are precompressed, verify Content-Encoding on the production server.');
+  if(files.some(f=>['.gz','.br'].includes(f.e)))notes.push('Precompressed resources detected. Verify Content-Encoding on the production server.');
   if(!cfg.allowTopLevelMangle)notes.push('CrossMinify disables top-level/property mangling for classic scripts by default to protect cross-file globals.');
   if(settings.css?.rebase!==false)notes.push('CSS URL rebasing disabled to preserve relative paths.');
   if(opts.js.sourceMap||opts.css.sourceMap)throw Error('Source maps are not supported in production builds.');
@@ -82,13 +88,12 @@ async function build(root,out,engines,settings,log=()=>{},progress=()=>{}){
   progress('Checking source integrity');
   // Verify original sources still match what we analyzed before generating any output.
   for(const f of files)await verifySnapshot(f.f,root,snapshots.get(f.rel));
-  for(const [p,h] of sourceHashes){if(hash(await fs.readFile(path.join(root,p),'utf8'))!==h)throw Error(`${p}: Source changed during build; rerun the command.`);}
   progress('Exporting and verifying files');
   await fs.mkdir(out,{recursive:false});
   try{
     for(const f of files){
       const target=asset.map.get(f.rel.replaceAll('\\','/'))||f.rel.replaceAll('\\','/'),dest=path.join(out,target);
-      await verifySnapshot(f.f,root,snapshots.get(f.rel));
+      await verifySnapshot(f.f,root,snapshots.get(f.rel),{full:false});
       await fs.mkdir(path.dirname(dest),{recursive:true});
       const original=aliases.has(f.rel)?undefined:text.get(f.rel);
       const transformed=aliases.has(f.rel)?results.get(aliases.get(f.rel)):results.get(f.rel);
@@ -96,17 +101,19 @@ async function build(root,out,engines,settings,log=()=>{},progress=()=>{}){
       if(write)await fs.writeFile(dest,transformed,'utf8');
       else await fs.copyFile(f.f,dest);
       const sourceBytes=Number(snapshots.get(f.rel).size),outputBytes=(await fs.stat(dest)).size;
-      const contentChanged=aliases.has(f.rel)?await digest(f.f)!==await digest(dest):write&&transformed!==original;
+      const baseline=snapshots.get(f.rel);
+      // Verify copies against the original build snapshot, not against a
+      // source that could have changed since analysis.
+      const contentChanged=aliases.has(f.rel)?baseline.sha256!==await digest(dest):write&&transformed!==original;
       if(!write||preservedSet.has(f.rel)){
-        if(outputBytes!==sourceBytes||await digest(f.f)!==await digest(dest))throw Error(f.rel+': Copied resource integrity check failed.');
+        if(outputBytes!==sourceBytes||baseline.sha256!==await digest(dest))throw Error(f.rel+': Copied resource integrity check failed (SHA-256 or size mismatch).');
       }
-      await verifySnapshot(f.f,root,snapshots.get(f.rel));
+      await verifySnapshot(f.f,root,baseline,{full:false});
       entries.push({source:f.rel.replaceAll('\\','/'),target,type:f.e.slice(1)||'other',sourceBytes,outputBytes,contentChanged,pathChanged:target!==f.rel.replaceAll('\\','/')});
     }
     for(const f of files)await verifySnapshot(f.f,root,snapshots.get(f.rel));
-    for(const [p,h] of sourceHashes)if(hash(await fs.readFile(path.join(root,p),'utf8'))!==h)throw Error(p+': Source changed during export; rerun the command.');
   }catch(e){await fs.rm(out,{recursive:true,force:true});throw e;}
 
-  return {schemaVersion:1,layout:cfg.layout||'original',durationMs:Date.now()-started,summary:summarizeFiles(entries),fileDetails:entries,renamed:r.map.size,skipped:r.skipped,skippedDetails:r.skippedDetails,profile:r.profile,notes,excluded,preserved,omitted,noMinify,keepPaths,aliases:[...aliases],files:files.length,map:Object.fromEntries(r.map),renamedFiles:asset.map.size,fileMap:Object.fromEntries(asset.map),skippedFiles:asset.skipped,resourceDependencies:asset.dependencies||[]};
+  return {schemaVersion:1,features:{identifiers:cfg.enableIdentifiers!==false,fileRenaming:cfg.fileRenamingEnabled??Boolean(cfg.autoPrivateAssets||cfg.privateAssets?.length||cfg.privateDirectoryFamilies?.length),blockedByPreservedText:preservedText},layout:cfg.layout||'original',durationMs:Date.now()-started,summary:summarizeFiles(entries),fileDetails:entries,renamed:r.map.size,skipped:r.skipped,skippedDetails:r.skippedDetails,profile:r.profile,notes,excluded,preserved,omitted,noMinify,keepPaths,aliases:[...aliases],files:files.length,map:Object.fromEntries(r.map),renamedFiles:asset.map.size,fileMap:Object.fromEntries(asset.map),skippedFiles:asset.skipped,resourceDependencies:asset.dependencies||[],analysis:{...analysis.report,dictionaryApplied:autoDictionaryApplied&&!preservedText&&cfg.enableIdentifiers!==false}};
 }
 module.exports={build,collect,minifyOptions,verifyCssUrls};

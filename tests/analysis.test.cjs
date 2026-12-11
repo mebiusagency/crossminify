@@ -1,0 +1,94 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path');
+const {analyzeProject}=require('../analysis.cjs'),{build}=require('../build.cjs'),{readSettings}=require('../settings.cjs');
+const config=overrides=>readSettings({get:(k,d)=>Object.hasOwn(overrides,k)?overrides[k]:d});
+// Independently authored synthetic project. No customer paths or content.
+const project=()=>new Map([
+ ['index.php',`<?php
+ $route = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+ $locale = match ($route) {'/second' => 'two', default => 'one'};
+ $dictionary = json_decode(file_get_contents(__DIR__ . "/translations/$locale.json"), true);
+ ?><!doctype html><html><head><title><?= $dictionary['pageTitle'] ?></title><link rel="stylesheet" href="styles/theme.css"><link rel="icon" href="assets/site-icon.ico"></head><body><a class="jumpButton" href="#tileAlpha">Jump</a><div id="tileAlpha" class="tileCard" data-copy="headingLabel"><?= $dictionary['headingLabel'] ?></div><div id="tileBeta" class="tileCard">Other</div><img id="photoNode" data-load="assets/view.jpg"><button data-choice="one">One</button><button data-choice="two">Two</button><script src="logic/entry.js"></script></body></html>`],
+ ['styles/theme.css',':root{--accentColor:red}.tileCard{color:var(--accentColor);font-family:demo}.highlighted{color:blue}@font-face{font-family:demo;src:url(../fonts/display.woff2)}'],
+ ['logic/entry.js',`function unusedLoader(target){const script=document.createElement('script');script.src=target;document.head.appendChild(script)}
+ const links=document.querySelectorAll('.jumpButton');
+ function handle(event){const fragment=event.currentTarget.getAttribute('href');document.querySelector(fragment).classList.add('highlighted')}
+ links.forEach(link=>link.addEventListener('click',handle));
+ const panels={tileAlpha:1,tileBeta:2};Object.entries(panels).forEach(([key,count])=>{document.getElementById(key).title=String(count)});
+ const picture=document.getElementById('photoNode');picture.src=picture.dataset.load;
+ function companion(node){const current=node.currentSrc;const address=new URL(current,document.baseURI);address.pathname=address.pathname.replace(/\\/([^/]+)\\.(jpg|png)$/i,'/aux/$1.bin');return fetch(address)}
+ picture.addEventListener('load',()=>companion(picture));
+ const basePath=new URL('../',document.currentScript.src).pathname.replace(/\\/$/,'');
+ async function refresh(code){const table=await fetch(\`\${basePath}/translations/\${code}.json\`).then(response=>response.json());document.querySelectorAll('[data-copy]').forEach(node=>node.textContent=table[node.dataset.copy]);document.title=table.pageTitle;}
+ document.querySelectorAll('[data-choice]').forEach(button=>button.addEventListener('click',()=>refresh(button.dataset.choice)));
+ window.addEventListener('popstate',()=>{const route=location.pathname.slice(basePath.length);refresh(route==='/second'?'two':route.slice(1)||'one')});`],
+ ['translations/one.json','{"pageTitle":"First page","headingLabel":"Hello"}'],['translations/two.json','{"pageTitle":"Second page","headingLabel":"Welcome"}']
+]);
+const resources=['assets/view.jpg','assets/aux/view.bin','fonts/display.woff2','assets/site-icon.ico'];
+const analyze=f=>analyzeProject(f,[...f.keys(),...resources]);
+async function fixture(t,f=project(),extra=resources){const root=await fs.mkdtemp(path.join(os.tmpdir(),'crossminify-analysis-')),out=root+'-out';t.after(async()=>{await fs.rm(root,{recursive:true,force:true});await fs.rm(out,{recursive:true,force:true});});for(const [p,s] of [...f,...extra.map(p=>[p,Buffer.from([1,2,3,4])])]){const dest=path.join(root,p);await fs.mkdir(path.dirname(dest),{recursive:true});await fs.writeFile(dest,s);}return{root,out};}
+const opts=config({'profile':'advanced','obfuscation.fileRenaming':true,'obfuscation.fileRenamingScope':'referenced','obfuscation.layout':'flat'});
+test('project graph derives PHP dictionaries, DOM lookup values and related binary resources without configuration',()=>{
+ const a=analyze(project()),f=a.report.flows[0];assert.equal(a.report.files,9);assert.equal(a.php.size,1);assert(f.closed,JSON.stringify(f.diagnostics));
+ assert(f.selectorLookups.some(x=>x.values.includes('tileAlpha')));assert(f.idLookups.some(x=>x.values.includes('tileBeta')));
+ for(const kind of ['unreferenced-function','derived-media-url','finite-dom-url','path-suffix-fetch'])assert(f.provedUrls.some(x=>x.kind===kind),kind);
+ assert(a.protectedPaths.has('assets/view.jpg'));assert(a.protectedPaths.has('assets/aux/view.bin'));assert(!a.protectedPaths.has('fonts/display.woff2'));
+ assert.deepEqual(new Set(a.dictionaryOptions.privateJsonKeys),new Set(['pageTitle','headingLabel']));assert.deepEqual(a.dictionaryOptions.jsonKeyAttributes,['data-copy']);
+});
+test('real build automatically rewrites proven groups, preserves derived names and keeps the original files',async t=>{
+ const f=project(),{root,out}=await fixture(t,f),engines=require('../engines.cjs');const r=await build(root,out,engines,opts);
+ for(const name of ['tileCard','highlighted','--accentColor','headingLabel','pageTitle'])assert(r.map[name],name+': '+JSON.stringify(r.skippedDetails[name]));
+ assert(!r.map.tileAlpha);assert(!r.map.tileBeta);assert(r.fileMap['fonts/display.woff2'],JSON.stringify(r.skippedFiles));assert(r.fileMap['assets/site-icon.ico']);assert(!r.fileMap['assets/view.jpg']);assert(!r.fileMap['assets/aux/view.bin']);assert(r.analysis.dictionaryApplied);
+ for(const [p,s] of f)assert.equal(await fs.readFile(path.join(root,p),'utf8'),s);
+ assert.deepEqual(await fs.readFile(path.join(out,'assets/aux/view.bin')),Buffer.from([1,2,3,4]));
+ assert.deepEqual(JSON.parse(await fs.readFile(path.join(out,'translations/one.json'),'utf8')),{[r.map.pageTitle]:'First page',[r.map.headingLabel]:'Hello'});
+ assert((await fs.readFile(path.join(out,'index.php'),'utf8')).includes('$dictionary[\''+r.map.headingLabel+'\']'));
+});
+test('opaque templates, external scripts and hidden mutations do not acquire a closed-world proof',()=>{
+ for(const [kind,mutate] of [
+ ['php',f=>f.set('index.php',f.get('index.php')+'<?php include $unknown; ?>')],
+ ['external',f=>f.set('index.php',f.get('index.php')+'<script src="https://example.invalid/runtime.js"></script>')],
+ ['other-page',f=>f.set('other.html','<p>Other</p>')],
+ ['computed',f=>f.set('logic/entry.js',f.get('logic/entry.js')+';picture[unknownProperty]=unknownValue;')],
+ ['alias',f=>f.set('logic/entry.js',f.get('logic/entry.js')+';const externalFetch=window.fetch;externalFetch(unknownValue);')]
+ ]){const f=project();mutate(f);const a=analyze(f);assert(!a.report.flows[0].closed,kind);assert.equal(a.dictionaryOptions,null,kind);assert.equal(a.report.flows[0].provedUrls.length,0,kind);}
+});
+test('dictionary escapes and competing data attribute uses retain original keys',()=>{
+ for(const append of [';window.dictionary=table;',';console.log(Object.keys(table));',';document.querySelectorAll("[data-copy]").forEach(el=>console.log(el.dataset.copy));']){
+  const f=project();if(append.includes('table'))f.set('logic/entry.js',f.get('logic/entry.js').replace('document.title=table.pageTitle;','document.title=table.pageTitle;'+append));else f.set('logic/entry.js',f.get('logic/entry.js')+append);
+  assert.equal(analyze(f).dictionaryOptions,null,append);
+ }
+ const f=project();f.set('styles/theme.css',f.get('styles/theme.css')+'[data-copy^="heading"]{color:blue}');assert.equal(analyze(f).dictionaryOptions,null);
+});
+test('unknown runtime media sources do not get a finite derived-file proof',()=>{
+ const f=project();f.set('logic/entry.js',f.get('logic/entry.js')+';picture.dataset.load=location.pathname;');const a=analyze(f);
+ assert(!a.report.flows[0].provedUrls.some(p=>p.kind==='derived-media-url'));
+});
+test('previously rewritable root-relative literal fetch remains rewritable',async t=>{
+ const f=new Map([['index.html','<!doctype html><html><body><script src="logic/entry.js"></script></body></html>'],['logic/entry.js','fetch("/assets/known.png");']]);const{root,out}=await fixture(t,f,['assets/known.png']);const r=await build(root,out,require('../engines.cjs'),opts);assert(r.fileMap['assets/known.png'],JSON.stringify(r.skippedFiles));
+});
+test('PHP renderer preserves dictionary contents for both routes', {skip:process.env.REQUIRE_PHP!=='1'},async t=>{
+ const {root,out}=await fixture(t);const r=await build(root,out,require('../engines.cjs'),opts);assert(r.map.headingLabel);
+ const {execFileSync}=require('node:child_process');for(const route of ['/','/second']){const run=dir=>execFileSync('php',['-r','$_SERVER["REQUEST_URI"]=$argv[1];require "index.php";',route],{cwd:dir,encoding:'utf8'});const a=run(root),b=run(out);const title=s=>s.match(/<title>(.*?)<\/title>/s)[1];assert.equal(title(b),title(a));assert(b.includes(route==='/second'?'Welcome':'Hello'));}
+});
+test('browser keeps dynamic fragments, derived media fetches and styles equivalent', {skip:process.env.REQUIRE_BROWSER!=='1'},async t=>{
+ const f=new Map([
+  ['index.html','<!doctype html><html><head><link rel="stylesheet" href="styles/theme.css"><link rel="icon" href="assets/site-icon.ico"></head><body><a class="jumpButton" href="#tileAlpha">Jump</a><div id="tileAlpha" class="tileCard">Ready</div><img id="photoNode" data-load="assets/view.png"><script src="logic/entry.js"></script></body></html>'],
+  ['styles/theme.css',':root{--accentColor:red}.tileCard{color:var(--accentColor)}.highlighted{color:blue}'],
+  ['logic/entry.js',`const links=document.querySelectorAll('.jumpButton');function handle(event){event.preventDefault();const fragment=event.currentTarget.getAttribute('href');document.querySelector(fragment).classList.add('highlighted')}links.forEach(link=>link.addEventListener('click',handle));const picture=document.getElementById('photoNode');function companion(node){const current=node.currentSrc;const address=new URL(current,document.baseURI);address.pathname=address.pathname.replace(/\\/([^/]+)\\.(jpg|png)$/i,'/aux/$1.bin');return fetch(address)}picture.addEventListener('load',async()=>{const result=await companion(picture);document.body.dataset.loaded=await result.text()});picture.src=picture.dataset.load;`]
+ ]);
+ const {root,out}=await fixture(t,f,[]);await fs.mkdir(path.join(root,'assets','aux'),{recursive:true});
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0c0AAAAASUVORK5CYII=','base64');
+ await fs.writeFile(path.join(root,'assets','view.png'),png);await fs.writeFile(path.join(root,'assets','aux','view.bin'),'loaded');await fs.writeFile(path.join(root,'assets','site-icon.ico'),png);
+ const r=await build(root,out,require('../engines.cjs'),opts);assert(r.map.tileCard);assert(r.map.highlighted);assert(r.fileMap['assets/site-icon.ico']);assert(!r.fileMap['assets/view.png']);
+ const http=require('node:http'),{chromium}=require('playwright');
+ const server=async dir=>{const missing=[];const s=http.createServer(async(req,res)=>{try{const p=path.resolve(dir,'.'+new URL(req.url,'http://localhost').pathname);if(!p.startsWith(dir+path.sep))throw Error('outside');const data=await fs.readFile(p);res.setHeader('content-type',({'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.ico':'image/png','.bin':'application/octet-stream'})[path.extname(p)]||'application/octet-stream');res.end(data);}catch{missing.push(req.url);res.statusCode=404;res.end();}});await new Promise(resolve=>s.listen(0,'127.0.0.1',resolve));t.after(()=>new Promise(resolve=>s.close(resolve)));return{url:'http://127.0.0.1:'+s.address().port+'/index.html',missing};};
+ const a=await server(root),b=await server(out),browser=await chromium.launch();t.after(()=>browser.close());
+ const inspect=async x=>{const page=await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(String(e)));try{await page.goto(x.url);await page.waitForFunction(()=>document.body.dataset.loaded==='loaded');const before=await page.getByText('Ready').evaluate(e=>getComputedStyle(e).color);await page.getByText('Jump').click();const after=await page.getByText('Ready').evaluate(e=>getComputedStyle(e).color);assert.deepEqual(errors,[]);assert.deepEqual(x.missing,[]);return{before,after,loaded:await page.locator('img').evaluate(e=>e.naturalWidth)};}finally{await page.close();}};
+ const original=await inspect(a),optimized=await inspect(b);assert.deepEqual(optimized,original);assert.equal(original.before,'rgb(255, 0, 0)');assert.equal(original.after,'rgb(0, 0, 255)');assert.equal(original.loaded,1);
+});
+
+test('incomplete inputs do not authorize inferred template or JavaScript transformations',()=>{
+ const f=project(),a=analyzeProject(f,[...f.keys(),...resources],{incomplete:true});
+ assert.equal(a.php.size,0);assert.equal(a.dictionaryOptions,null);assert(a.report.flows.every(x=>!x.closed&&x.provedUrls.length===0));
+});

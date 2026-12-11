@@ -1,19 +1,33 @@
 name: Validate and build
 on:
   push:
-    branches: ['**']
+    # Development branches validate through their pull request. Avoid running
+    # both push and PR pipelines for every intermediate development commit.
+    branches: [main, autonomous-engine, release-preparation, 'release/**']
   pull_request:
   workflow_dispatch:
 permissions:
   contents: read
+# Superseded commits must not occupy scarce runners for the same PR/branch.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   test:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2022, macos-15]
+        include:
+          - os: ubuntu-24.04
+            target: linux-x64
+          - os: windows-2022
+            target: win32-x64
+          - os: macos-15
+            target: darwin-arm64
+          - os: macos-15-intel
+            target: darwin-x64
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 50
     env:
       REQUIRE_REAL_ENGINES: '1'
     steps:
@@ -70,28 +84,17 @@ jobs:
         run: npm run test:vscode
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
-  package:
-    needs: test
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, windows-2022, macos-15]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - uses: actions/download-artifact@v4
-        with:
-          name: dependency-lock
-      - run: npm ci
+      # Package only after this platform passes its validation steps.
+      # A queued runner on another OS must not block local test artifacts.
       - name: Determine package target
         id: platform
         shell: bash
         run: |
           target=$(node -p "process.platform + '-' + process.arch")
+          if [ "$target" != "${{ matrix.target }}" ]; then
+            echo "Expected ${{ matrix.target }}, got $target"
+            exit 1
+          fi
           echo "target=$target" >> "$GITHUB_OUTPUT"
       - name: Package native platform dependencies
         shell: bash

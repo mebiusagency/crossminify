@@ -9,9 +9,44 @@
 - Restricted potentially unsafe top-level mangling and alias regeneration by default.
 - Added automated regression tests and a gated CI/CD workflow.
 
-This candidate is not yet a public release. The previous internal version remains the reference for the originally audited project.
+This candidate is not yet a public release.
+
+## 0.6.0 development candidate
+
+- Introduce a shared project dependency analysis before identifier and path transformations, with bounded PHP and JavaScript flow inference.
+- Infer supported local PHP/JS dictionary relationships, finite DOM identifier domains, dataset URL dependencies and media-derived path relationships without adding required settings.
+- Protect identified runtime-dependent paths and retain existing fallback guards when inference is incomplete. Keep explicit contracts optional and unchanged.
+- Include automatic evidence in the private report and add independent synthetic full-build, PHP-rendering, browser-behavior and negative regression tests.
+- This is the first bounded analysis increment, not a complete multi-document or arbitrary-language compiler. Dynamic family relocation and broader automatic inference remain open.
+
+## 0.5.2 development
+
+- Keep the native success notification to one line; retain all four feedback lines in the Output channel.
+- Resolve unique local constant string aliases in DOM selectors and ID lookups with the existing bounded AST analysis.
+- Add opt-in, project-relative PHP template and exhaustive dynamic URL scope contracts. Preserve runtime-dependent paths and consumer locations; retain default conservative guards for unaudited code. Report specific global asset blockers.
+
+## 0.5.1 development
+
+- Give the source-integrity fix a distinct extension version to prevent ambiguity when replacing earlier 0.5.0 test packages. Verify the loaded extension version in the VS Code smoke test.
 
 ## 0.5.0 development
+
+- Prevent redundant development CI runs and cancel superseded revisions of the same pull request or branch. Validate and package macOS Intel and ARM64 independently, with explicit target architecture checks.
+
+- Fix source-integrity false positives from timestamp-only metadata changes. Stream SHA-256 for all source files at baseline, preflight and final verification, verify copied bytes against the original baseline, preserve file identity and path guards, and reject real edits even when size and modification time are unchanged.
+
+- Clarify global optimization intensity with Conservative, Balanced and Aggressive labels, grouped under Optimization. Keep the existing JSON key, values, defaults and behavior unchanged.
+
+- Bound PHP attribute analysis to finite output alternatives; retain their exact identifier names and URL targets without suppressing unrelated candidates. Treat unbounded PHP output in quoted attributes as opaque.
+
+- Replace hardcoded nonstandard binary suffixes with explicitly configured additional binary extensions. Existing projects using custom formats must declare their suffixes. Preserve binary bytes and existing path controls.
+- Emit the server encoding reminder only when explicitly precompressed resources are present.
+
+- Preserve independent asset candidates when only a containing file's relocation or script location is unsafe; retain the final static dependency verification and global unknown-consumer guards.
+- Recognize finite root-relative DOM URL assignments, static string DOM arguments, and narrowly bounded PHP literal output and boolean attributes. Add synthetic regression cases; arbitrary PHP and unresolved runtime expressions remain protected.
+
+- Add compact four-line build feedback, aggregate web text by language, and distinguish disabled renaming options from zero transformations in the report.
+- Resolve bounded conditional literal DOM selector and identifier arguments without evaluating their conditions. Unknown branches remain protected.
 
 - Add token-preserving JSON minification and a bounded static string expression evaluator.
 - Add regression cases for static resource references and JSON precision. Full directory relocation and dynamic family analysis remain pending.

@@ -1,15 +1,15 @@
 'use strict';
 const assert=require('node:assert/strict'),vscode=require('vscode'),path=require('node:path'),fs=require('node:fs/promises');
 exports.run=async()=>{
-  const extension=vscode.extensions.getExtension('mebiusagency.crossminify');assert(extension);await extension.activate();
+  const extension=vscode.extensions.getExtension('mebiusagency.crossminify');assert(extension);assert.equal(extension.packageJSON.version,require('../package.json').version,'Unexpected extension version loaded');await extension.activate();
   const commands=await vscode.commands.getCommands(true);assert(commands.includes('crossminify.projectMinify'));assert(commands.includes('crossminify.openSettings'));assert(!vscode.extensions.getExtension('emapco.nu-minify'));
   console.log('CrossMinify host: VS Code '+vscode.version+', Node '+process.version+', '+process.platform+'-'+process.arch);
   // Installed candidate must not contain project fixtures, development code or reports.
   if(process.env.CROSSMINIFY_PACKAGED_SMOKE==='1'){
-    const allowed=new Set(['.vsixmanifest','node_modules','package.json','README.md','CHANGELOG.md','readme.md','changelog.md','LICENSE','LICENSE.md','license','license.md','icon.png','extension.cjs','build.cjs','rename.cjs','assets.cjs','settings.cjs','markup.cjs','php.cjs','engines.cjs','json.cjs','static-paths.cjs','css-math.cjs','svg.cjs','report.cjs','integrity.cjs','script-mode.cjs']);
+    const allowed=new Set(['.vsixmanifest','node_modules','package.json','README.md','CHANGELOG.md','readme.md','changelog.md','LICENSE','LICENSE.md','license','license.md','icon.png','extension.cjs','build.cjs','rename.cjs','assets.cjs','settings.cjs','markup.cjs','php.cjs','engines.cjs','json.cjs','static-paths.cjs','css-math.cjs','svg.cjs','report.cjs','integrity.cjs','script-mode.cjs','analysis.cjs','flow.cjs']);
     const entries=await fs.readdir(extension.extensionPath);
     assert.deepEqual(entries.filter(name=>!allowed.has(name)),[],'Unexpected top-level packaged files');
-    for(const name of ['build.cjs','extension.cjs','report.cjs','settings.cjs','node_modules'])assert(entries.includes(name),'Missing package entry: '+name);
+    for(const name of ['build.cjs','extension.cjs','report.cjs','settings.cjs','analysis.cjs','flow.cjs','node_modules'])assert(entries.includes(name),'Missing package entry: '+name);
   }
   const root=vscode.workspace.workspaceFolders[0].uri.fsPath;
   const source='<!doctype html><html><body><div class="testPanel">Hello</div></body></html>';

@@ -34,7 +34,7 @@ test('build report measures actual exported byte sizes, path and content changes
   assert.equal(r.summary.files,3);assert.equal(r.summary.pathChanged,1);assert.equal(r.summary.byType.bin.contentChanged,0);assert.equal(r.summary.byType.bin.sourceBytes,4);
   assert.equal(r.summary.outputBytes,r.fileDetails.reduce((sum,f)=>sum+f.outputBytes,0));assert.equal(r.summary.savedBytes,r.summary.sourceBytes-r.summary.outputBytes);
   for(const f of r.fileDetails){assert.equal((await fs.stat(path.join(out,f.target))).size,f.outputBytes);assert.equal((await fs.stat(path.join(root,f.source))).size,f.sourceBytes);}
-  assert.deepEqual(phases,['Scanning source files','Analyzing identifiers and resource paths','Minifying project files','Checking source integrity','Exporting and verifying files']);
+  assert.deepEqual(phases,['Scanning source files','Analyzing project dependencies','Analyzing identifiers and resource paths','Minifying project files','Checking source integrity','Exporting and verifying files']);
 });
 test('binary modifications during analysis fail closed and do not leave output',async t=>{
   const{root,out}=await fixture(t);await fs.writeFile(path.join(root,'index.html'),'<p>Hello</p>');const file=path.join(root,'asset.bin');await fs.writeFile(file,Buffer.from([1,2,3]));
@@ -65,7 +65,7 @@ test('module-only syntax in .js uses module semantics but valid classic scripts 
 });
 
 test('size reporting separates all web text from unchanged heavy resources without cherry-picking',()=>{
-  const {summarizeFiles,notificationText,summaryLines}=require('../report.cjs');
+  const {summarizeFiles,notificationText,summaryLines,successLines}=require('../report.cjs');
   const summary=summarizeFiles([
     {type:'js',sourceBytes:1000,outputBytes:200,contentChanged:true,pathChanged:false},
     {type:'css',sourceBytes:1000,outputBytes:1000,contentChanged:false,pathChanged:false},
@@ -82,7 +82,8 @@ test('size reporting separates all web text from unchanged heavy resources witho
   assert.equal(summary.webText.sourceBytes+summary.otherFiles.sourceBytes,summary.sourceBytes);
   assert.equal(summary.webText.outputBytes+summary.otherFiles.outputBytes,summary.outputBytes);
   const r={summary,renamed:0,skipped:[],skippedFiles:{},omitted:[],excluded:[],resourceDependencies:[],notes:[]};
-  assert.match(notificationText(r),/Web text: 38\.1% smaller \| Entire project: 0\.7% smaller/);
+  assert.equal(notificationText(r),'✅ Successfully CrossMinified');
+  assert.deepEqual(successLines(r),['✅ Successfully CrossMinified','📉 38.1% minification (CSS 0%, JS 80%, SVG 0%)','🔒 0 identifiers obfuscated','🏷️ 0 files renamed']);
   assert(summaryLines(r).some(line=>line.includes('Other files')&&line.includes('unchanged')));
   assert(summaryLines(r).some(line=>line.includes('CSS:')&&line.includes('unchanged')));
 });
@@ -94,4 +95,62 @@ test('size reporting distinguishes growth, tiny reductions, empty categories and
   assert.equal(sizeChange(summarizeFiles([{type:'js',sourceBytes:1000000,outputBytes:999999}])),'<0.1% smaller');
   assert.equal(sizeChange(summarizeFiles([{type:'js',sourceBytes:0,outputBytes:1}])),'size increased from 0 bytes');
   assert.equal(sizeChange(summarizeFiles([{type:'js',sourceBytes:12,outputBytes:12}])),'unchanged');
+});
+
+test('compact feedback distinguishes disabled options and aggregates HTML and JS variants',()=>{
+  const {summarizeFiles,successLines}=require('../report.cjs');
+  const summary=summarizeFiles([{type:'htm',sourceBytes:100,outputBytes:50},{type:'html',sourceBytes:100,outputBytes:70},{type:'mjs',sourceBytes:100,outputBytes:20},{type:'cjs',sourceBytes:100,outputBytes:40}]);
+  assert.deepEqual(successLines({summary,renamed:0,renamedFiles:0,features:{identifiers:false,fileRenaming:false}}),['✅ Successfully CrossMinified','📉 55.0% minification (HTML 40%, JS 70%)','🔒 0 identifiers obfuscated (disabled)','🏷️ 0 files renamed (disabled)']);
+});
+
+test('custom binary formats are opt-in, byte-preserving and follow binary path settings',async t=>{
+  const {root,out}=await fixture(t);t.after(()=>Promise.all(['-custom','-retained'].map(s=>fs.rm(out+s,{recursive:true,force:true}))));await fs.mkdir(path.join(root,'media'));
+  const bytes=Buffer.from([0,2,128,255]);await fs.writeFile(path.join(root,'media','geometry.mesh'),bytes);
+  await fs.writeFile(path.join(root,'index.html'),'<object data="media/geometry.mesh"></object>');
+  const settings={css:{},js:{},html:{},cross:{layout:'flat',autoPrivateAssets:true,enableIdentifiers:true}};
+  const baseline=await build(root,out,passthrough,settings);assert(baseline.excluded.some(p=>p.endsWith('geometry.mesh')));assert(!baseline.fileMap['media/geometry.mesh']);
+  const enabled=await build(root,out+'-custom',passthrough,{...settings,cross:{...settings.cross,additionalBinaryExtensions:['.mesh']}});
+  const target=enabled.fileMap['media/geometry.mesh'];assert(target,JSON.stringify(enabled.skippedFiles));assert.deepEqual(await fs.readFile(path.join(out+'-custom',target)),bytes);
+  assert((await fs.readFile(path.join(out+'-custom','index.html'),'utf8')).includes(target));
+  const retained=await build(root,out+'-retained',passthrough,{...settings,cross:{...settings.cross,additionalBinaryExtensions:['.mesh'],assetTypes:{binary:false}}});
+  assert(!retained.fileMap['media/geometry.mesh']);assert.deepEqual(await fs.readFile(path.join(out+'-retained','media','geometry.mesh')),bytes);
+});
+
+test('timestamp-only changes to text and binary files during build do not cancel export',async t=>{
+  const {root,out}=await fixture(t),page=path.join(root,'index.php'),font=path.join(root,'font.woff2');
+  const html='<!doctype html><html><body>Example</body></html>',bytes=Buffer.from([1,2,3,4]);
+  await fs.writeFile(page,html);await fs.writeFile(font,bytes);
+  const old=new Date('2001-01-01T00:00:00Z'),later=new Date('2002-01-01T00:00:00Z');
+  const touch=async time=>{for(const file of [page,font])await fs.utimes(file,time,time);};
+  const r=await build(root,out,{...passthrough,htmlMinify:async s=>{await touch(old);return s;}},{css:{},js:{},html:{}},()=>{},phase=>{
+    if(phase==='Exporting and verifying files')for(const file of [page,font])require('node:fs').utimesSync(file,later,later);
+  });
+  assert.equal(r.files,2);assert.equal(await fs.readFile(path.join(out,'index.php'),'utf8'),html);
+  assert.deepEqual(await fs.readFile(path.join(out,'font.woff2')),bytes);
+  assert.deepEqual(await fs.readFile(font),bytes);assert.equal(await fs.readFile(page,'utf8'),html);
+});
+test('same-size content edits with restored mtime still cancel build',async t=>{
+  const {root,out}=await fixture(t),file=path.join(root,'asset.bin');
+  await fs.writeFile(path.join(root,'index.html'),'<p>Hello</p>');await fs.writeFile(file,Buffer.from([1,2,3]));
+  const time=new Date('2001-01-01T00:00:00Z');await fs.utimes(file,time,time);
+  await assert.rejects(build(root,out,{...passthrough,htmlMinify:async s=>{await fs.writeFile(file,Buffer.from([4,5,6]));await fs.utimes(file,time,time);return s;}},{css:{},js:{},html:{}}),/SHA-256 content mismatch/);
+  await assert.rejects(fs.stat(out),/ENOENT/);
+});
+test('a same-size edit after preflight is rejected and partial export removed',async t=>{
+  const {root,out}=await fixture(t),file=path.join(root,'asset.bin');
+  await fs.writeFile(path.join(root,'index.html'),'<p>Hello</p>');await fs.writeFile(file,Buffer.from([1,2,3]));
+  await assert.rejects(build(root,out,passthrough,{css:{},js:{},html:{}},()=>{},phase=>{
+    if(phase==='Exporting and verifying files')require('node:fs').writeFileSync(file,Buffer.from([4,5,6]));
+  }),/Source changed during build|Copied resource integrity check failed/);
+  await assert.rejects(fs.stat(out),/ENOENT/);
+});
+test('source integrity full verification detects same-size changes regardless of timestamp hints',async t=>{
+  const fixtureRoot=(await fixture(t)).root,root=await fs.realpath(fixtureRoot),file=path.join(root,'asset.bin'),{snapshot,verifySnapshot}=require('../integrity.cjs');
+  await fs.writeFile(file,Buffer.from([1,2,3]));const before=await snapshot(file,root);
+  const nextTime=new Date('2003-01-01T00:00:00Z');await fs.utimes(file,nextTime,nextTime);
+  await verifySnapshot(file,root,before,{full:false});await verifySnapshot(file,root,before);
+  await fs.writeFile(file,Buffer.from([9,8,7]));const stat=await fs.lstat(file,{bigint:true});
+  // Simulate filesystem timestamp hints that failed to expose a content edit.
+  before.mtime=stat.mtimeNs;before.ctime=stat.ctimeNs;
+  await assert.rejects(verifySnapshot(file,root,before),/SHA-256 content mismatch/);
 });

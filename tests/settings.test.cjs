@@ -50,3 +50,31 @@ test('native enum labels distinguish global profile inheritance from explicit ov
   const explicit=readSettings(config({profile:'advanced','javascript.compression':'standard','css.optimization':'standard'}));
   assert.equal(explicit.js.compress.passes,1);assert.equal(explicit.css.level[2],false);
 });
+
+test('additional binary formats require explicit normalized suffixes',()=>{
+  assert.deepEqual(readSettings(config({})).cross.additionalBinaryExtensions,[]);
+  assert.deepEqual(readSettings(config({'assets.additionalBinaryExtensions':['.DAT','.dat','.mesh','.bin']})).cross.additionalBinaryExtensions,['.dat','.mesh']);
+  for(const ext of ['dat','.php','.json','.env','.ts','../dat','.map'])assert.throws(()=>readSettings(config({'assets.additionalBinaryExtensions':[ext]})),/additionalBinaryExtensions/);
+});
+
+test('optimization profile labels describe compression intensity without changing existing settings',()=>{
+  const groups=require('../package.json').contributes.configuration;
+  const field=groups.find(g=>g.title==='Optimization').properties['crossminify.profile'];
+  assert.deepEqual(field.enum,['safe','balanced','advanced']);
+  assert.deepEqual(field.enumItemLabels,['Conservative','Balanced','Aggressive']);
+  assert.equal(field.default,'balanced');
+  assert.equal(field.scope,'resource');
+  for(const [profile,passes] of [['safe',1],['balanced',1],['advanced',3]]){
+    const s=readSettings(config({profile}));assert.equal(s.profile,profile);assert.equal(s.js.compress.passes,passes);assert.equal(s.cross.enableIdentifiers,true);assert.equal(s.cross.fileRenamingEnabled,false);
+  }
+  assert(groups.some(g=>g.title==='Advanced'));
+});
+
+test('dynamic resource and PHP template contracts are explicit and use validated project-relative patterns',()=>{
+  const empty=readSettings(config({})).cross;
+  assert.equal(empty.trustedPhpTemplates,undefined);assert.equal(empty.dynamicAssetPaths,undefined);
+  const options={trustedPhpTemplates:['views/**/*.php'],dynamicAssetPaths:['media/**']};
+  const s=readSettings(config({options})).cross;
+  assert.deepEqual(s.trustedPhpTemplates,options.trustedPhpTemplates);assert.deepEqual(s.dynamicAssetPaths,options.dynamicAssetPaths);
+  for(const key of Object.keys(options))assert.throws(()=>readSettings(config({options:{[key]:['../outside']}})),/Invalid/);
+});
