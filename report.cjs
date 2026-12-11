@@ -29,10 +29,32 @@ function sizeChange(s,digits=1){
   const percent=Number(rounded)===0?'<'+(10**-digits).toFixed(digits):rounded;
   return percent+'% '+(s.savedBytes>0?'smaller':'larger');
 }
-function notificationText(report){
-  const s=report.summary;
-  return 'CrossMinify: '+n(s.files)+' files exported. Web text: '+sizeChange(s.webText)+' | Entire project: '+sizeChange(s)+'. Review the build before deployment.';
+// Compact feedback, independent from the detailed diagnostic report.
+const formatGroups=[['HTML',['html','htm']],['PHP',['php']],['CSS',['css']],['JS',['js','mjs','cjs']],['JSON',['json']],['SVG',['svg']]];
+function percent(group,digits){
+  if(!group.sourceBytes)return group.outputBytes?'n/a':(0).toFixed(digits)+'%';
+  const reduction=100*(group.sourceBytes-group.outputBytes)/group.sourceBytes;
+  const rounded=Math.abs(reduction).toFixed(digits);
+  return (reduction<0?'-':'')+rounded+'%';
 }
+function successLines(report){
+  const s=report.summary;
+  const breakdown=formatGroups.flatMap(([label,types])=>{
+    const groups=types.map(type=>s.byType[type]).filter(Boolean);
+    if(!groups.length)return [];
+    const group=groups.reduce((sum,g)=>({sourceBytes:sum.sourceBytes+g.sourceBytes,outputBytes:sum.outputBytes+g.outputBytes}),{sourceBytes:0,outputBytes:0});
+    return [label+' '+percent(group,0)];
+  });
+  const minification=s.webText.files?percent(s.webText,1)+' minification':'No minifiable files';
+  const disabled=(key)=>report.features?.[key]===false?' (disabled)':'';
+  return [
+    '✅ Successfully CrossMinified',
+    '📉 '+minification+(breakdown.length?' ('+breakdown.join(', ')+')':''),
+    '🔒 '+n(report.renamed??0)+' identifiers obfuscated'+disabled('identifiers'),
+    '🏷️ '+n(report.renamedFiles??0)+' files renamed'+disabled('fileRenaming')
+  ];
+}
+function notificationText(report){return successLines(report).join('\n');}
 function summaryLines(report){
   const s=report.summary;
   const size=(label,g)=>label+': '+n(g.sourceBytes)+' to '+n(g.outputBytes)+' bytes ('+sizeChange(g,2)+', '+n(g.files)+' files)';
@@ -57,4 +79,4 @@ function summaryLines(report){
     'Review preserved names, excluded inputs and notes before deploying. Static analysis does not prove complete behavioral equivalence.'
   ];return lines;
 }
-module.exports={summarizeFiles,summaryLines,notificationText,sizeChange};
+module.exports={summarizeFiles,summaryLines,successLines,notificationText,sizeChange};
