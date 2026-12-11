@@ -31,7 +31,7 @@ async function main() {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'crossminify-benchmark-'));
   try {
     const runs = [], formats = Object.create(null);
-    let firstManifest, firstSources, summary;
+    let firstManifest, firstSources, firstEntries, summary;
     for (let iteration = 0; iteration < 4; iteration++) {
       const output = path.join(temp, String(iteration));
       const cpuStart = process.cpuUsage();
@@ -51,23 +51,32 @@ async function main() {
         manifest.push([entry.target, afterHash]);
         if (!webText.test(entry.type)) {
           assert.equal(afterHash, beforeHash, 'A non-web-text resource changed bytes');
-        } else if (iteration === 0) {
-          const type = /^(?:mjs|cjs)$/.test(entry.type) ? 'js' : entry.type === 'htm' ? 'html' : entry.type;
-          const sizes = formats[type] ??= {before: empty(), after: empty()};
-          measureBytes(sizes.before, before);
-          measureBytes(sizes.after, after);
         }
       }
       if (iteration === 0) {
         firstManifest = manifest;
         firstSources = sources;
+        firstEntries = report.fileDetails;
         summary = {files: report.files, identifiers: report.renamed, renamedFiles: report.renamedFiles,
           webText: report.summary.webText, total: report.summary.total};
       } else {
         assert.deepEqual(manifest, firstManifest, 'Export paths or bytes varied between runs');
         assert.deepEqual(sources, firstSources, 'Source paths or bytes varied between runs');
       }
-      await fs.rm(output, {recursive: true});
+      if (iteration !== 0) await fs.rm(output, {recursive: true});
+    }
+    // Measure compression after timing and RSS sampling so Brotli's working
+    // memory and CPU cannot influence subsequent build measurements.
+    for (const entry of firstEntries) {
+      if (!webText.test(entry.type)) continue;
+      const type = /^(?:mjs|cjs)$/.test(entry.type) ? 'js' : entry.type === 'htm' ? 'html' : entry.type;
+      const sizes = formats[type] ??= {before: empty(), after: empty()};
+      const [before, after] = await Promise.all([
+        fs.readFile(path.join(source, entry.source)),
+        fs.readFile(path.join(temp, '0', entry.target))
+      ]);
+      measureBytes(sizes.before, before);
+      measureBytes(sizes.after, after);
     }
     const warm = runs.slice(1);
     console.log(JSON.stringify({
