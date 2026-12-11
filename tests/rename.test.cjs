@@ -87,3 +87,12 @@ test('directory family relocation is atomic when an asset category is preserved'
 test('automatic renaming respects excluded server configuration as well as included configuration',()=>{
  const f=new Map([['index.html','<img src="assets/cover.png">']]);assert.equal(renameAssets(f,[...f.keys(),'assets/cover.png'],{autoPrivateAssets:true,excludedPaths:['web.config']}).map.size,0);
 });
+
+test('finite conditional DOM strings are rewritten without evaluating the condition',()=>{
+  const f=new Map([['index.html','<div id="firstPanel" class="activeCard"></div><div id="secondPanel" class="idleCard"></div>'],['style.css','.activeCard{color:red}.idleCard{color:blue}#firstPanel,#secondPanel{display:block}'],['main.js','document.querySelector(check() ? ".activeCard" : ".idleCard");document.getElementById(check() ? "firstPanel" : "secondPanel");']]);
+  const r=rename(f);for(const name of ['activeCard','idleCard','firstPanel','secondPanel'])assert(r.map.has(name),name);
+  assert(r.files.get('main.js').includes('check() ? ".'+r.map.get('activeCard')+'" : ".'+r.map.get('idleCard')+'"'));
+  assert(r.files.get('main.js').includes('check() ? "'+r.map.get('firstPanel')+'" : "'+r.map.get('secondPanel')+'"'));
+  f.set('main.js','document.querySelector(check() ? ".activeCard" : unknown());');
+  const guarded=rename(f);assert(!guarded.map.has('activeCard'));assert(!guarded.map.has('idleCard'));
+});
