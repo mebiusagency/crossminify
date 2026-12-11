@@ -144,7 +144,7 @@ test('a same-size edit after preflight is rejected and partial export removed',a
   await assert.rejects(fs.stat(out),/ENOENT/);
 });
 test('source integrity full verification detects same-size changes regardless of timestamp hints',async t=>{
-  const {root}=await fixture(t),file=path.join(root,'asset.bin'),{snapshot,verifySnapshot}=require('../integrity.cjs');
+  const fixtureRoot=(await fixture(t)).root,root=await fs.realpath(fixtureRoot),file=path.join(root,'asset.bin'),{snapshot,verifySnapshot}=require('../integrity.cjs');
   await fs.writeFile(file,Buffer.from([1,2,3]));const before=await snapshot(file,root);
   const nextTime=new Date('2003-01-01T00:00:00Z');await fs.utimes(file,nextTime,nextTime);
   await verifySnapshot(file,root,before,{full:false});await verifySnapshot(file,root,before);
