@@ -1,12 +1,34 @@
 'use strict';
+const {AsyncLocalStorage}=require('node:async_hooks');
 const {edits}=require('./markup.cjs');
+const analysisContext=new AsyncLocalStorage();
+async function withPhpAnalysis(run){
+  const cache={trees:new Map(),spans:new Map()};
+  try{return await analysisContext.run(cache,run);}
+  finally{cache.trees.clear();cache.spans.clear();}
+}
 // Parser-backed source spans. No user PHP is executed, emitted, or regenerated.
 function parsePHP(source){
+  const trees=analysisContext.getStore()?.trees;
+  if(trees?.has(source))return trees.get(source);
   const Engine=require('php-parser');
-  return new Engine({parser:{suppressErrors:false,extractDoc:true},ast:{withPositions:true,withSource:true}}).parseCode(source,'template.php');
+  const tree=new Engine({parser:{suppressErrors:false,extractDoc:true},ast:{withPositions:true,withSource:true}}).parseCode(source,'template.php');
+  trees?.set(source,tree);
+  return tree;
 }
 function walkPHP(root,fn){
-  const stack=[root],seen=new Set();while(stack.length){const n=stack.pop();if(!n||typeof n!=='object'||seen.has(n))continue;seen.add(n);if(Array.isArray(n)){stack.push(...n);continue;}if(typeof n.kind==='string')fn(n);for(const [k,v] of Object.entries(n))if(k!=='loc'&&v&&typeof v==='object')stack.push(v);}
+  const stack=[[root,null]],seen=new Set();
+  while(stack.length){
+    const [node,parent]=stack.pop();
+    if(!node||typeof node!=='object'||seen.has(node))continue;
+    seen.add(node);
+    if(Array.isArray(node)){
+      for(const child of node)stack.push([child,parent]);
+      continue;
+    }
+    if(typeof node.kind==='string')fn(node,parent);
+    for(const [key,value] of Object.entries(node))if(key!=='loc'&&value&&typeof value==='object')stack.push([value,node]);
+  }
 }
 function phpKeys(source,map,bindings=[],onUnknown=()=>{}){
   const names=new Set(bindings.map(n=>n.replace(/^\$/,'')));if(!names.size)return source;
@@ -27,6 +49,8 @@ function phpTokens(source){
   return tokens;
 }
 function phpInstructionSpans(source){
+  const cache=analysisContext.getStore()?.spans;
+  if(cache?.has(source))return cache.get(source);
   const spans=[];
   let start=null;
   for(const token of phpTokens(source)){
@@ -38,6 +62,7 @@ function phpInstructionSpans(source){
     }
   }
   if(start!==null)spans.push({start,end:source.length,consumedEnd:source.length});
+  cache?.set(source,spans);
   return spans;
 }
 function maskPhpInstructions(source){
@@ -63,6 +88,41 @@ function maskPhpInstructions(source){
 }
 const significant=tokens=>JSON.stringify(tokens.filter(t=>t.type!=='T_WHITESPACE').map(t=>[t.type,t.value]));
 function locationSensitivePHP(source){return /\b(?:__LINE__|__COMPILER_HALT_OFFSET__|__halt_compiler)\b/i.test(source);}
+function privatePhpArrayKeys(source,assignment,references,keepNames){
+  if(assignment.right?.kind!=='array')return [];
+  function keyToken(key){
+    if(key?.kind!=='string'||!/^[A-Za-z_][\w-]*$/.test(key.value))return null;
+    const start=key.loc?.start?.offset,end=key.loc?.end?.offset,raw=source.slice(start,end);
+    if(raw.slice(1,-1)!==key.value||!/^(['"])[A-Za-z_][\w-]*\1$/.test(raw))return null;
+    return {start,end,quote:raw[0],value:key.value};
+  }
+  const props=new Map(),reads=new Map();
+  for(const entry of assignment.right.items){
+    const key=keyToken(entry?.key);
+    if(!key||entry.unpack||entry.byRef||props.has(key.value))return [];
+    props.set(key.value,key);
+  }
+  for(const reference of references){
+    if(reference.start===assignment.left.loc.start.offset)continue;
+    const access=reference.parent;
+    if(access?.kind!=='offsetlookup'||access.what.loc.start.offset!==reference.start)return [];
+    const key=keyToken(access.offset);
+    if(!key||!props.has(key.value))return [];
+    const tokens=reads.get(key.value)||[];
+    tokens.push(key);reads.set(key.value,tokens);
+  }
+  const plans=[];
+  let counter=0;
+  for(const [name,tokens] of reads){
+    if(keepNames.has(name))continue;
+    let replacement;
+    do{replacement='m'+(counter++).toString(36);}while(props.has(replacement)||keepNames.has(replacement));
+    if(replacement.length>=name.length)continue;
+    const changes=[props.get(name),...tokens].map(({start,end,quote})=>[start,end,quote+replacement+quote]);
+    plans.push({original:name,replacement,changes});
+  }
+  return plans;
+}
 function obfuscatePhpLocals(source,keepNames){
   if(!/\bfunction\b/i.test(source)||locationSensitivePHP(source))return {source,mappings:[]};
   let ast;
@@ -84,11 +144,11 @@ function obfuscatePhpLocals(source,keepNames){
       const expression=statement.kind==='expressionstatement'?statement.expression:statement;
       if(expression.kind==='assign'&&expression.operator==='='){
         const name=simpleName(expression.left);
-        if(name&&!assignments.has(name))assignments.set(name,statement.loc.end.offset);
+        if(name&&!assignments.has(name))assignments.set(name,{expression,end:statement.loc.end.offset});
       }
     }
     if(!assignments.size)return;
-    walkPHP(scope.body,node=>{
+    walkPHP(scope.body,(node,parent)=>{
       if(scopeKinds.has(node.kind)||opaqueKinds.has(node.kind))opaque=true;
       if(node.kind==='string'&&reflective.has(node.value.split('\\').at(-1).toLowerCase()))opaque=true;
       if(node.kind==='call'){
@@ -106,20 +166,26 @@ function obfuscatePhpLocals(source,keepNames){
       const start=node.loc?.start?.offset,end=node.loc?.end?.offset;
       if(source.slice(start,end)!=='$'+name){ineligible.add(name);return;}
       const refs=occurrences.get(name)||[];
-      refs.push([start,end]);occurrences.set(name,refs);
+      refs.push({start,end,parent});occurrences.set(name,refs);
     });
     if(opaque)return;
     const occupied=new Set([...parameters,...occurrences.keys(),...ineligible,...implicit]);
     let counter=0;
-    for(const [name,assigned] of assignments){
+    for(const [name,assignment] of assignments){
       const refs=occurrences.get(name);
       if(!refs||refs.length<2||parameters.has(name)||implicit.has(name)||ineligible.has(name)||
-        keepNames.has(name)||keepNames.has('$'+name)||refs.filter(([start])=>start<assigned).length!==1)continue;
+        refs.filter(({start})=>start<assignment.end).length!==1)continue;
+      const location={binding:scope.name.name,bindingOffset:assignment.expression.left.loc.start.offset};
+      for(const plan of privatePhpArrayKeys(source,assignment.expression,refs,keepNames)){
+        changes.push(...plan.changes);
+        mappings.push({kind:'php-array-key',...location,original:plan.original,replacement:plan.replacement});
+      }
+      if(keepNames.has(name)||keepNames.has('$'+name))continue;
       let next;
       do{next='m'+(counter++).toString(36);}while(occupied.has(next)||keepNames.has(next)||keepNames.has('$'+next));
       if(next.length>=name.length)continue;
-      for(const [start,end] of refs)changes.push([start,end,'$'+next]);
-      mappings.push({kind:'php-local',binding:scope.name.name,bindingOffset:scope.loc.start.offset,original:'$'+name,replacement:'$'+next});
+      for(const {start,end} of refs)changes.push([start,end,'$'+next]);
+      mappings.push({kind:'php-local',...location,original:'$'+name,replacement:'$'+next});
     }
   });
   if(!changes.length)return {source,mappings:[]};
@@ -148,4 +214,4 @@ function minifyPHP(source,onNote=()=>{}){
     parsePHP(output);return output;
   }catch(e){onNote('PHP instructions preserved: '+e.message);return source;}
 }
-module.exports={phpKeys,parsePHP,walkPHP,phpTokens,phpInstructionSpans,maskPhpInstructions,minifyPHP,locationSensitivePHP,obfuscatePhpLocals};
+module.exports={phpKeys,parsePHP,walkPHP,phpTokens,phpInstructionSpans,maskPhpInstructions,minifyPHP,locationSensitivePHP,obfuscatePhpLocals,withPhpAnalysis};

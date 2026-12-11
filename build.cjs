@@ -5,7 +5,7 @@ const {renameAssets,normalizeBinaryExtensions}=require('./assets.cjs');
 const {scanMarkup,edits}=require('./markup.cjs');
 const {analyzeProject}=require('./analysis.cjs');
 const {privateObjectKeys}=require('./flow.cjs');
-const {phpKeys,minifyPHP,phpInstructionSpans,maskPhpInstructions,locationSensitivePHP,obfuscatePhpLocals}=require('./php.cjs'),{minifyJSON}=require('./json.cjs'),{minifyCss,whitespaceSelectors}=require('./css-fidelity.cjs'),{minifySVG}=require('./svg.cjs');
+const {phpKeys,minifyPHP,phpInstructionSpans,maskPhpInstructions,locationSensitivePHP,obfuscatePhpLocals,withPhpAnalysis}=require('./php.cjs'),{minifyJSON}=require('./json.cjs'),{minifyCss,whitespaceSelectors}=require('./css-fidelity.cjs'),{minifySVG}=require('./svg.cjs');
 const postcss=require('postcss'), valueParser=require('postcss-value-parser');
 const {snapshot,verifySnapshot,digest}=require('./integrity.cjs'),{summarizeFiles}=require('./report.cjs'),{requiresModule}=require('./script-mode.cjs');
 function cssUrls(s){const out=[];const ast=postcss.parse(s,{map:false});const read=(value,isImport=false)=>{const v=valueParser(value);v.walk(n=>{if(n.type==='function'&&n.value.toLowerCase()==='url'){const a=n.nodes.filter(x=>x.type!=='space'&&x.type!=='comment');out.push(a.length===1?a[0].value:valueParser.stringify(a));return false;}});if(isImport){const n=v.nodes.find(x=>x.type!=='space'&&x.type!=='comment');if(n?.type==='string')out.push(n.value);}};ast.walkDecls(d=>read(d.value));ast.walkAtRules('import',n=>read(n.params,true));return new Set(out);}
@@ -99,7 +99,10 @@ function rewriteScopedIdentifiers(files,cross,globalMap){
   return mappings;
 }
 
-async function build(root,out,engines,settings,log=()=>{},progress=()=>{}){
+function build(root,out,engines,settings,log,progress){
+  return withPhpAnalysis(()=>buildProject(root,out,engines,settings,log,progress));
+}
+async function buildProject(root,out,engines,settings,log=()=>{},progress=()=>{}){
   const started=Date.now();progress('Scanning source files');
   root=path.resolve(root);out=path.resolve(out);const outputRelative=path.relative(root,out);if(!outputRelative||(!outputRelative.startsWith('..'+path.sep)&&outputRelative!=='..'&&!path.isAbsolute(outputRelative)))throw Error('Output must be outside the source directory.');
   // Resolve the output parent to prevent a symlink from bypassing the source boundary.

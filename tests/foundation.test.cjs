@@ -101,6 +101,33 @@ test('PHP private locals retain public parameters, interpolation and reflective 
     assert.equal(run(out),run(root));
   }
 });
+test('PHP private associative keys follow literal accesses without changing escaping arrays',async t=>{
+  const source=`<?php
+    function render() {
+      $captions = ['privateHeading' => 'Title', 'keepDescription' => 'Description'];
+      return $captions["privateHeading"] . $captions['keepDescription'];
+    }
+    function exportArray() {
+      $captions = ['exportedHeading' => 'Title'];
+      return $captions;
+    }
+    function selectCaption($key) {
+      $captions = ['dynamicHeading' => 'Title'];
+      return $captions[$key];
+    }
+    echo json_encode([render(), exportArray(), selectCaption('dynamicHeading')]);`;
+  const {root,out}=await fixture(t,new Map([['index.php',source]]));
+  const report=await build(root,out,require('../engines.cjs'),{...settings,cross:{keepIdentifiers:['keepDescription']}});
+  const candidate=await fs.readFile(path.join(out,'index.php'),'utf8');
+  const keys=report.scopedIdentifiers.filter(entry=>entry.kind==='php-array-key');
+  assert.deepEqual(keys.map(entry=>entry.original),['privateHeading']);
+  assert(!candidate.includes('privateHeading'));
+  for(const name of ['keepDescription','exportedHeading','dynamicHeading'])assert(candidate.includes(name));
+  if(process.env.REQUIRE_PHP==='1'){
+    const run=dir=>require('node:child_process').execFileSync('php',[path.join(dir,'index.php')],{encoding:'utf8'});
+    assert.equal(run(out),run(root));
+  }
+});
 test('scope identities distinguish shadowed variables and writes',()=>{
  const ast=require('acorn').parse('const key="outer"; function read(key){return key;} let state=1;state++;console.log(key);',{ecmaVersion:'latest',sourceType:'module'});const x=lexical(ast),keys=x.bindings.filter(b=>b.token.name==='key');assert.equal(keys.length,2);assert(keys.every(b=>b.refs.length===1&&x.resolve(b.refs[0])===b));assert(keys.every(b=>!b.written));assert(x.bindings.find(b=>b.token.name==='state').written);
 });

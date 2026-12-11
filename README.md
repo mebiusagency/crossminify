@@ -59,6 +59,8 @@ JavaScript also shortens properties of local object literals when their bindings
 
 PHP can shorten local variables initialized by a direct assignment in a named function or method. Parameter names, including those used by named arguments, remain available. Functions with recognized reflection, dynamic variable names, includes or capturing closures keep their locals.
 
+Associative array literals can also use shorter top-level keys when a local array is accessed only through known string offsets. Returned arrays, dynamic lookups and externally consumed keys keep their spelling.
+
 ### Project layout
 
 | Mode | Result |
