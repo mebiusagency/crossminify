@@ -82,7 +82,7 @@ test('size reporting separates all web text from unchanged heavy resources witho
   assert.equal(summary.webText.sourceBytes+summary.otherFiles.sourceBytes,summary.sourceBytes);
   assert.equal(summary.webText.outputBytes+summary.otherFiles.outputBytes,summary.outputBytes);
   const r={summary,renamed:0,skipped:[],skippedFiles:{},omitted:[],excluded:[],resourceDependencies:[],notes:[]};
-  assert.match(notificationText(r),/Web text: 38\.1% smaller \| Entire project: 0\.7% smaller/);
+  assert.equal(notificationText(r),['✅ Successfully CrossMinified','📉 38.1% minification (CSS 0%, JS 80%, SVG 0%)','🔒 0 identifiers obfuscated','🏷️ 0 files renamed'].join('\n'));
   assert(summaryLines(r).some(line=>line.includes('Other files')&&line.includes('unchanged')));
   assert(summaryLines(r).some(line=>line.includes('CSS:')&&line.includes('unchanged')));
 });
@@ -94,4 +94,10 @@ test('size reporting distinguishes growth, tiny reductions, empty categories and
   assert.equal(sizeChange(summarizeFiles([{type:'js',sourceBytes:1000000,outputBytes:999999}])),'<0.1% smaller');
   assert.equal(sizeChange(summarizeFiles([{type:'js',sourceBytes:0,outputBytes:1}])),'size increased from 0 bytes');
   assert.equal(sizeChange(summarizeFiles([{type:'js',sourceBytes:12,outputBytes:12}])),'unchanged');
+});
+
+test('compact feedback distinguishes disabled options and aggregates HTML and JS variants',()=>{
+  const {summarizeFiles,successLines}=require('../report.cjs');
+  const summary=summarizeFiles([{type:'htm',sourceBytes:100,outputBytes:50},{type:'html',sourceBytes:100,outputBytes:70},{type:'mjs',sourceBytes:100,outputBytes:20},{type:'cjs',sourceBytes:100,outputBytes:40}]);
+  assert.deepEqual(successLines({summary,renamed:0,renamedFiles:0,features:{identifiers:false,fileRenaming:false}}),['✅ Successfully CrossMinified','📉 55.0% minification (HTML 40%, JS 70%)','🔒 0 identifiers obfuscated (disabled)','🏷️ 0 files renamed (disabled)']);
 });
