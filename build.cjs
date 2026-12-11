@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('node:fs/promises'), path=require('node:path');
 const {rename}=require('./rename.cjs'),{preserveMatcher}=require('./settings.cjs');
-const {renameAssets}=require('./assets.cjs');
+const {renameAssets,normalizeBinaryExtensions}=require('./assets.cjs');
 const {scanMarkup}=require('./markup.cjs');
 const {phpKeys}=require('./php.cjs'),{minifyJSON}=require('./json.cjs'),{compactMathCustomProperties}=require('./css-math.cjs'),{minifySVG}=require('./svg.cjs');
 const postcss=require('postcss'), valueParser=require('postcss-value-parser');
@@ -16,7 +16,7 @@ function canonicalCssUrl(value){
 }
 function verifyCssUrls(before,after,p){const a=new Set([...cssUrls(before)].map(canonicalCssUrl)),b=new Set([...cssUrls(after)].map(canonicalCssUrl));if(a.size!==b.size||[...a].some(x=>!b.has(x)))throw Error(p+': CSS URLs changed; build cancelled. Missing: '+JSON.stringify([...a].filter(x=>!b.has(x)))+'; unexpected: '+JSON.stringify([...b].filter(x=>!a.has(x))));}
 const codeExt=new Set(['.css','.js','.mjs','.cjs','.html','.htm','.php']);
-const assetExt=new Set(['.svg','.png','.jpg','.jpeg','.webp','.avif','.gif','.ico','.woff','.woff2','.ttf','.otf','.mp4','.webm','.ogv','.mp3','.ogg','.wav','.bin','.kgl','.kgl1','.gz','.br','.json','.xml','.txt','.pdf','.webmanifest']);
+const assetExt=new Set(['.svg','.png','.jpg','.jpeg','.webp','.avif','.gif','.ico','.woff','.woff2','.ttf','.otf','.mp4','.webm','.ogv','.mp3','.ogg','.wav','.bin','.gz','.br','.json','.xml','.txt','.pdf','.webmanifest']);
 const auditExt=new Set(['.svg','.json','.xml','.txt','.webmanifest']);
 const denyNames=new Set(['package.json','package-lock.json','composer.json','composer.lock','readme.txt','license.txt','changelog.txt','debug.log']);
 const publicNames=new Set(['.htaccess','.well-known']);
@@ -24,7 +24,7 @@ const suffix=p=>path.extname(p).toLowerCase();
 const copy=v=>JSON.parse(JSON.stringify(v??{}));
 function substitute(v,root){if(typeof v==='string')return v.replaceAll('${workspaceRoot}',root).replaceAll('${workspaceFolder}',root);if(Array.isArray(v))return v.map(x=>substitute(x,root));if(v&&typeof v==='object')return Object.fromEntries(Object.entries(v).map(([k,x])=>[k,substitute(x,root)]));return v;}
 const phpBlocks=s=>s.match(/<\?(?!xml\b)[\s\S]*?(?:\?>|$)/gi)??[];
-async function collect(root){const files=[],excluded=[];async function scan(dir){for(const x of (await fs.readdir(dir,{withFileTypes:true})).sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0)){const f=path.join(dir,x.name),rel=path.relative(root,f);if(x.isSymbolicLink()||x.name==='node_modules'||x.name==='vendor'||(x.name.startsWith('.')&&!publicNames.has(x.name))){excluded.push(rel);continue;}if(x.isDirectory()){await scan(f);continue;}if(!x.isFile()){excluded.push(rel);continue;}const e=suffix(f);if(denyNames.has(x.name.toLowerCase())||/\.map(?:\.gz|\.br)?$/i.test(f)||/\.(?:css|js|html|php)\.(?:gz|br)$/i.test(f)||(!codeExt.has(e)&&!assetExt.has(e)&&x.name!=='.htaccess')){excluded.push(rel);continue;}files.push({f,rel,e});}}await scan(root);return {files,excluded};}
+async function collect(root,additionalBinaryExtensions=[]){const custom=new Set(normalizeBinaryExtensions(additionalBinaryExtensions)),files=[],excluded=[];async function scan(dir){for(const x of (await fs.readdir(dir,{withFileTypes:true})).sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0)){const f=path.join(dir,x.name),rel=path.relative(root,f);if(x.isSymbolicLink()||x.name==='node_modules'||x.name==='vendor'||(x.name.startsWith('.')&&!publicNames.has(x.name))){excluded.push(rel);continue;}if(x.isDirectory()){await scan(f);continue;}if(!x.isFile()){excluded.push(rel);continue;}const e=suffix(f);if(denyNames.has(x.name.toLowerCase())||/\.map(?:\.gz|\.br)?$/i.test(f)||/\.(?:css|js|html|php)\.(?:gz|br)$/i.test(f)||(!codeExt.has(e)&&!assetExt.has(e)&&!custom.has(e)&&x.name!=='.htaccess')){excluded.push(rel);continue;}files.push({f,rel,e});}}await scan(root);return {files,excluded};}
 function minifyOptions(settings,root){return {css:{...substitute(copy(settings.css),root),rebase:false,inline:['none']},js:copy(settings.js),html:copy(settings.html)};}
 function safeJS(options,ext,allow){const cfg=copy(options);if(ext==='.mjs')cfg.module=true;if(!allow&&ext!=='.mjs'){cfg.toplevel=false;cfg.module=false;if(cfg.mangle&&typeof cfg.mangle==='object')cfg.mangle={...cfg.mangle,toplevel:false,properties:false};if(cfg.compress&&typeof cfg.compress==='object')cfg.compress={...cfg.compress,toplevel:false};}else if(!allow&&cfg.mangle&&typeof cfg.mangle==='object')cfg.mangle={...cfg.mangle,properties:false};return cfg;}
 
@@ -34,7 +34,7 @@ async function build(root,out,engines,settings,log=()=>{},progress=()=>{}){
   // Resolve the output parent to prevent a symlink from bypassing the source boundary.
   const realRoot=await fs.realpath(root),realParent=await fs.realpath(path.dirname(out));const physicalOut=path.join(realParent,path.basename(out)),physicalRelative=path.relative(realRoot,physicalOut);if(!physicalRelative||(!physicalRelative.startsWith('..'+path.sep)&&physicalRelative!=='..'&&!path.isAbsolute(physicalRelative)))throw Error('Output must be outside the source directory.');
   root=realRoot;out=physicalOut;
-  const cfg=settings.cross||{};const collected=await collect(root),excluded=collected.excluded;const omitMatcher=preserveMatcher(cfg.omit||[]),omitted=collected.files.filter(f=>omitMatcher(f.rel)).map(f=>f.rel),omittedSet=new Set(omitted);const files=collected.files.filter(f=>!omittedSet.has(f.rel)),byRel=new Map(files.map(f=>[f.rel,f]));
+  const cfg=settings.cross||{};const collected=await collect(root,cfg.additionalBinaryExtensions),excluded=collected.excluded;const omitMatcher=preserveMatcher(cfg.omit||[]),omitted=collected.files.filter(f=>omitMatcher(f.rel)).map(f=>f.rel),omittedSet=new Set(omitted);const files=collected.files.filter(f=>!omittedSet.has(f.rel)),byRel=new Map(files.map(f=>[f.rel,f]));
   const opaqueInputs=excluded.filter(p=>/\.(?:tsx?|jsx|vue|svelte|astro|twig|jinja2?|mustache|hbs|erb|ejs|jsp|aspx|py|rb)$/i.test(p));
   const matches=preserveMatcher(cfg.preserve||[]),preserved=files.filter(f=>matches(f.rel)).map(f=>f.rel),preservedSet=new Set(preserved);
   const skipMinify=preserveMatcher(cfg.skipMinify||[]),keepPath=preserveMatcher(cfg.keepPaths||[]);
@@ -51,7 +51,7 @@ async function build(root,out,engines,settings,log=()=>{},progress=()=>{}){
   // Audit opaque SVG and metadata too. Existing .min variants are regenerated from their original.
   const preservedText=preserved.some(p=>text.has(p));const untouched={files:text,map:new Map(),skipped:{},notes:[]};const asset=preservedText?untouched:renameAssets(text,files.map(f=>f.rel),cross);const r=(preservedText||cfg.enableIdentifiers===false)?{files:asset.files,map:new Map(),skipped:[],skippedDetails:{},notes:[],profile:'disabled'}:rename(asset.files,cross);for(const [p,s] of text)if(suffix(p)==='.php'&&JSON.stringify(phpBlocks(phpKeys(s,new Map([...r.map].filter(([k])=>(cfg.privateJsonKeys||[]).includes(k))),cfg.privatePhpJsonBindings||[])))!==JSON.stringify(phpBlocks(r.files.get(p))))throw Error(`${p}: PHP block changed; build cancelled.`); const notes=[...r.notes,...asset.notes];if(preservedText)notes.push('Cross-file renaming disabled because preserved text files may reference transformed identifiers or paths.');if(omitted.length)notes.push('Explicitly omitted files passed recognized static reference checks; external or unresolved dynamic consumers are not covered.');
   const opts=minifyOptions(settings,root);
-  if(files.some(f=>f.e==='.bin')&&!files.some(f=>path.basename(f.rel)==='.htaccess'))notes.push('No .htaccess found. If binary assets are precompressed, verify Content-Encoding on the production server.');
+  if(files.some(f=>['.gz','.br'].includes(f.e)))notes.push('Precompressed resources detected. Verify Content-Encoding on the production server.');
   if(!cfg.allowTopLevelMangle)notes.push('CrossMinify disables top-level/property mangling for classic scripts by default to protect cross-file globals.');
   if(settings.css?.rebase!==false)notes.push('CSS URL rebasing disabled to preserve relative paths.');
   if(opts.js.sourceMap||opts.css.sourceMap)throw Error('Source maps are not supported in production builds.');
