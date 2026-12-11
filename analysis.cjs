@@ -110,27 +110,33 @@ function phpProof(file,source,files,all=new Set(files.keys())){
 }
 function visit(n,fn,parent=null){if(!n||typeof n!=='object')return;if(typeof n.type==='string')fn(n,parent);for(const v of Object.values(n)){if(Array.isArray(v))for(const x of v)visit(x,fn,n);else if(v&&typeof v==='object')visit(v,fn,n);}}
 const member=n=>n?.type==='MemberExpression'?(n.computed?n.property.value:n.property.name):undefined;
-function privateNestedDictionary(candidate,files,edges){
-  if(!candidate.readPaths.length)return null;
-  const targets=new Set(candidate.files);
-  if(candidate.files.some(file=>/(?:^|\/)(?:\.well-known\/|manifest\.json$)/i.test(file))||
+function privateNestedDictionary(candidates,files,edges){
+  const [first]=candidates,targets=new Set(first.files);
+  if(candidates.some(candidate=>!candidate.readPaths.length||candidate.files.length!==targets.size||
+    candidate.files.some(file=>!targets.has(file))))return null;
+  const readers=new Set(candidates.map(candidate=>candidate.script));
+  const readPaths=candidates.flatMap(candidate=>candidate.readPaths);
+  if(first.files.some(file=>/(?:^|\/)(?:\.well-known\/|manifest\.json$)/i.test(file))||
     edges.some(edge=>targets.has(edge.target)&&edge.kind!=='finite-fetch'))return null;
   for(const [file,source] of files){
-    if(file===candidate.script||targets.has(file))continue;
+    if(readers.has(file)||targets.has(file))continue;
     const lower=source.toLowerCase();
-    if(candidate.files.some(target=>lower.includes(path.basename(target).toLowerCase())))return null;
+    if(first.files.some(target=>lower.includes(path.basename(target).toLowerCase())))return null;
   }
-  const allowedPaths=new Map(),names=new Set(),conflicts=new Set();
-  for(const parts of candidate.readPaths)for(const [index,name] of parts.entries()){
+  const allowedPaths=new Map(),names=new Map(),conflicts=new Set();
+  for(const parts of readPaths)for(const [index,name] of parts.entries()){
     if(typeof name!=='string'||!/^[_A-Za-z][\w]*$/.test(name)||['__proto__','prototype','constructor'].includes(name))continue;
-    names.add(name);
-    allowedPaths.set(JSON.stringify(parts.slice(0,index+1).map(String)),name);
+    const prefix=parts.slice(0,index+1);
+    const shape=JSON.stringify(prefix.map(part=>typeof part==='number'?null:part));
+    if(names.has(name)&&names.get(name)!==shape)conflicts.add(name);
+    names.set(name,shape);
+    allowedPaths.set(JSON.stringify(prefix.map(String)),name);
   }
-  for(const file of candidate.files){
+  for(const file of targets){
     const source=files.get(file);if(typeof source!=='string')return null;
     let data,structure;
     try{data=JSON.parse(source);structure=jsonStructure(source);}catch{return null;}
-    for(const parts of candidate.readPaths){
+    for(const parts of readPaths){
       let value=data;
       for(const part of parts){
         if(!value||typeof value!=='object'||!Object.hasOwn(value,part))return null;
@@ -146,9 +152,10 @@ function privateNestedDictionary(candidate,files,edges){
     }
     for(const [location,name] of allowedPaths)if(!actualPaths.has(location))conflicts.add(name);
   }
-  const privateJsonKeys=[...names].filter(name=>!conflicts.has(name));
+  const privateJsonKeys=[...names.keys()].filter(name=>!conflicts.has(name));
   if(!privateJsonKeys.length)return null;
-  return {privateJsonFiles:candidate.files,privateJsonKeys,privateJsonBindings:[candidate.binding],privateNestedJsonKeys:true};
+  return {privateJsonFiles:first.files,privateJsonKeys,privateJsonBindings:[...new Set(candidates.map(c=>c.binding))],
+    inferredJsonBindingsByFile:Object.fromEntries(candidates.map(c=>[c.script,[c.binding]])),privateNestedJsonKeys:true};
 }
 // These scripts can provide constants and simple functions without changing
 // the DOM, replacing browser globals, or invoking user code at declaration.
@@ -335,9 +342,10 @@ function analyzeProject(text,paths,options={}){
     }
     if(safe)dictionaryOptions={privateJsonFiles:a.files,privateJsonKeys:[...used],privateJsonBindings:[b.binding],privatePhpJsonBindings:[a.binding],jsonKeyAttributes:b.attributes};
   }
-  const onlyDictionaryReader=jsDicts.length===1&&[...scripts.keys()].every(p=>p===jsDicts[0].script||helperScripts.has(p));
-  if(closed&&documents.length===1&&onlyDictionaryReader&&![...files.keys()].some(p=>ext(p)==='.php')){
-    dictionaryOptions=privateNestedDictionary(jsDicts[0],files,edges);
+  const jsonReaders=new Set(jsDicts.map(candidate=>candidate.script));
+  const knownReaders=jsDicts.length>0&&jsonReaders.size===jsDicts.length&&[...scripts.keys()].every(p=>jsonReaders.has(p)||helperScripts.has(p));
+  if(closed&&knownReaders&&![...files.keys()].some(p=>ext(p)==='.php')){
+    dictionaryOptions=privateNestedDictionary(jsDicts,files,edges);
   }
   return {php,flows,sources:files,protectedPaths,assetAttributes,rewriteableAssetAttributes,dictionaryOptions,identifierOptions,svgPathsSafe,privateSvgIds,report:{version:1,files:all.size,directories:dirs.size,phpTemplates:[...php].map(([file,p])=>({file,pathSafe:p.pathSafe,uriContexts:p.uriContexts,variables:p.variables})),dictionaries,edges:[...new Map(edges.map(e=>[JSON.stringify(e),e])).values()],inferredDictionary:dictionaryOptions,inferredIdentifiers:identifierOptions,rewriteableAssetAttributes:[...rewriteableAssetAttributes],svgPathsSafe,privateSvgIds:[...privateSvgIds].map(([file,ids])=>({file,ids:[...ids]})),documents:[...documentContexts].map(([file,d])=>({file,scripts:d.scripts,tags:d.tags.length})),flows:[...flows].map(([file,f])=>({file,closed:f.closed,diagnostics:f.diagnostics,provedUrls:[...f.proofs.values()],idLookups:[...f.idDomains].map(([node,values])=>({node,values})),selectorLookups:[...f.selectorDomains].map(([node,values])=>({node,values}))})),keyUses:[...new Map([...php.values()].flatMap(p=>p.keyUses).map(e=>[JSON.stringify(e),e])).values()],unresolved:issues}};
 }

@@ -243,7 +243,7 @@ function analyzeScript(ast,file,context){
     if(member(n.callee)==='getElementById'&&d.values.every(v=>/^[A-Za-z_][\w-]*$/.test(v)))idDomains.set(nodeKey(arg),d.values);
     else if(d.values.every(v=>/^#[A-Za-z_][\w-]*$/.test(v)))selectorDomains.set(nodeKey(arg),d.values.map(v=>v.slice(1)));
   }
-  function protect(n,targets,kind,extra={}){const keep=extra.preserve!==false;proofs.set(nodeKey(n),{offset:n.start,kind,targets:[...new Set(targets)],...extra});for(const target of targets){if(keep)protectedPaths.add(target);edges.push({from:file,target,kind,preserve:keep});}}
+  function protect(n,targets,kind,extra={}){const keep=extra.preserve!==false;proofs.set(nodeKey(n),{offset:n.start,kind,targets:[...new Set(targets)],...extra});for(const target of targets){if(keep)protectedPaths.add(target);edges.push({from:file,target,kind,preserve:keep,...(extra.familyDirectory&&{familyDirectory:extra.familyDirectory})});}}
   function targetsFor(values){const targets=[];for(const v of values){if(!v||v.startsWith('#'))continue;if(/^(?:https?:\/\/|\/\/)/i.test(v)){try{const u=new URL(v,'https://example.invalid');if(/[%\\]/.test(u.pathname))return null;for(const p of context.paths)if(u.pathname.endsWith('/'+p))targets.push(p);continue;}catch{return null;}}if(/^(?:data|blob|mailto|tel):/i.test(v))continue;if(/^[a-z][\w+.-]*:/i.test(v))return null;if(!context.document&&!v.startsWith('/')||/[\\%&{}<>\s'\"]/.test(v))return null;const bare=v.split(/[?#]/,1)[0],p=path.normalize(bare.startsWith('/')?bare.slice(1):path.join(path.dirname(context.document),bare));if(p==='..'||p.startsWith('../'))return null;if(context.paths.has(p))targets.push(p);}return [...new Set(targets)];}
   const prefix=n=>n?.type==='BinaryExpression'&&n.operator==='+'?prefix(n.left):n?.type==='TemplateLiteral'?n.quasis[0].value.cooked:literal(n);
   const suffix=n=>n?.type==='BinaryExpression'&&n.operator==='+'?suffix(n.right):n?.type==='TemplateLiteral'?n.quasis.at(-1).value.cooked:literal(n);
@@ -257,6 +257,23 @@ function analyzeScript(ast,file,context){
     return Boolean(values&&localOnly(values)&&(!absolute||values.every(value=>value.startsWith('/'))));
   }
   const existingAbsolute=n=>existingLocal(n,true);
+  function finiteDirectoryFamily(arg,values,targets){
+    if(targets.length!==values.length||targets.length<2)return null;
+    const expression=existingBindings.get(arg)?.node??arg;
+    let head,tail;
+    if(expression.type==='TemplateLiteral'&&expression.expressions.length===1){
+      head=expression.quasis[0].value.cooked;
+      tail=expression.quasis[1].value.cooked;
+    }else if(expression.type==='BinaryExpression'&&expression.operator==='+'&&expression.left.type==='BinaryExpression'&&expression.left.operator==='+'){
+      head=literal(expression.left.left);
+      tail=literal(expression.right);
+    }
+    if(!/^\/(?:[A-Za-z0-9_-]+\/)+$/.test(head||'')||!/^\.[a-z0-9]+$/i.test(tail||''))return null;
+    const directory=head.slice(1,-1);
+    if(!values.every(value=>value.startsWith(head)&&value.endsWith(tail)&&
+      /^[-\w]+$/.test(value.slice(head.length,-tail.length))))return null;
+    return directory;
+  }
   // Relative fetch URLs use the document base, even after the script moves.
   // History mutations can change the base. Response URL reads can expose
   // the spelling of a rewritten request URL to application code.
@@ -326,7 +343,9 @@ function analyzeScript(ast,file,context){
           if(targets){
             const absolute=existingAbsolute(arg);
             const document=!absolute&&stableFetchBase&&existingLocal(arg,false)?context.document:null;
-            protect(n,targets,'finite-fetch',{localOnly:localOnly(d.values),preserve:!absolute&&!document,...(document&&{document})});
+            const familyDirectory=!absolute&&!document?finiteDirectoryFamily(arg,d.values,targets):null;
+            protect(n,targets,'finite-fetch',{localOnly:localOnly(d.values),preserve:!absolute&&!document,
+              ...(document&&{document}),...(familyDirectory&&{familyDirectory})});
           }
         }
         else if(d?.kind==='path'){const end=suffix(arg),m=end&&/\.([A-Za-z0-9]+)$/.exec(end);if(m)protect(n,[...context.paths].filter(p=>path.extname(p).toLowerCase()==='.'+m[1].toLowerCase()),'path-suffix-fetch',{localOnly:localPathPattern(arg)});}

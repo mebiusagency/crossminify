@@ -50,7 +50,7 @@ function renameAssets(text,paths,options={}){
   const layout=options.layout||'original';if(!['original','compact','flat'].includes(layout))throw Error('Invalid project layout.');
   // Reference-bearing assets also need their outgoing URLs rebased.
   const movable=new Set([...'.css .js .mjs .svg .png .jpg .jpeg .webp .avif .gif .ico .woff .woff2 .ttf .otf .mp4 .webm .ogv .mp3 .ogg .wav .bin'.split(' '),...custom]);
-  // An inferred JavaScript-only dictionary is parsed by its sole reader.
+  // An inferred JavaScript-only dictionary is parsed by proven readers.
   // Scalar consumers cannot resolve paths against the dictionary's own URL.
   const movableDictionaries=new Set(analysis?.dictionaryOptions?.privateNestedJsonKeys?
     analysis.dictionaryOptions.privateJsonFiles:[]);
@@ -58,16 +58,37 @@ function renameAssets(text,paths,options={}){
   const dirMap=new Map();let dirCount=0;const relocateDir=dir=>{if(dir==='.')return '.';if(dirMap.has(dir))return dirMap.get(dir);const parent=relocateDir(path.dirname(dir));let dest;do{dest=path.join(parent,'d'+(dirCount++).toString(36));}while(occupied.has(dest.toLowerCase()));occupied.add(dest.toLowerCase());dirMap.set(dir,dest);return dest;};
   const serverConfig=[...paths,...(options.excludedPaths||[])].some(p=>/(?:^|\/)(?:\.htaccess|web\.config)$/i.test(norm(p)));
   const attrs=new Set([...urlAttrs,...(options.assetUrlAttributes||[]),...(analysis?.rewriteableAssetAttributes||[])]);
-  const familyPlans=new Map(),familyOf=new Map(),keptPaths=new Set([...(options.keepPaths||[]).map(norm),...dynamicProtected,...inferredProtected]);
+  const familyPlans=new Map(),familyOf=new Map(),keptPaths=new Set([...(options.keepPaths||[]).map(norm),...dynamicProtected]);
   const enabledType=p=>{const e=path.extname(p).toLowerCase();return options.assetTypes?.[custom.has(e)?'binary':assetType(e)]!==false;};
   const familyExt=new Set([...'.png .jpg .jpeg .webp .avif .gif .ico .woff .woff2 .ttf .otf .mp4 .webm .ogv .mp3 .ogg .wav .bin'.split(' '),...custom]);
-  for(const raw of options.privateDirectoryFamilies||[]){
+  const inferredFamilies=new Map();
+  if(options.autoPrivateAssets&&layout!=='original')for(const edge of inferredEdges){
+    if(!edge.familyDirectory)continue;
+    const members=inferredFamilies.get(edge.familyDirectory)||new Set();
+    members.add(edge.target);
+    inferredFamilies.set(edge.familyDirectory,members);
+  }
+  const configuredFamilies=new Set((options.privateDirectoryFamilies||[]).map(norm));
+  for(const raw of new Set([...configuredFamilies,...inferredFamilies.keys()])){
     const dir=norm(raw);const members=paths.map(norm).filter(p=>p.startsWith(dir+'/'));
-    if(layout!=='compact'||serverConfig||!dir.split('/').every(x=>/^[\w-]+$/.test(x))||!members.length||members.some(p=>path.dirname(p)!==dir||!familyExt.has(path.extname(p).toLowerCase())||!/^[-\w.]+$/.test(path.basename(p))||familyOf.has(p)||keptPaths.has(p)||!enabledType(p))||(options.excludedPaths||[]).some(p=>norm(p)===dir||norm(p).startsWith(dir+'/'))){skip[dir+'/']='Directory family requires Compact layout and a complete private leaf directory without server configuration';continue;}
-    const target=relocateDir(dir);familyPlans.set(dir,{target,members});
+    const inferred=inferredFamilies.get(dir);
+    const automatic=inferred?.size===members.length&&members.every(p=>inferred.has(p)&&
+      !inferredEdges.some(edge=>edge.target===p&&edge.preserve!==false&&edge.familyDirectory!==dir));
+    const permitted=automatic||layout==='compact'&&configuredFamilies.has(dir);
+    if(!permitted||serverConfig||!dir.split('/').every(x=>/^[\w-]+$/.test(x))||!members.length||
+      members.some(p=>path.dirname(p)!==dir||!familyExt.has(path.extname(p).toLowerCase())||!/^[-\w.]+$/.test(path.basename(p))||
+        familyOf.has(p)||keptPaths.has(p)||!automatic&&inferredProtected.has(p)||!enabledType(p))||
+      (options.excludedPaths||[]).some(p=>norm(p)===dir||norm(p).startsWith(dir+'/'))){
+      skip[dir+'/']='Directory family requires a complete private leaf directory without server configuration';continue;
+    }
+    const target=layout==='flat'?'.':relocateDir(dir);
+    if(members.some(p=>occupied.has(path.join(target,path.basename(p)).toLowerCase()))){
+      skip[dir+'/']='Directory family location has a filename collision';continue;
+    }
+    familyPlans.set(dir,{target,members});
     for(const p of members){const next=path.join(target,path.basename(p));if(occupied.has(next.toLowerCase()))throw Error('Directory family path collision: '+next);occupied.add(next.toLowerCase());proposed.set(p,next);familyOf.set(p,dir);}
   }
-  for(const p of selected){if(familyOf.has(p))continue;if(!enabledType(p)){skip[p]='Asset category path preserved by settings';continue;}if(keptPaths.has(p)){skip[p]=inferredProtected.has(p)?'Path protected by project dependency analysis':dynamicProtected.has(p)?'Path protected by explicit dynamic URL scope':'Path explicitly preserved';continue;}const e=path.extname(p).toLowerCase();if(!all.has(p.toLowerCase())||all.get(p.toLowerCase())!==p||!supported.has(e)||!p.split('/').every(x=>/^[\w.-]+$/.test(x)&&x!=='.'&&x!=='..')||p.split('/').some(x=>x.startsWith('.'))||/^(?:robots\.txt|sitemap\.xml|manifest\.json)$/i.test(path.basename(p))||/\.min\./i.test(p)||all.has(p.toLowerCase()+'.gz')||all.has(p.toLowerCase()+'.br')||all.has(p.replace(/(\.[^.]+)$/i,'.min$1').toLowerCase())){skip[p]='Unsupported, missing, public or paired file';continue;}
+  for(const p of selected){if(familyOf.has(p))continue;if(!enabledType(p)){skip[p]='Asset category path preserved by settings';continue;}if(keptPaths.has(p)||inferredProtected.has(p)){skip[p]=inferredProtected.has(p)?'Path protected by project dependency analysis':dynamicProtected.has(p)?'Path protected by explicit dynamic URL scope':'Path explicitly preserved';continue;}const e=path.extname(p).toLowerCase();if(!all.has(p.toLowerCase())||all.get(p.toLowerCase())!==p||!supported.has(e)||!p.split('/').every(x=>/^[\w.-]+$/.test(x)&&x!=='.'&&x!=='..')||p.split('/').some(x=>x.startsWith('.'))||/^(?:robots\.txt|sitemap\.xml|manifest\.json)$/i.test(path.basename(p))||/\.min\./i.test(p)||all.has(p.toLowerCase()+'.gz')||all.has(p.toLowerCase()+'.br')||all.has(p.replace(/(\.[^.]+)$/i,'.min$1').toLowerCase())){skip[p]='Unsupported, missing, public or paired file';continue;}
     if(layout!=='original'&&(!movable.has(e)&&!movableDictionaries.has(p)||serverConfig)){skip[p]='Relocation is limited to supported assets without local server configuration';continue;}
     const dir=layout==='flat'?'.':layout==='compact'?relocateDir(path.dirname(p)):path.dirname(p);
     let next;do{next=path.join(dir,'f'+(count++).toString(36)+e);}while(occupied.has(next.toLowerCase()));occupied.add(next.toLowerCase());all.set(next.toLowerCase(),next);proposed.set(p,next);
@@ -103,7 +124,7 @@ function renameAssets(text,paths,options={}){
       for(const [dir,plan] of familyPlans){if(prefix!=='/'+dir+'/'||!plan.members.some(p=>p.endsWith(suffix)))continue;
         if(!plan.members.every(p=>map.has(p)))return true;
         if(audit)familyHits.add(dir);
-        const replacement='/'+plan.target+'/';
+        const replacement=plan.target==='.'?'/':'/'+plan.target+'/';
         changes.push([node.start,node.end,node.type==='TemplateElement'?replacement:JSON.stringify(replacement)]);
         return true;
       }

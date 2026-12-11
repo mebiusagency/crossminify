@@ -26,6 +26,6 @@
 ## Remaining analysis work
 
 - Propagate values and side-effect evidence through general local module graphs and interacting classic scripts. Direct imports of declaration-only modules and independent companion scripts have coverage.
-- Plan atomic relocation for resources with related runtime basenames. Finite conditional URLs are covered. Derived media relationships currently protect affected assets when no coordinated rewrite is proved.
-- Extend automatic dictionary analysis across multiple readers and PHP templates. Independent PHP local arrays and a sole recognized JavaScript JSON loader have coverage. Public, observable and unresolved boundaries remain preserved.
+- Extend atomic relocation to resources with related runtime basenames across directories. Finite conditional URLs and complete finite fetch directories have coverage. Derived media relationships protect affected assets when no coordinated rewrite is proved.
+- Extend automatic dictionary analysis across interacting readers and PHP templates. Independent readers of matching JSON files and scoped PHP arrays have coverage. Public, observable and unresolved boundaries remain preserved.
 - Expand fidelity coverage for dynamically assigned text styles, numeric and layout combinations, and authored SVG commands outside the exact compactor's grammar. Repeat the CPU, memory and compression measurements against the baseline using the same profile.

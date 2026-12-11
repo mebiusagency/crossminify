@@ -293,6 +293,29 @@ test('a proven JSON dictionary moves with its JavaScript reader in Compact and F
     assert(report.map.headingSection&&report.map.entryTitle);
   }
 });
+test('independent JavaScript readers share proven dictionary keys without conflating homonyms',async t=>{
+  const first='const eastCopy=await fetch("/data/copy-table.json").then(response=>response.json());'+
+    'globalThis.result=eastCopy.eastSection.captionText;';
+  const second='const westCopy=await fetch("/data/copy-table.json").then(response=>response.json());'+
+    'globalThis.result=westCopy.westSection.captionText;';
+  const data='{"eastSection":{"captionText":"East"},"westSection":{"captionText":"West"}}';
+  const {root,out}=await fixture(t,new Map([
+    ['east/index.html','<!doctype html><script type="module" src="../modules/east.mjs"></script>'],
+    ['west/index.html','<!doctype html><script type="module" src="../modules/west.mjs"></script>'],
+    ['modules/east.mjs',first],['modules/west.mjs',second],['data/copy-table.json',data]
+  ]));
+  const result=await build(root,out,require('../engines.cjs'),{...settings,cross:{}});
+  assert.equal(result.analysis.dictionaryApplied,true);
+  assert(result.map.eastSection&&result.map.westSection);
+  assert.equal(result.map.captionText,undefined);
+  const dictionary=JSON.parse(await fs.readFile(path.join(out,'data/copy-table.json'),'utf8'));
+  for(const [file,expected] of [['east','East'],['west','West']]){
+    const js=await fs.readFile(path.join(out,'modules',file+'.mjs'),'utf8');
+    const context={fetch:()=>Promise.resolve({json:()=>dictionary})};
+    await require('node:vm').runInNewContext('(async()=>{'+js+'})()',context);
+    assert.equal(context.result,expected);
+  }
+});
 test('finite dataset URL identity transfer enables automatic file rename; path observation preserves original',async t=>{
  for(const observe of [false,true]){const files=new Map([['index.html','<!doctype html><html><body><img id="photoNode" data-image="assets/picture.png"><script src="entry.js"></script></body></html>'],['entry.js','const photo=document.getElementById("photoNode");photo.src=photo.dataset.image;'+(observe?'console.log(photo.currentSrc);':'')],['assets/picture.png',Buffer.from([1,2,3])]]);const {root,out}=await fixture(t,files),r=await build(root,out,require('../engines.cjs'),settings);if(observe)assert(!r.fileMap['assets/picture.png']);else{assert(r.fileMap['assets/picture.png'],JSON.stringify(r.skippedFiles));const html=await fs.readFile(path.join(out,'index.html'),'utf8');assert(html.includes(r.fileMap['assets/picture.png']));assert.deepEqual(await fs.readFile(path.join(out,r.fileMap['assets/picture.png'])),Buffer.from([1,2,3]));}}
 });
@@ -353,6 +376,33 @@ test('bounded template URLs keep their condition evaluation when files move',asy
     assert.equal(request.pathname,'/'+target);
     assert.equal(request.search,'?revision=2');
     assert.equal(request.hash,'#frame');
+  }
+});
+test('complete finite fetch directory families move without contracts or renamed suffixes',async t=>{
+  for(const [layout,complete] of [['compact',true],['flat',true],['compact',false]]){
+    const page=value=>'<!doctype html><html><body><p id="entryNode" data-file-key="'+value+'">Ready</p>'+
+      '<script src="logic/entry.js"></script></body></html>';
+    const source='const node=document.getElementById("entryNode");'+
+      'fetch(`/downloads/${node.dataset.fileKey}.bin`);';
+    const files=new Map([['east.html',page('firstLeaf')],['west.html',page('secondLeaf')],['logic/entry.js',source],
+      ['downloads/firstLeaf.bin',Buffer.from([1,2])],['downloads/secondLeaf.bin',Buffer.from([3,4])]]);
+    if(!complete)files.set('downloads/unobserved.bin',Buffer.from([5,6]));
+    const {root,out}=await fixture(t,files);
+    const report=await build(root,out,require('../engines.cjs'),{...settings,cross:{...settings.cross,layout,enableIdentifiers:false}});
+    const js=await fs.readFile(path.join(out,report.fileMap['logic/entry.js']||'logic/entry.js'),'utf8');
+    for(const key of ['firstLeaf','secondLeaf']){
+      const original='downloads/'+key+'.bin',moved=report.fileMap[original];
+      if(!complete){assert.equal(moved,undefined);continue;}
+      assert(moved,JSON.stringify(report.skippedFiles));
+      assert.equal(path.posix.basename(moved),key+'.bin');
+      if(layout==='flat')assert.equal(moved,key+'.bin');
+      let requested;
+      require('node:vm').runInNewContext(js,{
+        document:{getElementById:()=>({dataset:{fileKey:key}})},fetch:url=>{requested=url;}
+      });
+      assert.equal(requested,'/'+moved);
+      assert.deepEqual(await fs.readFile(path.join(out,moved)),files.get(original));
+    }
   }
 });
 test('exact SVG path compaction preserves decimal lexemes, colors, IDs and public references',()=>{

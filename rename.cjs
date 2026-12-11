@@ -41,6 +41,8 @@ function rename(files,options={}){
   const jsonKeys=new Set((options.privateJsonKeys||[]).filter(n=>/^[A-Za-z_][A-Za-z0-9_]*$/.test(n)&&!['__proto__','prototype','constructor'].includes(n)));
   const jsonFiles=new Set((options.privateJsonFiles||[]).map(p=>p.replaceAll('\\','/')));
   const jsonBindings=new Set(options.privateJsonBindings||[]);
+  const inferredJsonBindings=options.inferredJsonBindingsByFile&&
+    new Map(Object.entries(options.inferredJsonBindingsByFile).map(([file,names])=>[file,new Set(names)]));
   const nestedJson=options.privateNestedJsonKeys===true;
   // The explicitly declared dictionaries form the contract. Determine which
   // known paths end at scalar values, and reject escaping containers.
@@ -49,14 +51,14 @@ function rename(files,options={}){
     for(const [p,source] of files)if(ext(p)==='json'&&jsonFiles.has(p.replaceAll('\\','/')))jsonTrees.push(JSON.parse(source));
     if(!jsonTrees.length||!jsonBindings.size||options.privatePhpJsonBindings?.length||options.jsonKeyAttributes?.length)block('json','Nested JSON mode requires declared JSON files and JS bindings without PHP or dynamic attribute bindings');
   }
-  const jsonPath=n=>{
+  const jsonPath=(n,bindings)=>{
     const parts=[];while(n?.type==='MemberExpression'){
       const k=member(n);if(typeof k!=='string'&&!(Number.isInteger(k)&&k>=0))return null;
       parts.unshift(String(k));n=n.object;
     }
-    return n?.type==='Identifier'&&jsonBindings.has(n.name)?parts:null;
+    return n?.type==='Identifier'&&bindings.has(n.name)?parts:null;
   };
-  const rootedInJson=n=>{while(n?.type==='MemberExpression')n=n.object;return n?.type==='Identifier'&&jsonBindings.has(n.name);};
+  const rootedInJson=(n,bindings)=>{while(n?.type==='MemberExpression')n=n.object;return n?.type==='Identifier'&&bindings.has(n.name);};
   const knownScalar=parts=>jsonTrees.length>0&&jsonTrees.every(root=>{
     let value=root;for(const k of parts){if(!value||typeof value!=='object'||!Object.hasOwn(value,k))return false;value=value[k];}return value===null||typeof value!=='object';
   });
@@ -78,6 +80,7 @@ function rename(files,options={}){
       if(/^(?:-webkit-)?animation(?:-name)?$/i.test(n.prop))for(const t of val.nodes)if(t.type==='word'||t.type==='string')t.value=get(t.value,'keyframe');
       if(n.prop.toLowerCase()==='font-family'){const groups=[];let group=[];for(const t of val.nodes){if(t.type==='div'&&t.value===','){groups.push(group);groups.push([t]);group=[];}else group.push(t);}groups.push(group);val.nodes=groups.flatMap(g=>{const significant=g.filter(t=>t.type!=='space'&&t.type!=='comment');if(!significant.length||significant.some(t=>!['word','string'].includes(t.type)))return g;const name=significant.map(t=>t.value).join(' '),v=get(name,'font');return v===name?g:[{type:'word',value:v}];});}n.value=val.toString();});return ast.toString();}
   function jsWalk(s,p,map,audit=false){let ast;try{ast=parseJS(s);}catch(e){throw Error(p+': JavaScript parse failed: '+e.message);}const changes=[];const get=(n,k)=>symbols.get(n)?.has(k)&&map.has(n)?map.get(n):n;
+    const dictionaryBindings=inferredJsonBindings?(inferredJsonBindings.get(p.replaceAll('\\','/'))||new Set()):jsonBindings;
     const flow=options.analysis?.sources.get(p.replaceAll('\\','/'))===s?options.analysis.flows.get(p.replaceAll('\\','/')):null;
     const bindings=singleUseLocalStrings(ast,walk),valueOf=n=>bindings.get(n)?.value??staticString(n);
     const change=(n,v)=>{if(v!==s.slice(n.start,n.end))changes.push([n.start,n.end,v]);};
@@ -90,17 +93,17 @@ function rename(files,options={}){
     const isJsonAttr=n=>n?.type==='MemberExpression'&&member(n.object)==='dataset'&&typeof member(n)==='string'&&jsonKeyAttrs.has(dataName(member(n)));
     const selectorBinding=n=>n?.type==='Identifier'&&selectorBindings.has(n.name);
     walk(ast,(n,parent)=>{
-      if(nestedJson&&audit&&n.type==='Identifier'&&jsonBindings.has(n.name)&&!(parent?.type==='MemberExpression'&&parent.object===n)&&!(parent?.type==='VariableDeclarator'&&parent.id===n))block('json',p+': JSON root binding escapes');
+      if(nestedJson&&audit&&n.type==='Identifier'&&dictionaryBindings.has(n.name)&&!(parent?.type==='MemberExpression'&&parent.object===n)&&!(parent?.type==='VariableDeclarator'&&parent.id===n))block('json',p+': JSON root binding escapes');
       if(n.type==='MemberExpression'){
         const k=member(n);
         if(n.object?.type==='Identifier'&&idKeyObjects.has(n.object.name)&&typeof k==='string'&&get(k,'id')!==k)change(n.property,n.computed?JSON.stringify(get(k,'id')):get(k,'id'));
-        if(nestedJson&&rootedInJson(n)){
-          const chain=jsonPath(n);if(!chain){if(audit)block('json',p+': unresolved nested JSON key');}
+        if(nestedJson&&rootedInJson(n,dictionaryBindings)){
+          const chain=jsonPath(n,dictionaryBindings);if(!chain){if(audit)block('json',p+': unresolved nested JSON key');}
           else{
             if(typeof k==='string'&&get(k,'json')!==k)change(n.property,n.computed?JSON.stringify(get(k,'json')):get(k,'json'));
             if(audit&&!(parent?.type==='MemberExpression'&&parent.object===n)&&(!knownScalar(chain)||parent?.type==='AssignmentExpression'&&parent.left===n||parent?.type==='UpdateExpression'||parent?.type==='UnaryExpression'&&parent.operator==='delete'))block('json',p+': nested JSON container escapes or is mutated');
           }
-        }else if(!nestedJson&&n.object?.type==='Identifier'&&jsonBindings.has(n.object.name)){if(typeof k!=='string'){if(audit&&!isJsonAttr(n.property))block('json',p+': unresolved JSON key');}else if(get(k,'json')!==k)change(n.property,n.computed?JSON.stringify(get(k,'json')):get(k,'json'));}
+        }else if(!nestedJson&&n.object?.type==='Identifier'&&dictionaryBindings.has(n.object.name)){if(typeof k!=='string'){if(audit&&!isJsonAttr(n.property))block('json',p+': unresolved JSON key');}else if(get(k,'json')!==k)change(n.property,n.computed?JSON.stringify(get(k,'json')):get(k,'json'));}
         if(member(n.object)==='dataset'){
           if(typeof k!=='string'){if(audit)block('data',p+': dynamic dataset access');}
           else{const name=dataName(k),next=get(name,'data');if(parent?.type==='AssignmentExpression'&&parent.left===n){if(jsonKeyAttrs.has(name))list(parent.right,'json');if(idValueAttrs.has(name))list(parent.right,'id');}if(next!==name){const camel=next.slice(5).replace(/-([a-z])/g,(_,x)=>x.toUpperCase());change(n.property,n.computed?JSON.stringify(camel):camel);}}
