@@ -15,6 +15,22 @@ function finitePhpOutput(body){
   const conditional=new RegExp('^\\$[A-Za-z_][A-Za-z0-9_]*\\s*(?:===|!==)\\s*'+atom+'\\s*\\?\\s*('+atom+')\\s*:\\s*('+atom+')$').exec(expr);
   return conditional?[conditional[1].slice(1,-1),conditional[2].slice(1,-1)]:null;
 }
+// Expand only finite, quote-safe PHP output in a quoted markup value.
+// Keep the original template intact; callers may protect the resulting names.
+function finiteMarkupValue(value){
+  if(typeof value!=='string'||!value.includes('<?'))return null;
+  let values=[''],offset=0;
+  while(offset<value.length){
+    const start=value.indexOf('<?',offset);
+    if(start<0){values=values.map(v=>v+value.slice(offset));break;}
+    const end=value.indexOf('?>',start+2);if(end<0)return null;
+    const prefix=value.slice(offset,start),parts=finitePhpOutput(value.slice(start,end+2));
+    if(!parts||values.length*parts.length>32)return null;
+    values=values.flatMap(v=>parts.map(part=>v+prefix+part));offset=end+2;
+    if(values.some(v=>v.length>16384))return null;
+  }
+  return values.some(v=>v.length>16384)?null:[...new Set(values)];
+}
 const inertAttribute=/^\s+(?:hidden|disabled|checked|selected|readonly|multiple|required|autofocus|open|inert|controls|muted|loop|autoplay|novalidate|formnovalidate|playsinline)(?:\s+)?$/i;
 function finitePhpAttributes(body,next){
   const values=finitePhpOutput(body);
@@ -43,7 +59,7 @@ function scanMarkup(source, fn, opaque=()=>{}) {
         i++;while(i<source.length&&/\s/.test(source[i]))i++;
         if(source[i]==='"'||source[i]==="'"){
           quote=source[i++];valueStart=i;
-          while(i<source.length&&source[i]!==quote){if(source.startsWith('<?',i)){const end=source.indexOf('?>',i+2);i=end<0?source.length:end+2;continue;}i++;}
+          while(i<source.length&&source[i]!==quote){if(source.startsWith('<?',i)){const begin=i,end=source.indexOf('?>',i+2);i=end<0?source.length:end+2;if(finitePhpOutput(source.slice(begin,i))===null)dynamic=true;continue;}i++;}
           valueEnd=i;value=source.slice(valueStart,i);if(source[i]===quote)i++;else dynamic=true;
         }else{
           valueStart=i;while(i<source.length&&!/[\s>]/.test(source[i]))i++;valueEnd=i;value=source.slice(valueStart,i);
@@ -60,4 +76,4 @@ function scanMarkup(source, fn, opaque=()=>{}) {
   }
 }
 function edits(source,changes){const sorted=[...changes].sort((a,b)=>b[0]-a[0]);let end=source.length;for(const [a,b,v] of sorted){if(a<0||b<a||b>end)throw Error('Overlapping source edits');source=source.slice(0,a)+v+source.slice(b);end=a;}return source;}
-module.exports={scanMarkup,edits,finitePhpOutput};
+module.exports={scanMarkup,edits,finitePhpOutput,finiteMarkupValue};
