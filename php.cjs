@@ -26,6 +26,41 @@ function phpTokens(source){
   if(tokens.map(t=>t.value).join('')!==source)throw Error('PHP lexer did not preserve source spans');
   return tokens;
 }
+function phpInstructionSpans(source){
+  const spans=[];
+  let start=null;
+  for(const token of phpTokens(source)){
+    if(token.type==='T_OPEN_TAG'||token.type==='T_OPEN_TAG_WITH_ECHO')start=token.start;
+    if(start!==null&&token.type==='T_CLOSE_TAG'){
+      // PHP consumes an immediate newline as part of the closing tag.
+      spans.push({start,end:token.start+2,consumedEnd:token.end});
+      start=null;
+    }
+  }
+  if(start!==null)spans.push({start,end:source.length,consumedEnd:source.length});
+  return spans;
+}
+function maskPhpInstructions(source){
+  const spans=phpInstructionSpans(source);
+  if(!spans.length)return null;
+  let marker='CROSSMINIFY_PHP_';
+  while(source.includes(marker))marker+='_';
+  const pattern=new RegExp('<\\?(?:=|php )'+marker+'(\\d+)__\\?>','g');
+  const blocks=spans.map(span=>source.slice(span.start,span.consumedEnd));
+  const masked=edits(source,spans.map((span,index)=>[
+    span.start,span.consumedEnd,(blocks[index].startsWith('<?=')?'<?=':'<?php ')+marker+index+'__?>'
+  ]));
+  function restore(output){
+    let restored=0;
+    const result=output.replace(pattern,(_,index)=>{
+      if(Number(index)!==restored||restored>=blocks.length)throw Error('PHP placeholder order changed');
+      return blocks[restored++];
+    });
+    if(restored!==blocks.length||result.includes(marker))throw Error('PHP placeholder lost or changed');
+    return result;
+  }
+  return {masked,pattern,blocks,restore};
+}
 const significant=tokens=>JSON.stringify(tokens.filter(t=>t.type!=='T_WHITESPACE').map(t=>[t.type,t.value]));
 function locationSensitivePHP(source){return /\b(?:__LINE__|__COMPILER_HALT_OFFSET__|__halt_compiler)\b/i.test(source);}
 function minifyPHP(source,onNote=()=>{}){
@@ -49,4 +84,4 @@ function minifyPHP(source,onNote=()=>{}){
     parsePHP(output);return output;
   }catch(e){onNote('PHP instructions preserved: '+e.message);return source;}
 }
-module.exports={phpKeys,parsePHP,walkPHP,phpTokens,minifyPHP,locationSensitivePHP};
+module.exports={phpKeys,parsePHP,walkPHP,phpTokens,phpInstructionSpans,maskPhpInstructions,minifyPHP,locationSensitivePHP};

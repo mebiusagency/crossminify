@@ -4,7 +4,7 @@ const {rename}=require('./rename.cjs'),{preserveMatcher}=require('./settings.cjs
 const {renameAssets,normalizeBinaryExtensions}=require('./assets.cjs');
 const {scanMarkup}=require('./markup.cjs');
 const {analyzeProject}=require('./analysis.cjs');
-const {phpKeys,minifyPHP,locationSensitivePHP}=require('./php.cjs'),{minifyJSON}=require('./json.cjs'),{minifyCss}=require('./css-fidelity.cjs'),{minifySVG}=require('./svg.cjs');
+const {phpKeys,minifyPHP,phpInstructionSpans,maskPhpInstructions,locationSensitivePHP}=require('./php.cjs'),{minifyJSON}=require('./json.cjs'),{minifyCss}=require('./css-fidelity.cjs'),{minifySVG}=require('./svg.cjs');
 const postcss=require('postcss'), valueParser=require('postcss-value-parser');
 const {snapshot,verifySnapshot,digest}=require('./integrity.cjs'),{summarizeFiles}=require('./report.cjs'),{requiresModule}=require('./script-mode.cjs');
 function cssUrls(s){const out=[];const ast=postcss.parse(s,{map:false});const read=(value,isImport=false)=>{const v=valueParser(value);v.walk(n=>{if(n.type==='function'&&n.value.toLowerCase()==='url'){const a=n.nodes.filter(x=>x.type!=='space'&&x.type!=='comment');out.push(a.length===1?a[0].value:valueParser.stringify(a));return false;}});if(isImport){const n=v.nodes.find(x=>x.type!=='space'&&x.type!=='comment');if(n?.type==='string')out.push(n.value);}};ast.walkDecls(d=>read(d.value));ast.walkAtRules('import',n=>read(n.params,true));return new Set(out);}
@@ -24,7 +24,8 @@ const publicNames=new Set(['.htaccess','.well-known']);
 const suffix=p=>path.extname(p).toLowerCase();
 const copy=v=>JSON.parse(JSON.stringify(v??{}));
 function substitute(v,root){if(typeof v==='string')return v.replaceAll('${workspaceRoot}',root).replaceAll('${workspaceFolder}',root);if(Array.isArray(v))return v.map(x=>substitute(x,root));if(v&&typeof v==='object')return Object.fromEntries(Object.entries(v).map(([k,x])=>[k,substitute(x,root)]));return v;}
-const phpBlocks=s=>s.match(/<\?(?!xml\b)[\s\S]*?(?:\?>|$)/gi)??[];
+const phpBlocks=s=>phpInstructionSpans(s).map(span=>s.slice(span.start,span.consumedEnd));
+const processingInstructions=s=>s.match(/<\?(?!xml\b)[\s\S]*?(?:\?>|$)/gi)??[];
 async function collect(root,additionalBinaryExtensions=[]){const custom=new Set(normalizeBinaryExtensions(additionalBinaryExtensions)),files=[],excluded=[];async function scan(dir){for(const x of (await fs.readdir(dir,{withFileTypes:true})).sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0)){const f=path.join(dir,x.name),rel=path.relative(root,f);if(x.isSymbolicLink()||x.name==='node_modules'||x.name==='vendor'||(x.name.startsWith('.')&&!publicNames.has(x.name))){excluded.push(rel);continue;}if(x.isDirectory()){await scan(f);continue;}if(!x.isFile()){excluded.push(rel);continue;}const e=suffix(f);if(denyNames.has(x.name.toLowerCase())||/\.map(?:\.gz|\.br)?$/i.test(f)||/\.(?:css|js|html|php)\.(?:gz|br)$/i.test(f)||(!codeExt.has(e)&&!assetExt.has(e)&&!custom.has(e)&&x.name!=='.htaccess')){excluded.push(rel);continue;}files.push({f,rel,e});}}await scan(root);return {files,excluded};}
 function minifyOptions(settings,root){return {css:{...substitute(copy(settings.css),root),rebase:false,inline:['none']},js:copy(settings.js),html:copy(settings.html)};}
 function safeJS(options,ext,allow){const cfg=copy(options);if(ext==='.mjs')cfg.module=true;if(!allow&&ext!=='.mjs'){cfg.toplevel=false;cfg.module=false;if(cfg.mangle&&typeof cfg.mangle==='object')cfg.mangle={...cfg.mangle,toplevel:false,properties:false};if(cfg.compress&&typeof cfg.compress==='object')cfg.compress={...cfg.compress,toplevel:false};}else if(!allow&&cfg.mangle&&typeof cfg.mangle==='object')cfg.mangle={...cfg.mangle,properties:false};return cfg;}
@@ -57,7 +58,14 @@ async function build(root,out,engines,settings,log=()=>{},progress=()=>{}){
   for(const [key,values] of Object.entries(analysis.identifierOptions||{}))if(!Object.hasOwn(cfg,key))cross[key]=values;
   progress('Analyzing identifiers and resource paths');
   // Audit opaque SVG and metadata too. Existing .min variants are regenerated from their original.
-  const preservedText=preserved.some(p=>text.has(p));const untouched={files:text,map:new Map(),skipped:{},notes:[]};const asset=preservedText?untouched:renameAssets(text,files.map(f=>f.rel),cross);const r=(preservedText||cfg.enableIdentifiers===false)?{files:asset.files,map:new Map(),skipped:[],skippedDetails:{},notes:[],profile:'disabled'}:rename(asset.files,cross);for(const [p,s] of text)if(suffix(p)==='.php'&&JSON.stringify(phpBlocks(phpKeys(s,new Map([...r.map].filter(([k])=>(cross.privateJsonKeys||[]).includes(k))),cross.privatePhpJsonBindings||[])))!==JSON.stringify(phpBlocks(r.files.get(p))))throw Error(`${p}: PHP block changed; build cancelled.`); const notes=[...r.notes,...asset.notes];if(preservedText)notes.push('Cross-file renaming disabled because preserved text files may reference transformed identifiers or paths.');if(omitted.length)notes.push('Explicitly omitted files passed recognized static reference checks; external or unresolved dynamic consumers are not covered.');
+  const preservedText=preserved.some(p=>text.has(p));const untouched={files:text,map:new Map(),skipped:{},notes:[]};const asset=preservedText?untouched:renameAssets(text,files.map(f=>f.rel),cross);const r=(preservedText||cfg.enableIdentifiers===false)?{files:asset.files,map:new Map(),skipped:[],skippedDetails:{},notes:[],profile:'disabled'}:rename(asset.files,cross);
+  const phpKeyMap=new Map([...r.map].filter(([key])=>(cross.privateJsonKeys||[]).includes(key)));
+  for(const [p,s] of text){
+    if(suffix(p)!=='.php')continue;
+    const expected=phpKeys(s,phpKeyMap,cross.privatePhpJsonBindings||[]),actual=r.files.get(p);
+    if(expected!==actual&&JSON.stringify(phpBlocks(expected))!==JSON.stringify(phpBlocks(actual)))throw Error(`${p}: PHP block changed; build cancelled.`);
+  }
+  const notes=[...r.notes,...asset.notes];if(preservedText)notes.push('Cross-file renaming disabled because preserved text files may reference transformed identifiers or paths.');if(omitted.length)notes.push('Explicitly omitted files passed recognized static reference checks; external or unresolved dynamic consumers are not covered.');
   const opts=minifyOptions(settings,root);
   if(files.some(f=>['.gz','.br'].includes(f.e)))notes.push('Precompressed resources detected. Verify Content-Encoding on the production server.');
   if(!cfg.allowTopLevelMangle)notes.push('CrossMinify disables top-level/property mangling for classic scripts by default to protect cross-file globals.');
@@ -73,15 +81,19 @@ async function build(root,out,engines,settings,log=()=>{},progress=()=>{}){
     else if(e==='.css'&&enabled.css!==false)value=cssMin(s,p);
     else if(['.js','.mjs','.cjs'].includes(e)&&enabled.javascript!==false){const q=await engines.terser.minify(s,safeJS(opts.js,e==='.js'&&requiresModule(s)?'.mjs':e,cfg.allowTopLevelMangle));if(typeof q.code!=='string')throw Error(`${p}: Terser produced no code.`);value=q.code;}
     else if(['.html','.htm','.php'].includes(e)&&(e==='.php'?enabled.php!==false:enabled.html!==false)){
-      const php=phpBlocks(s);if(e==='.php'&&locationSensitivePHP(s)){notes.push(`${p}: PHP location-sensitive code preserved without minification.`);value=s;}
+      if(e==='.php'&&locationSensitivePHP(s)){notes.push(`${p}: PHP location-sensitive code preserved without minification.`);value=s;}
       else if(e==='.php'&&!/<(?:!doctype\s+html|html\b)/i.test(s)){notes.push(`${p}: PHP fragment receives token-only minification; HTML tags preserved.`);value=minifyPHP(s,note=>notes.push(p+': '+note));}
       else{const h={...opts.html};for(const k of ['ignoreCustomFragments','ignoreCustomComments','customEventAttributes','customAttrAssign','customAttrSurround'])if(Array.isArray(h[k]))h[k]=h[k].map(x=>typeof x==='string'?new RegExp(x):x);
-        h.ignoreCustomFragments=[...(h.ignoreCustomFragments??[]),/<\?[\s\S]*?(?:\?>|$)/g];
+        const masked=e==='.php'?maskPhpInstructions(s):null;
+        const php=e==='.php'?(masked?.blocks??[]):processingInstructions(s);
+        h.ignoreCustomFragments=[...(masked?[masked.pattern]:[]),...(h.ignoreCustomFragments??[]),/<\?[\s\S]*?(?:\?>|$)/g];
         if(enabled.css===false)h.minifyCSS=false;if(enabled.javascript===false)h.minifyJS=false;
         if(h.minifyCSS===true)h.minifyCSS={...opts.css,rebase:false,inline:['none']};else if(h.minifyCSS&&typeof h.minifyCSS==='object')h.minifyCSS={...h.minifyCSS,rebase:false,inline:['none']};
         if(h.minifyJS===true)h.minifyJS=safeJS(opts.js,'.js',cfg.allowTopLevelMangle);else if(h.minifyJS&&typeof h.minifyJS==='object')h.minifyJS=safeJS(h.minifyJS,'.js',cfg.allowTopLevelMangle);
-        value=await engines.htmlMinify(s,h,note=>notes.push(p+': '+note));
-        if(JSON.stringify(phpBlocks(value))!==JSON.stringify(php))throw Error(`${p}: PHP fragments changed; build cancelled.`);
+        value=await engines.htmlMinify(masked?.masked??s,h,note=>notes.push(p+': '+note));
+        if(masked)value=masked.restore(value);
+        const actual=e==='.php'?phpBlocks(value):processingInstructions(value);
+        if(JSON.stringify(actual)!==JSON.stringify(php))throw Error(`${p}: PHP fragments changed; build cancelled.`);
         if(e==='.php')value=minifyPHP(value,note=>notes.push(p+': '+note));
       }
     }

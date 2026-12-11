@@ -20,7 +20,7 @@ The generated directory is a sibling of the source directory. Use **Open folder*
 | Feature | Behavior |
 | --- | --- |
 | HTML | Minify markup, with configurable comment and attribute-quote handling. |
-| PHP | Minify HTML in complete PHP documents; preserve PHP instructions except supported, synchronized dictionary key transformations. |
+| PHP | Minify HTML in complete PHP documents and compact PHP instruction whitespace when significant tokens are preserved. Recognized dictionary keys can be synchronized across files. |
 | CSS | Compress styles, preserve relative URLs and exact recognized color expressions, including modern color spaces, custom properties and embedded CSS. |
 | JavaScript | Compress with Terser and shorten eligible variable names. Classic script globals are protected by default. |
 | JSON | Remove whitespace without reserializing numbers, strings or keys. |

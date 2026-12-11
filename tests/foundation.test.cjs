@@ -40,6 +40,30 @@ test('PHP token minification preserves exact significant tokens, literals, comme
  const s='<?php\n  $number = 1234567890123456789;\n  $x = 2;  // keep this comment\n  $value = [ 1, 2, 3 ];\n  echo ( $x + $value[ 0 ] );\n?>\n<p> A  B </p>';
  const out=minifyPHP(s);assert(out.length<s.length);const tokens=x=>phpTokens(x).filter(t=>t.type!=='T_WHITESPACE').map(t=>[t.type,t.value]);assert.deepEqual(tokens(out),tokens(s));assert(out.includes('1234567890123456789'));assert(out.includes('<p> A  B </p>'));assert.equal(minifyPHP('<?php\n echo __LINE__;'), '<?php\n echo __LINE__;');
 });
+test('mixed PHP treats closing-tag spellings inside PHP strings as literal text',async t=>{
+  const source=`<!doctype html><html><body>
+    <?php $literal = ' ?> <div> some  spaces </div> '; echo $literal; ?>
+    <p title="<?= htmlspecialchars(' ?> "literal" ', ENT_QUOTES) ?>">Text</p>
+    <script>globalThis.result = <?= json_encode('</script> inside PHP', JSON_HEX_TAG) ?>;</script>
+    </body></html>`;
+  const {root,out}=await fixture(t,new Map([['index.php',source]]));
+  await build(root,out,require('../engines.cjs'),settings);
+  const result=await fs.readFile(path.join(out,'index.php'),'utf8');
+  const significant=code=>phpTokens(code).filter(token=>!['T_WHITESPACE','T_INLINE_HTML'].includes(token.type)).map(token=>[token.type,token.value]);
+  assert.deepEqual(significant(result),significant(source));
+  assert(result.length<source.length);
+  if(process.env.REQUIRE_PHP==='1'){
+    const run=dir=>require('node:child_process').execFileSync('php',[path.join(dir,'index.php')],{encoding:'utf8'});
+    const visible=markup=>require('parse5').parse(markup).childNodes.flatMap(function values(node){
+      if(node.tagName==='script'){
+        const context={};require('node:vm').runInNewContext(node.childNodes[0].value,context);
+        return [context.result];
+      }
+      return [...(node.attrs||[]).map(attr=>attr.value),...(node.value?.trim()?[node.value.trim()]:[]),...(node.childNodes||[]).flatMap(values)];
+    });
+    assert.deepEqual(visible(run(out)),visible(run(root)));
+  }
+});
 test('native PHP execution agrees with token-only minification, including interpolation', {skip:process.env.REQUIRE_PHP!=='1'},async t=>{
  const source='<?php\n $name = "world";\n $values = [ 1, 2, 3 ];\n echo "hello $name";\n // Keep newline\n echo ( $values[ 0 ] + $values[ 1 ] );\n?>\n<p> A  B </p>';
  const out=minifyPHP(source);assert(out.length<source.length);const {root}=await fixture(t,new Map([['a.php',source],['b.php',out]]));const run=p=>require('node:child_process').execFileSync('php',[path.join(root,p)],{encoding:'utf8'});assert.equal(run('a.php'),run('b.php'));
