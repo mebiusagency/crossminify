@@ -3,43 +3,59 @@ const path=require('node:path').posix,postcss=require('postcss'),valueParser=req
 const {scanMarkup,edits,finitePhpOutput}=require('./markup.cjs'),{parseJS,walk}=require('./rename.cjs');
 const {staticString,singleUseLocalStrings}=require('./static-paths.cjs');
 const norm=p=>p.replaceAll('\\','/');
-const allowed=new Set('.css .js .mjs .cjs .svg .png .jpg .jpeg .webp .avif .gif .ico .woff .woff2 .ttf .otf .mp4 .webm .ogv .mp3 .ogg .wav .bin .kgl .kgl1 .json .xml .txt .pdf'.split(' '));
+const allowed=new Set('.css .js .mjs .cjs .svg .png .jpg .jpeg .webp .avif .gif .ico .woff .woff2 .ttf .otf .mp4 .webm .ogv .mp3 .ogg .wav .bin .json .xml .txt .pdf'.split(' '));
 const types={
   images:new Set('.svg .png .jpg .jpeg .webp .avif .gif .ico'.split(' ')),
   fonts:new Set('.woff .woff2 .ttf .otf'.split(' ')),
   video:new Set('.mp4 .webm .ogv'.split(' ')),
   audio:new Set('.mp3 .ogg .wav'.split(' ')),
-  binary:new Set('.bin .kgl .kgl1'.split(' ')),
+  binary:new Set('.bin'.split(' ')),
   code:new Set('.css .js .mjs .cjs'.split(' ')),
   data:new Set('.json .xml .txt .pdf'.split(' '))
 };
 const assetType=ext=>Object.keys(types).find(k=>types[k].has(ext));
+// Custom binary formats are explicit project settings, not product-specific
+// extension lists. Never reclassify recognized source or metadata formats.
+function normalizeBinaryExtensions(values=[]){
+  if(!Array.isArray(values))throw Error('Invalid setting crossminify.assets.additionalBinaryExtensions: expected an array.');
+  const reserved=new Set([...allowed,...'.html .htm .php .phtml .php3 .php4 .php5 .phar .ts .tsx .jsx .vue .svelte .astro .twig .jinja .jinja2 .mustache .hbs .erb .ejs .jsp .aspx .py .rb .pl .sh .ps1 .bat .cmd .exe .dll .so .map .gz .br .webmanifest .env .pem .key .p12 .pfx .crt .cer .ini .conf .config .yaml .yml .toml .lock'.split(' ')]);
+  const result=new Set();
+  for(const raw of values){
+    if(typeof raw!=='string'||!/^\.[a-z][a-z0-9]{0,15}$/i.test(raw))throw Error('Invalid setting crossminify.assets.additionalBinaryExtensions: use a suffix such as .dat.');
+    const ext=raw.toLowerCase();if(ext==='.bin')continue;
+    if(reserved.has(ext))throw Error('Invalid setting crossminify.assets.additionalBinaryExtensions: reserved extension '+ext+'.');
+    result.add(ext);
+  }
+  return [...result];
+}
 const urlAttrs=new Set(['src','href','poster','data','xlink:href','srcset','imagesrcset']);
 const member=n=>n?.type==='MemberExpression'?(n.computed?n.property.value:n.property.name):undefined;
 const literal=n=>n?.type==='Literal'&&typeof n.value==='string';
 const esc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 function renameAssets(text,paths,options={}){
+  const custom=new Set(normalizeBinaryExtensions(options.additionalBinaryExtensions||[]));
+  const supported=new Set([...allowed,...custom]);
   const selected=new Set((options.privateAssets||[]).map(norm));
-  if(options.autoPrivateAssets)for(const p of paths){const n=norm(p);if(allowed.has(path.extname(n).toLowerCase()))selected.add(n);}const all=new Map(paths.map(p=>[norm(p).toLowerCase(),norm(p)]));
+  if(options.autoPrivateAssets)for(const p of paths){const n=norm(p);if(supported.has(path.extname(n).toLowerCase()))selected.add(n);}const all=new Map(paths.map(p=>[norm(p).toLowerCase(),norm(p)]));
   const proposed=new Map(),skip=Object.create(null),notes=new Set(),hits=new Map(),edges=new Map();let count=0;
   const layout=options.layout||'original';if(!['original','compact','flat'].includes(layout))throw Error('Invalid project layout.');
   // Relocate only selected leaf media in this first increment. Text assets can
   // themselves contain relative references and require a separate graph pass.
-  const movable=new Set('.css .js .mjs .png .jpg .jpeg .webp .avif .gif .ico .woff .woff2 .ttf .otf .mp4 .webm .ogv .mp3 .ogg .wav .bin .kgl .kgl1'.split(' '));
+  const movable=new Set([...'.css .js .mjs .png .jpg .jpeg .webp .avif .gif .ico .woff .woff2 .ttf .otf .mp4 .webm .ogv .mp3 .ogg .wav .bin'.split(' '),...custom]);
   const occupied=new Set(paths.flatMap(p=>{const parts=norm(p).toLowerCase().split('/');return parts.map((_,i)=>parts.slice(0,i+1).join('/'));}));
   const dirMap=new Map();let dirCount=0;const relocateDir=dir=>{if(dir==='.')return '.';if(dirMap.has(dir))return dirMap.get(dir);const parent=relocateDir(path.dirname(dir));let dest;do{dest=path.join(parent,'d'+(dirCount++).toString(36));}while(occupied.has(dest.toLowerCase()));occupied.add(dest.toLowerCase());dirMap.set(dir,dest);return dest;};
   const serverConfig=[...paths,...(options.excludedPaths||[])].some(p=>/(?:^|\/)(?:\.htaccess|web\.config)$/i.test(norm(p)));
   const attrs=new Set([...urlAttrs,...(options.assetUrlAttributes||[])]);
   const familyPlans=new Map(),familyOf=new Map(),keptPaths=new Set((options.keepPaths||[]).map(norm));
-  const enabledType=p=>options.assetTypes?.[assetType(path.extname(p).toLowerCase())]!==false;
-  const familyExt=new Set('.png .jpg .jpeg .webp .avif .gif .ico .woff .woff2 .ttf .otf .mp4 .webm .ogv .mp3 .ogg .wav .bin .kgl .kgl1'.split(' '));
+  const enabledType=p=>{const e=path.extname(p).toLowerCase();return options.assetTypes?.[custom.has(e)?'binary':assetType(e)]!==false;};
+  const familyExt=new Set([...'.png .jpg .jpeg .webp .avif .gif .ico .woff .woff2 .ttf .otf .mp4 .webm .ogv .mp3 .ogg .wav .bin'.split(' '),...custom]);
   for(const raw of options.privateDirectoryFamilies||[]){
     const dir=norm(raw);const members=paths.map(norm).filter(p=>p.startsWith(dir+'/'));
     if(layout!=='compact'||serverConfig||!dir.split('/').every(x=>/^[\w-]+$/.test(x))||!members.length||members.some(p=>path.dirname(p)!==dir||!familyExt.has(path.extname(p).toLowerCase())||!/^[-\w.]+$/.test(path.basename(p))||familyOf.has(p)||keptPaths.has(p)||!enabledType(p))||(options.excludedPaths||[]).some(p=>norm(p)===dir||norm(p).startsWith(dir+'/'))){skip[dir+'/']='Directory family requires Compact layout and a complete private leaf directory without server configuration';continue;}
     const target=relocateDir(dir);familyPlans.set(dir,{target,members});
     for(const p of members){const next=path.join(target,path.basename(p));if(occupied.has(next.toLowerCase()))throw Error('Directory family path collision: '+next);occupied.add(next.toLowerCase());proposed.set(p,next);familyOf.set(p,dir);}
   }
-  for(const p of selected){if(familyOf.has(p))continue;if(!enabledType(p)){skip[p]='Asset category path preserved by settings';continue;}if(keptPaths.has(p)){skip[p]='Path explicitly preserved';continue;}const e=path.extname(p).toLowerCase();if(!all.has(p.toLowerCase())||all.get(p.toLowerCase())!==p||!allowed.has(e)||!p.split('/').every(x=>/^[\w.-]+$/.test(x)&&x!=='.'&&x!=='..')||p.split('/').some(x=>x.startsWith('.'))||/^(?:robots\.txt|sitemap\.xml|manifest\.json)$/i.test(path.basename(p))||/\.min\./i.test(p)||all.has(p.toLowerCase()+'.gz')||all.has(p.toLowerCase()+'.br')||all.has(p.replace(/(\.[^.]+)$/i,'.min$1').toLowerCase())){skip[p]='Unsupported, missing, public or paired file';continue;}
+  for(const p of selected){if(familyOf.has(p))continue;if(!enabledType(p)){skip[p]='Asset category path preserved by settings';continue;}if(keptPaths.has(p)){skip[p]='Path explicitly preserved';continue;}const e=path.extname(p).toLowerCase();if(!all.has(p.toLowerCase())||all.get(p.toLowerCase())!==p||!supported.has(e)||!p.split('/').every(x=>/^[\w.-]+$/.test(x)&&x!=='.'&&x!=='..')||p.split('/').some(x=>x.startsWith('.'))||/^(?:robots\.txt|sitemap\.xml|manifest\.json)$/i.test(path.basename(p))||/\.min\./i.test(p)||all.has(p.toLowerCase()+'.gz')||all.has(p.toLowerCase()+'.br')||all.has(p.replace(/(\.[^.]+)$/i,'.min$1').toLowerCase())){skip[p]='Unsupported, missing, public or paired file';continue;}
     if(layout!=='original'&&(!movable.has(e)||serverConfig)){skip[p]='Relocation is limited to supported assets without local server configuration';continue;}
     const dir=layout==='flat'?'.':layout==='compact'?relocateDir(path.dirname(p)):path.dirname(p);
     let next;do{next=path.join(dir,'f'+(count++).toString(36)+e);}while(occupied.has(next.toLowerCase()));occupied.add(next.toLowerCase());all.set(next.toLowerCase(),next);proposed.set(p,next);
@@ -57,9 +73,9 @@ function renameAssets(text,paths,options={}){
   const familyHits=new Set();
   const movingScripts=layout!=='original'&&[...proposed.keys()].some(p=>['.js','.mjs'].includes(path.extname(p).toLowerCase()));
   function url(v,p,map,audit,relativeOnly=false){if(typeof v!=='string'||!v||/^(?:[a-z][\w+.-]*:|\/\/|#)/i.test(v))return v;if(/[\s%&\\{}<>'"]/.test(v)){if(audit&&map.has(norm(p)))block(p+': unsupported outgoing URL syntax');return v;}if(relativeOnly&&!/^(?:\.\.?\/|\/)/.test(v)){if(audit&&map.has(norm(p)))block(p+': unsupported module specifier');return v;}
-    const m=/^([^?#]*)([?#].*)?$/.exec(v);if(!m||!m[1])return v;const from=norm(p),root=m[1].startsWith('/');const full=root?path.normalize(m[1].slice(1)):path.normalize(path.join(path.dirname(from),m[1]));if(full.startsWith('../')){if(audit&&map.has(from)&&!root){if(serverConfig)block(p+': relative path outside project');else blockMove(p,p+': relative path outside project');}return v;}
+    const m=/^([^?#]*)([?#].*)?$/.exec(v);if(!m||!m[1])return v;const from=norm(p),root=m[1].startsWith('/');const full=root?path.normalize(m[1].slice(1)):path.normalize(path.join(path.dirname(from),m[1]));if(full.startsWith('../')){if(audit&&map.has(from)&&!root&&(serverConfig||path.dirname(map.get(from))!==path.dirname(from))){if(serverConfig)block(p+': relative path outside project');else blockMove(p,p+': relative path outside project');}return v;}
     if(audit&&pathsByName.has(full)){const key=JSON.stringify([from,full,v]);edges.set(key,{from,target:full,reference:v});}
-    if(audit&&map.has(from)&&!root&&!pathsByName.has(full)){if(serverConfig)block(p+': unresolved outgoing relative path');else blockMove(p,p+': unresolved outgoing relative path');}
+    if(audit&&map.has(from)&&!root&&!pathsByName.has(full)&&(serverConfig||path.dirname(map.get(from))!==path.dirname(from))){if(serverConfig)block(p+': unresolved outgoing relative path');else blockMove(p,p+': unresolved outgoing relative path');}
     const newFrom=map.get(from)||from;if(!map.has(full)&&path.dirname(newFrom)===path.dirname(from))return v;
     if(audit&&map.has(full))hits.set(full,(hits.get(full)||0)+1);const target=map.get(full)||full,r=root?'/'+target:path.relative(path.dirname(newFrom),target);return (!root&&(relativeOnly||v.startsWith('./'))&&!r.startsWith('.')?'./':'')+r+(m[2]||'');}
   function srcset(v,p,map,audit){if(/data:|[<>%{}]/i.test(v))return v;return v.split(',').map(part=>part.replace(/^(\s*)(\S+)/,(_,s,u)=>s+url(u,p,map,audit))).join(',');}
@@ -133,4 +149,4 @@ function renameAssets(text,paths,options={}){
   }
   return {files:output,map,skipped:skip,notes:[...notes],dependencies:[...edges.values()]};
 }
-module.exports={renameAssets};
+module.exports={renameAssets,normalizeBinaryExtensions};
