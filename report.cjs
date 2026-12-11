@@ -74,7 +74,7 @@ function summaryLines(report){
     'Identifiers renamed: '+n(report.renamed)+' | Identifier candidates preserved: '+n(report.skipped.length),
     'File candidates preserved: '+n(Object.keys(report.skippedFiles).length),
     'Explicitly omitted: '+n(report.omitted.length)+' | Other excluded inputs: '+n(report.excluded.length),
-    'Recognized static resource references: '+n(report.resourceDependencies.length),
+    'Recognized resource dependencies: '+n(report.resourceDependencies.length),
     'Notes: '+n(report.notes.length),
     'Review preserved names, excluded inputs and notes before deploying. Static analysis does not prove complete behavioral equivalence.'
   ];return lines;

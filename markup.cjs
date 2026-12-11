@@ -41,7 +41,7 @@ function scanMarkup(source, fn, opaque=()=>{}) {
   while((i=source.indexOf('<',i))!==-1){
     const start=i;
     if(source.startsWith('<!--',i)){let end=source.indexOf('-->',i+4);i=end<0?source.length:end+3;continue;}
-    if(source.startsWith('<?',i)){let end=source.indexOf('?>',i+2);i=end<0?source.length:end+2;opaque(/^<\?xml\b/i.test(source.slice(start,i))?'xml':'php',source.slice(start,i));continue;}
+    if(source.startsWith('<?',i)){let end=source.indexOf('?>',i+2);i=end<0?source.length:end+2;opaque(/^<\?xml\b/i.test(source.slice(start,i))?'xml':'php',source.slice(start,i),undefined,start);continue;}
     if(source.startsWith('<![CDATA[',i)){let end=source.indexOf(']]>',i+9);i=end<0?source.length:end+3;opaque('cdata',source.slice(start,i));continue;}
     if(source[i+1]==='!'||source[i+1]==='/'){const end=source.indexOf('>',i+2);i=end<0?source.length:end+1;continue;}
     const m=tagName.exec(source.slice(i+1));if(!m){i++;continue;}

@@ -11,6 +11,14 @@
 
 This candidate is not yet a public release.
 
+## 0.6.0 development candidate
+
+- Introduce a shared project dependency analysis before identifier and path transformations, with bounded PHP and JavaScript flow inference.
+- Infer supported local PHP/JS dictionary relationships, finite DOM identifier domains, dataset URL dependencies and media-derived path relationships without adding required settings.
+- Protect identified runtime-dependent paths and retain existing fallback guards when inference is incomplete. Keep explicit contracts optional and unchanged.
+- Include automatic evidence in the private report and add independent synthetic full-build, PHP-rendering, browser-behavior and negative regression tests.
+- This is the first bounded analysis increment, not a complete multi-document or arbitrary-language compiler. Dynamic family relocation and broader automatic inference remain open.
+
 ## 0.5.2 development
 
 - Keep the native success notification to one line; retain all four feedback lines in the Output channel.
