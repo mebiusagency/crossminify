@@ -50,3 +50,9 @@ test('native enum labels distinguish global profile inheritance from explicit ov
   const explicit=readSettings(config({profile:'advanced','javascript.compression':'standard','css.optimization':'standard'}));
   assert.equal(explicit.js.compress.passes,1);assert.equal(explicit.css.level[2],false);
 });
+
+test('additional binary formats require explicit normalized suffixes',()=>{
+  assert.deepEqual(readSettings(config({})).cross.additionalBinaryExtensions,[]);
+  assert.deepEqual(readSettings(config({'assets.additionalBinaryExtensions':['.DAT','.dat','.mesh','.bin']})).cross.additionalBinaryExtensions,['.dat','.mesh']);
+  for(const ext of ['dat','.php','.json','.env','.ts','../dat','.map'])assert.throws(()=>readSettings(config({'assets.additionalBinaryExtensions':[ext]})),/additionalBinaryExtensions/);
+});
