@@ -13,6 +13,9 @@ This candidate is not yet a public release. The previous internal version remain
 
 ## 0.5.0 development
 
+- Preserve independent asset candidates when only a containing file's relocation or script location is unsafe; retain the final static dependency verification and global unknown-consumer guards.
+- Recognize finite root-relative DOM URL assignments, static string DOM arguments, and narrowly bounded PHP literal output and boolean attributes. Add synthetic regression cases; arbitrary PHP and unresolved runtime expressions remain protected.
+
 - Add compact four-line build feedback, aggregate web text by language, and distinguish disabled renaming options from zero transformations in the report.
 - Resolve bounded conditional literal DOM selector and identifier arguments without evaluating their conditions. Unknown branches remain protected.
 
