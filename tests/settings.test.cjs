@@ -86,3 +86,13 @@ test('HTML and JavaScript engines resolve the same locked Terser installation',(
   assert.equal(embedded.resolve('terser'),direct);
   assert.equal(require('terser/package.json').version,require('../package.json').dependencies.terser);
 });
+
+test('the locked transitive SVG selector stack supports stylesheet matching',()=>{
+  const {createRequire}=require('node:module');
+  const embedded=createRequire(require.resolve('html-minifier/package.json'));
+  const svgRequire=createRequire(embedded.resolve('svgo'));
+  assert.equal(svgRequire('css-what/package.json').version,'8.1.0');
+  const source='<svg xmlns="http://www.w3.org/2000/svg"><style>.active > .mark{fill:#123456}</style>'+
+    '<g class="active"><path class="mark" d="M0 0L10 10"/></g></svg>';
+  assert.match(embedded('svgo').optimize(source,{plugins:['inlineStyles']}).data,/style="fill:#123456"/);
+});

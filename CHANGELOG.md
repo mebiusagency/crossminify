@@ -6,6 +6,7 @@
 - Migrate the HTML engine to the maintained HTML Minifier 5.5.3 package. Preserve the existing settings key and shared embedded engines, and retain separate script and stylesheet elements.
 - Detect PHP instruction boundaries with the lexer before optimizing surrounding HTML. Preserve closing-tag spellings inside PHP literals and the line ending consumed by a PHP close tag.
 - Rewrite bounded relative fetch alternatives against the HTML document's URL base across Original, Compact and Flat layouts. Preserve query strings, fragments and binary payloads.
+- Reuse strict XML parsing for SVG path discovery. Remove the direct SVGO dependency and resolve its transitive selector advisories with locked versions.
 
 - Isolate lexical cross-script checks to scripts sharing a document context; retain conservative handling of shared scripts and ambiguous markup. Update the SVG export regression to assert the exact new path spelling and equivalent path tokens.
 

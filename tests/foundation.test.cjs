@@ -123,6 +123,12 @@ test('bounded fetch alternatives keep document-relative paths when files move',a
 test('exact SVG path compaction preserves decimal lexemes, colors, IDs and public references',()=>{
  const d='M 0 0 L 10.123456789 0.5000 L 10.123456789 -0.400 Z';const source='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path id="shape" fill="hsl(0,0%,90%)" d="'+d+'"/></svg>',out=minifySVG(source,{paths:true});assert(out.length<source.length);assert(out.includes('hsl(0,0%,90%)'));assert(out.includes('id="shape"'));assert.deepEqual(pathTokens(d),pathTokens(compactPath(d)));assert(out.includes('10.123456789'));for(const d of ['M0 0A1 2 3 0 0 4 5','M 0 0 L 3','M 0 0,'])assert.equal(compactPath(d),d);
 });
+test('SVG path proposals follow exact element names and original namespaces',()=>{
+  const pathData='M 0 0 L 10 10 Z';
+  const source='<svg xmlns="http://www.w3.org/2000/svg"><PATH d="'+pathData+'"/>'+
+    '<g xmlns="urn:synthetic"><path d="'+pathData+'"/></g><path d="'+pathData+'"/></svg>';
+  assert.equal(minifySVG(source,{paths:true}),source.replace(/<path d="M 0 0 L 10 10 Z"\/><\/svg>$/,'<path d="M0 0 10 10Z"/></svg>'));
+});
 test('isolated SVG image IDs are inferred only within the document scope',async t=>{
  const svg='<svg xmlns="http://www.w3.org/2000/svg"><defs><clipPath id="internalClip"><rect width="10" height="10"/></clipPath></defs><path clip-path="url(#internalClip)" d="M 0 0 L 10.123456789 10 Z"/></svg>';
  const files=new Map([['index.html','<!doctype html><html><body><img src="art.svg"></body></html>'],['art.svg',svg]]),{root,out}=await fixture(t,files),r=await build(root,out,require('../engines.cjs'),settings);assert(r.map.internalClip,JSON.stringify(r.skippedDetails));const s=await fs.readFile(path.join(out,r.fileMap['art.svg']||'art.svg'),'utf8');assert(s.includes('url(#'+r.map.internalClip+')'));assert(!s.includes('internalClip'));assert(s.includes('10.123456789'));
