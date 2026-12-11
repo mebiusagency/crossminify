@@ -105,9 +105,11 @@ Example:
 
 ## Build report
 
-The output channel summarizes exported file counts, changed content, changed paths, actual uncompressed bytes before/after, renamed identifiers, preserved candidates and excluded inputs. The separate JSON report contains per-file measurements, mappings, recognized resource dependencies and reasons why transformations were skipped.
+The output channel summarizes exported file counts, changed content, changed paths, actual uncompressed bytes before/after for web text, other resources and the entire exported project, renamed identifiers, preserved candidates and excluded inputs. The separate JSON report contains per-file measurements, mappings, recognized resource dependencies and reasons why transformations were skipped.
 
 Review every warning and omission, then validate the resulting website. A preserved name is not necessarily a failure: it often means the engine could not establish a safe supported rewrite.
+
+The size summary separates all exported HTML, PHP, CSS, JavaScript, JSON and SVG files from other resources, with an additional whole-project total. Preserved, disabled and unchanged web text files remain included. Large media or binary assets can dominate the total without reflecting the reduction in source code. These metrics measure actual uncompressed file bytes, not network transfer or page speed.
 
 ## Scope and compatibility
 
@@ -124,3 +126,4 @@ For development, tests and packaging, see [CONTRIBUTING.md](https://github.com/m
 ## License
 
 Private development candidate. Distribution license pending approval. Do not redistribute until the release is approved.
+

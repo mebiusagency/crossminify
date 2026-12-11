@@ -63,3 +63,35 @@ test('module-only syntax in .js uses module semantics but valid classic scripts 
   await build(root,out,{...passthrough,terser:{minify:async(s,o)=>{modes.push([s.includes('await'),o.module]);return {code:s};}}},{css:{},js:{},html:{}});
   assert.deepEqual(modes,[[false,false],[true,true]]);
 });
+
+test('size reporting separates all web text from unchanged heavy resources without cherry-picking',()=>{
+  const {summarizeFiles,notificationText,summaryLines}=require('../report.cjs');
+  const summary=summarizeFiles([
+    {type:'js',sourceBytes:1000,outputBytes:200,contentChanged:true,pathChanged:false},
+    {type:'css',sourceBytes:1000,outputBytes:1000,contentChanged:false,pathChanged:false},
+    {type:'svg',sourceBytes:100,outputBytes:100,contentChanged:false,pathChanged:false},
+    {type:'bin',sourceBytes:100000,outputBytes:100000,contentChanged:false,pathChanged:true},
+    {type:'webp',sourceBytes:10000,outputBytes:10000,contentChanged:false,pathChanged:false}
+  ]);
+  assert.equal(summary.webText.files,3);
+  assert.equal(summary.webText.sourceBytes,2100);
+  assert.equal(summary.webText.savedBytes,800);
+  assert.equal(summary.otherFiles.sourceBytes,110000);
+  assert.equal(summary.otherFiles.savedBytes,0);
+  assert.equal(summary.savedBytes,800);
+  assert.equal(summary.webText.sourceBytes+summary.otherFiles.sourceBytes,summary.sourceBytes);
+  assert.equal(summary.webText.outputBytes+summary.otherFiles.outputBytes,summary.outputBytes);
+  const r={summary,renamed:0,skipped:[],skippedFiles:{},omitted:[],excluded:[],resourceDependencies:[],notes:[]};
+  assert.match(notificationText(r),/Web text: 38\.1% smaller \| Entire project: 0\.7% smaller/);
+  assert(summaryLines(r).some(line=>line.includes('Other files')&&line.includes('unchanged')));
+  assert(summaryLines(r).some(line=>line.includes('CSS:')&&line.includes('unchanged')));
+});
+test('size reporting distinguishes growth, tiny reductions, empty categories and unchanged content',()=>{
+  const {summarizeFiles,sizeChange}=require('../report.cjs');
+  const s=summarizeFiles([{type:'js',sourceBytes:10,outputBytes:12,contentChanged:true}]);
+  assert.equal(sizeChange(s),'20.0% larger');
+  assert.equal(sizeChange(s.otherFiles),'no files');
+  assert.equal(sizeChange(summarizeFiles([{type:'js',sourceBytes:1000000,outputBytes:999999}])),'<0.1% smaller');
+  assert.equal(sizeChange(summarizeFiles([{type:'js',sourceBytes:0,outputBytes:1}])),'size increased from 0 bytes');
+  assert.equal(sizeChange(summarizeFiles([{type:'js',sourceBytes:12,outputBytes:12}])),'unchanged');
+});
