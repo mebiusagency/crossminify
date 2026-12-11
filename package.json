@@ -328,11 +328,18 @@
             "scope": "resource",
             "markdownDescription": "Allow renaming eligible audio files (MP3, OGG and WAV) when File Renaming is enabled. Disable to keep their original names and paths. This does not re-encode files or disable content minification."
           },
+          "crossminify.assets.additionalBinaryExtensions": {
+            "type": "array",
+            "default": [],
+            "scope": "resource",
+            "items": {"type": "string"},
+            "markdownDescription": "Explicit additional binary file suffixes to export unchanged, such as `.dat` or `.mesh`. Only declare deployment assets, not source files, configuration, or secrets. File Renaming and the Binary path control apply normally."
+          },
           "crossminify.assets.renameBinary": {
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Allow renaming eligible binary resources (BIN, KGL and KGL1) when File Renaming is enabled. Disable to keep their original names and paths. This does not re-encode files or disable content minification."
+            "markdownDescription": "Allow renaming eligible binary resources (BIN and explicitly configured custom binary formats) when File Renaming is enabled. Disable to keep their original names and paths. This does not re-encode files or disable content minification."
           },
           "crossminify.assets.renameCode": {
             "type": "boolean",
