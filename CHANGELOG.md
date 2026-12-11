@@ -9,9 +9,12 @@
 - Restricted potentially unsafe top-level mangling and alias regeneration by default.
 - Added automated regression tests and a gated CI/CD workflow.
 
-This candidate is not yet a public release. The previous internal version remains the reference for the originally audited project.
+This candidate is not yet a public release.
 
 ## 0.5.0 development
+
+- Replace hardcoded nonstandard binary suffixes with explicitly configured additional binary extensions. Existing projects using custom formats must declare their suffixes. Preserve binary bytes and existing path controls.
+- Emit the server encoding reminder only when explicitly precompressed resources are present.
 
 - Preserve independent asset candidates when only a containing file's relocation or script location is unsafe; retain the final static dependency verification and global unknown-consumer guards.
 - Recognize finite root-relative DOM URL assignments, static string DOM arguments, and narrowly bounded PHP literal output and boolean attributes. Add synthetic regression cases; arbitrary PHP and unresolved runtime expressions remain protected.
