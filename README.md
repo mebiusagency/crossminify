@@ -33,7 +33,7 @@ The generated directory is a sibling of the source directory. Use **Open folder*
 
 Run **CrossMinify: Open Settings** or search VS Code Settings for `@ext:mebiusagency.crossminify`.
 
-Start with **Balanced**. Every setting has an explanation, with examples and cautions where useful. Language-specific settings can follow the selected profile or override it.
+The **Optimization** category contains the global optimization profile: **Conservative**, **Balanced** (recommended), or **Aggressive**. These control minification intensity, not which settings are available. Language-specific settings can follow the selected profile or override it. The JSON setting `crossminify.profile` retains the values `safe`, `balanced`, and `advanced` for compatibility.
 
 - **Minification:** enable or disable HTML, PHP, CSS, JavaScript, JSON and SVG minification.
 - **CSS, JavaScript, HTML:** select optimization levels and common language options.
