@@ -8,6 +8,11 @@ exports.run=async()=>{
   if(process.env.CROSSMINIFY_PACKAGED_SMOKE==='1'){
     const allowed=new Set(['.vsixmanifest','node_modules','package.json','README.md','CHANGELOG.md','readme.md','changelog.md','LICENSE','LICENSE.md','license','license.md','icon.png','extension.cjs','build.cjs','rename.cjs','assets.cjs','settings.cjs','markup.cjs','php.cjs','engines.cjs','json.cjs','static-paths.cjs','css-math.cjs','svg.cjs','report.cjs','integrity.cjs','script-mode.cjs','analysis.cjs','flow.cjs']);
     const entries=await fs.readdir(extension.extensionPath);
+    const {createRequire}=require('node:module');
+    const localRequire=createRequire(path.join(extension.extensionPath,'package.json'));
+    const htmlRequire=createRequire(path.join(extension.extensionPath,'node_modules','html-minifier-next','package.json'));
+    assert.equal(htmlRequire.resolve('terser'),localRequire.resolve('terser'),'Packaged Terser copies diverged');
+    assert.equal(localRequire('terser/package.json').version,extension.packageJSON.dependencies.terser);
     assert.deepEqual(entries.filter(name=>!allowed.has(name)),[],'Unexpected top-level packaged files');
     for(const name of ['build.cjs','extension.cjs','report.cjs','settings.cjs','analysis.cjs','flow.cjs','node_modules'])assert(entries.includes(name),'Missing package entry: '+name);
   }

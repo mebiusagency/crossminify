@@ -11,6 +11,11 @@
 
 This candidate is not yet a public release.
 
+## 0.6.1 development candidate
+
+- Align direct Terser with the already locked HTML Minifier Next dependency (5.51.4). Remove the duplicate package and its duplicate CLI dependency; assert shared resolution in unit and installed-package tests.
+- Begin V1 dependency qualification in a development-only workflow. No automatic candidate installation or parser selection occurs in the extension.
+
 ## 0.6.0 development candidate
 
 - Introduce a shared project dependency analysis before identifier and path transformations, with bounded PHP and JavaScript flow inference.

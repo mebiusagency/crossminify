@@ -78,3 +78,11 @@ test('dynamic resource and PHP template contracts are explicit and use validated
   assert.deepEqual(s.trustedPhpTemplates,options.trustedPhpTemplates);assert.deepEqual(s.dynamicAssetPaths,options.dynamicAssetPaths);
   for(const key of Object.keys(options))assert.throws(()=>readSettings(config({options:{[key]:['../outside']}})),/Invalid/);
 });
+
+test('HTML and JavaScript engines resolve the same locked Terser installation',()=>{
+  const path=require('node:path'),{createRequire}=require('node:module');
+  const direct=require.resolve('terser');
+  const embedded=createRequire(path.join(__dirname,'..','node_modules','html-minifier-next','package.json'));
+  assert.equal(embedded.resolve('terser'),direct);
+  assert.equal(require('terser/package.json').version,require('../package.json').dependencies.terser);
+});
