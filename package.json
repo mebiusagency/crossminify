@@ -46,7 +46,12 @@
               "Recommended balance of size and compatibility.",
               "More compression; validate your project before deployment."
             ],
-            "markdownDescription": "Choose how much optimization to apply. **Balanced** is recommended for most websites. Safe reduces the number of transformations; Advanced applies stronger CSS and JavaScript compression. Explicit language settings and advanced JSON options can override the profile. Always test your production build."
+            "markdownDescription": "Global optimization profile. **Balanced** is recommended for most websites. Language settings set to **Follow global profile** inherit this choice. Explicit language settings and advanced JSON options override it. File renaming and identifier obfuscation are configured independently. Always test your production build.",
+            "enumItemLabels": [
+              "Safe",
+              "Balanced",
+              "Advanced"
+            ]
           }
         }
       },
@@ -106,11 +111,16 @@
             "default": "profile",
             "scope": "resource",
             "enumDescriptions": [
-              "Use the selected optimization profile.",
+              "Inherit the behavior of CrossMinify's global Optimization Profile (Safe, Balanced or Advanced). Explicit choices below override it for this setting.",
               "Optimize individual declarations.",
               "Also optimize and merge compatible rules."
             ],
-            "markdownDescription": "Choose how deeply CSS is optimized. Advanced can merge repeated rules to reduce size; test the resulting styles. URL paths, numerical precision and modern border colors are protected by the default configuration."
+            "markdownDescription": "Choose how deeply CSS is optimized. Advanced can merge repeated rules to reduce size; test the resulting styles. URL paths, numerical precision and modern border colors are protected by the default configuration. **Follow global profile** uses the global CrossMinify profile instead of a separate local preset.",
+            "enumItemLabels": [
+              "Follow global profile",
+              "Standard",
+              "Advanced"
+            ]
           }
         }
       },
@@ -128,11 +138,16 @@
             "default": "profile",
             "scope": "resource",
             "enumDescriptions": [
-              "Use the selected optimization profile.",
+              "Inherit the behavior of CrossMinify's global Optimization Profile (Safe, Balanced or Advanced). Explicit choices below override it for this setting.",
               "One compression pass.",
               "Three compression passes with additional variable optimization."
             ],
-            "markdownDescription": "Choose the amount of JavaScript compression. Thorough may produce smaller code but takes longer to build."
+            "markdownDescription": "Choose the amount of JavaScript compression. Thorough may produce smaller code but takes longer to build. **Follow global profile** uses the global CrossMinify profile instead of a separate local preset.",
+            "enumItemLabels": [
+              "Follow global profile",
+              "Standard",
+              "Thorough"
+            ]
           },
           "crossminify.javascript.renameLocalVariables": {
             "type": "boolean",
@@ -162,11 +177,16 @@
             "default": "profile",
             "scope": "resource",
             "enumDescriptions": [
-              "Use the selected optimization profile.",
+              "Inherit the behavior of CrossMinify's global Optimization Profile (Safe, Balanced or Advanced). Explicit choices below override it for this setting.",
               "Keep HTML comments.",
               "Remove ordinary HTML comments."
             ],
-            "markdownDescription": "Remove comments such as `<!-- Section -->` from the generated HTML. Conditional or protected comments may be retained."
+            "markdownDescription": "Remove comments such as `<!-- Section -->` from the generated HTML. Conditional or protected comments may be retained. **Follow global profile** uses the global CrossMinify profile instead of a separate local preset.",
+            "enumItemLabels": [
+              "Follow global profile",
+              "Keep",
+              "Remove"
+            ]
           },
           "crossminify.html.attributeQuotes": {
             "type": "string",
@@ -178,11 +198,16 @@
             "default": "profile",
             "scope": "resource",
             "enumDescriptions": [
-              "Use the selected optimization profile.",
+              "Inherit the behavior of CrossMinify's global Optimization Profile (Safe, Balanced or Advanced). Explicit choices below override it for this setting.",
               "Keep attribute quotes.",
               "Remove optional attribute quotes."
             ],
-            "markdownDescription": "Reduce markup by removing quotes only where HTML syntax permits it. Example: `class=\"card\"` becomes `class=card`."
+            "markdownDescription": "Reduce markup by removing quotes only where HTML syntax permits it. Example: `class=\"card\"` becomes `class=card`. **Follow global profile** uses the global CrossMinify profile instead of a separate local preset.",
+            "enumItemLabels": [
+              "Follow global profile",
+              "Keep",
+              "Remove"
+            ]
           }
         }
       },
@@ -228,7 +253,11 @@
               "Rename only explicitly selected private files.",
               "Consider all supported referenced assets as candidates."
             ],
-            "markdownDescription": "Choose which assets to consider when File Renaming is enabled. Referenced automatically discovers supported candidates. Enable it only when these URLs are private to the project. Public routes, unresolved references, server configuration and external code may prevent renaming."
+            "markdownDescription": "Choose which assets to consider when File Renaming is enabled. Referenced automatically discovers supported candidates. Enable it only when these URLs are private to the project. Public routes, unresolved references, server configuration and external code may prevent renaming.",
+            "enumItemLabels": [
+              "Selected files",
+              "Referenced files"
+            ]
           },
           "crossminify.obfuscation.privateAssets": {
             "type": "array",
@@ -253,7 +282,12 @@
               "Shorten directory paths for eligible resources.",
               "Move eligible resources to the project root."
             ],
-            "markdownDescription": "Choose the layout for private asset candidates. Requires File Renaming. Compact and Flat support eligible media, stylesheets and JavaScript files with resolved references. PHP entry points, public paths and location-dependent scripts remain in place. Review the build report."
+            "markdownDescription": "Choose the layout for private asset candidates. Requires File Renaming. Compact and Flat support eligible media, stylesheets and JavaScript files with resolved references. PHP entry points, public paths and location-dependent scripts remain in place. Review the build report.",
+            "enumItemLabels": [
+              "Original",
+              "Compact",
+              "Flat"
+            ]
           },
           "crossminify.obfuscation.privateDirectoryFamilies": {
             "type": "array",

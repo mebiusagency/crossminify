@@ -64,3 +64,5 @@ This candidate is not yet a public release. The previous internal version remain
 - Respect excluded server configuration during automatic asset selection.
 
 - Test installed Linux candidate against the minimum declared VS Code version and verify installed package content against an explicit allowlist.
+
+- Label inherited language settings as Follow global profile in the native Settings editor; retain existing JSON values and override behavior.

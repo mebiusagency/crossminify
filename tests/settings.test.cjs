@@ -38,3 +38,15 @@ test('asset category controls preserve selected types independently of minificat
  const s=readSettings(config({'assets.renameImages':false,'assets.renameVideo':false,'minification.svg':true}));
  assert.equal(s.cross.assetTypes.images,false);assert.equal(s.cross.assetTypes.video,false);assert.equal(s.cross.assetTypes.fonts,true);assert.equal(s.enabled.svg,true);
 });
+
+test('native enum labels distinguish global profile inheritance from explicit overrides',()=>{
+  const props=Object.assign({},...require('../package.json').contributes.configuration.map(g=>g.properties));
+  for(const [name,field] of Object.entries(props)){
+    if(field.enum){assert.equal(field.enumItemLabels.length,field.enum.length,name);}
+    if(field.default==='profile'){assert.equal(field.enumItemLabels[field.enum.indexOf('profile')],'Follow global profile',name);}
+  }
+  const inherited=readSettings(config({profile:'advanced'}));
+  assert.equal(inherited.js.compress.passes,3);assert.equal(inherited.html.removeAttributeQuotes,true);
+  const explicit=readSettings(config({profile:'advanced','javascript.compression':'standard','css.optimization':'standard'}));
+  assert.equal(explicit.js.compress.passes,1);assert.equal(explicit.css.level[2],false);
+});
