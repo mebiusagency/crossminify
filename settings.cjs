@@ -40,6 +40,7 @@ function readSettings(config){
   }
   cross.keepIdentifiers=[...new Set([...(cross.keepIdentifiers||[]),...get('obfuscation.keepIdentifiers',[])])];
   const fileRenaming=get('obfuscation.fileRenaming',false),fileScope=get('obfuscation.fileRenamingScope','selected');if(!['selected','referenced'].includes(fileScope))throw Error('Invalid file renaming scope.');
+  cross.fileRenamingEnabled=fileRenaming;
   cross.autoPrivateAssets=fileRenaming&&fileScope==='referenced';
   cross.privateDirectoryFamilies=fileRenaming?[...new Set([...(cross.privateDirectoryFamilies||[]),...get('obfuscation.privateDirectoryFamilies',[])])]:[];
   cross.privateAssets=fileRenaming?[...new Set([...(cross.privateAssets||[]),...get('obfuscation.privateAssets',[])])]:[];
