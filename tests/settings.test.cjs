@@ -56,3 +56,16 @@ test('additional binary formats require explicit normalized suffixes',()=>{
   assert.deepEqual(readSettings(config({'assets.additionalBinaryExtensions':['.DAT','.dat','.mesh','.bin']})).cross.additionalBinaryExtensions,['.dat','.mesh']);
   for(const ext of ['dat','.php','.json','.env','.ts','../dat','.map'])assert.throws(()=>readSettings(config({'assets.additionalBinaryExtensions':[ext]})),/additionalBinaryExtensions/);
 });
+
+test('optimization profile labels describe compression intensity without changing existing settings',()=>{
+  const groups=require('../package.json').contributes.configuration;
+  const field=groups.find(g=>g.title==='Optimization').properties['crossminify.profile'];
+  assert.deepEqual(field.enum,['safe','balanced','advanced']);
+  assert.deepEqual(field.enumItemLabels,['Conservative','Balanced','Aggressive']);
+  assert.equal(field.default,'balanced');
+  assert.equal(field.scope,'resource');
+  for(const [profile,passes] of [['safe',1],['balanced',1],['advanced',3]]){
+    const s=readSettings(config({profile}));assert.equal(s.profile,profile);assert.equal(s.js.compress.passes,passes);assert.equal(s.cross.enableIdentifiers,true);assert.equal(s.cross.fileRenamingEnabled,false);
+  }
+  assert(groups.some(g=>g.title==='Advanced'));
+});
