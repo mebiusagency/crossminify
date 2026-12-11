@@ -13,6 +13,9 @@ This candidate is not yet a public release. The previous internal version remain
 
 ## 0.5.0 development
 
+- Add compact four-line build feedback, aggregate web text by language, and distinguish disabled renaming options from zero transformations in the report.
+- Resolve bounded conditional literal DOM selector and identifier arguments without evaluating their conditions. Unknown branches remain protected.
+
 - Add token-preserving JSON minification and a bounded static string expression evaluator.
 - Add regression cases for static resource references and JSON precision. Full directory relocation and dynamic family analysis remain pending.
 
