@@ -40,10 +40,10 @@ async function build(root,out,engines,settings,log=()=>{},progress=()=>{}){
   const skipMinify=preserveMatcher(cfg.skipMinify||[]),keepPath=preserveMatcher(cfg.keepPaths||[]);
   const keepPaths=files.filter(f=>keepPath(f.rel)||preservedSet.has(f.rel)).map(f=>f.rel),noMinify=files.filter(f=>skipMinify(f.rel)).map(f=>f.rel),noMinifySet=new Set(noMinify);
   const cross={...cfg,opaqueInputs,excludedPaths:[...excluded,...omitted],keepPaths,recordDependencies:true};const enabled=settings.enabled||{};
-  const aliases=new Map(), text=new Map(), sourceHashes=new Map(),snapshots=new Map(),entries=[];
+  const aliases=new Map(), text=new Map(),snapshots=new Map(),entries=[];
   const unique=new Set();for(const f of files){const n=f.rel.replaceAll('\\','/').toLowerCase();if(unique.has(n))throw Error('Case-insensitive path collision: '+f.rel);unique.add(n);}
   const crypto=require('node:crypto'), hash=b=>crypto.createHash('sha256').update(b).digest('hex');
-  for(const f of files){snapshots.set(f.rel,await snapshot(f.f,root));const original=f.rel.replace(/\.min(?=\.(?:css|js|mjs|cjs|html|htm|php)$)/i,'');if(cfg.regenerateMinAliases&&!preservedSet.has(f.rel)&&!preservedSet.has(original)&&original!==f.rel&&byRel.has(original)){aliases.set(f.rel,original);continue;}if(codeExt.has(f.e)||auditExt.has(f.e)||path.basename(f.rel)==='.htaccess'){const raw=await fs.readFile(f.f);const s=raw.toString('utf8');if(!Buffer.from(s,'utf8').equals(raw))throw Error(`${f.rel}: Non-UTF-8 encoding.`);text.set(f.rel,s);sourceHashes.set(f.rel,hash(s));}}
+  for(const f of files){snapshots.set(f.rel,await snapshot(f.f,root));const original=f.rel.replace(/\.min(?=\.(?:css|js|mjs|cjs|html|htm|php)$)/i,'');if(cfg.regenerateMinAliases&&!preservedSet.has(f.rel)&&!preservedSet.has(original)&&original!==f.rel&&byRel.has(original)){aliases.set(f.rel,original);continue;}if(codeExt.has(f.e)||auditExt.has(f.e)||path.basename(f.rel)==='.htaccess'){const raw=await fs.readFile(f.f);const s=raw.toString('utf8');if(!Buffer.from(s,'utf8').equals(raw))throw Error(`${f.rel}: Non-UTF-8 encoding.`);if(hash(raw)!==snapshots.get(f.rel).sha256)throw Error(`${f.rel}: Source changed during build (SHA-256 content mismatch); rerun the command.`);text.set(f.rel,s);}}
   if(![...text.keys()].some(p=>codeExt.has(suffix(p))))throw Error('No HTML, PHP, CSS or JavaScript files found.');
   for(const [p,s] of text)if(['.html','.htm','.php'].includes(suffix(p)))scanMarkup(s,t=>{if(t.attrs.some(a=>a.name==='integrity')&&t.attrs.some(a=>['src','href'].includes(a.name)&&a.value&&!/^(?:[a-z][\w+.-]*:|\/\/)/i.test(a.value)))throw Error(p+': local Subresource Integrity must be regenerated after minification.');});
   if(omitted.length){const audit=renameAssets(text,collected.files.map(f=>f.rel),{auditOnly:true});const targets=new Set(omitted.map(p=>p.replaceAll('\\','/')));const refs=(audit.dependencies||[]).filter(e=>targets.has(e.target));if(refs.length)throw Error('Cannot omit referenced resources: '+refs.map(e=>e.from+' -> '+e.target).join('; '));}
@@ -82,13 +82,12 @@ async function build(root,out,engines,settings,log=()=>{},progress=()=>{}){
   progress('Checking source integrity');
   // Verify original sources still match what we analyzed before generating any output.
   for(const f of files)await verifySnapshot(f.f,root,snapshots.get(f.rel));
-  for(const [p,h] of sourceHashes){if(hash(await fs.readFile(path.join(root,p),'utf8'))!==h)throw Error(`${p}: Source changed during build; rerun the command.`);}
   progress('Exporting and verifying files');
   await fs.mkdir(out,{recursive:false});
   try{
     for(const f of files){
       const target=asset.map.get(f.rel.replaceAll('\\','/'))||f.rel.replaceAll('\\','/'),dest=path.join(out,target);
-      await verifySnapshot(f.f,root,snapshots.get(f.rel));
+      await verifySnapshot(f.f,root,snapshots.get(f.rel),{full:false});
       await fs.mkdir(path.dirname(dest),{recursive:true});
       const original=aliases.has(f.rel)?undefined:text.get(f.rel);
       const transformed=aliases.has(f.rel)?results.get(aliases.get(f.rel)):results.get(f.rel);
@@ -96,15 +95,17 @@ async function build(root,out,engines,settings,log=()=>{},progress=()=>{}){
       if(write)await fs.writeFile(dest,transformed,'utf8');
       else await fs.copyFile(f.f,dest);
       const sourceBytes=Number(snapshots.get(f.rel).size),outputBytes=(await fs.stat(dest)).size;
-      const contentChanged=aliases.has(f.rel)?await digest(f.f)!==await digest(dest):write&&transformed!==original;
+      const baseline=snapshots.get(f.rel);
+      // Verify copies against the original build snapshot, not against a
+      // source that could have changed since analysis.
+      const contentChanged=aliases.has(f.rel)?baseline.sha256!==await digest(dest):write&&transformed!==original;
       if(!write||preservedSet.has(f.rel)){
-        if(outputBytes!==sourceBytes||await digest(f.f)!==await digest(dest))throw Error(f.rel+': Copied resource integrity check failed.');
+        if(outputBytes!==sourceBytes||baseline.sha256!==await digest(dest))throw Error(f.rel+': Copied resource integrity check failed (SHA-256 or size mismatch).');
       }
-      await verifySnapshot(f.f,root,snapshots.get(f.rel));
+      await verifySnapshot(f.f,root,baseline,{full:false});
       entries.push({source:f.rel.replaceAll('\\','/'),target,type:f.e.slice(1)||'other',sourceBytes,outputBytes,contentChanged,pathChanged:target!==f.rel.replaceAll('\\','/')});
     }
     for(const f of files)await verifySnapshot(f.f,root,snapshots.get(f.rel));
-    for(const [p,h] of sourceHashes)if(hash(await fs.readFile(path.join(root,p),'utf8'))!==h)throw Error(p+': Source changed during export; rerun the command.');
   }catch(e){await fs.rm(out,{recursive:true,force:true});throw e;}
 
   return {schemaVersion:1,features:{identifiers:cfg.enableIdentifiers!==false,fileRenaming:cfg.fileRenamingEnabled??Boolean(cfg.autoPrivateAssets||cfg.privateAssets?.length||cfg.privateDirectoryFamilies?.length),blockedByPreservedText:preservedText},layout:cfg.layout||'original',durationMs:Date.now()-started,summary:summarizeFiles(entries),fileDetails:entries,renamed:r.map.size,skipped:r.skipped,skippedDetails:r.skippedDetails,profile:r.profile,notes,excluded,preserved,omitted,noMinify,keepPaths,aliases:[...aliases],files:files.length,map:Object.fromEntries(r.map),renamedFiles:asset.map.size,fileMap:Object.fromEntries(asset.map),skippedFiles:asset.skipped,resourceDependencies:asset.dependencies||[]};
