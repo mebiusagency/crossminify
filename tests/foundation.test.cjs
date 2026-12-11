@@ -378,6 +378,26 @@ test('bounded template URLs keep their condition evaluation when files move',asy
     assert.equal(request.hash,'#frame');
   }
 });
+test('bounded selector templates follow renamed classes and retain one condition evaluation',async t=>{
+  const js='function display(){const selector=`.choice-${globalThis.choose()?"first":"second"}`;'+
+    'return document.querySelector(selector);}display();';
+  const {root,out}=await fixture(t,new Map([
+    ['index.html','<!doctype html><html><head><link rel="stylesheet" href="style.css"></head><body>'+
+      '<p class="choice-first">First</p><p class="choice-second">Second</p><script src="logic.js"></script></body></html>'],
+    ['style.css','.choice-first{color:red}.choice-second{color:blue}'],['logic.js',js]
+  ]));
+  const report=await build(root,out,require('../engines.cjs'),{...settings,cross:{}});
+  const candidate=await fs.readFile(path.join(out,'logic.js'),'utf8');
+  for(const [choice,name] of [[true,'choice-first'],[false,'choice-second']]){
+    let evaluations=0;
+    assert(report.map[name],JSON.stringify(report.skippedDetails));
+    const selector=require('node:vm').runInNewContext(candidate,{
+      choose:()=>{evaluations++;return choice;},document:{querySelector:value=>value}
+    });
+    assert.equal(selector,'.'+report.map[name]);
+    assert.equal(evaluations,1);
+  }
+});
 test('complete finite fetch directory families move without contracts or renamed suffixes',async t=>{
   for(const [layout,complete] of [['compact',true],['flat',true],['compact',false]]){
     const page=value=>'<!doctype html><html><body><p id="entryNode" data-file-key="'+value+'">Ready</p>'+

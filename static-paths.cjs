@@ -53,6 +53,33 @@ function staticConditionalString(node){
   const result=read(node);
   return result?.test?result:null;
 }
+function finiteStringPlan(node,bindings,maxDepth,maxValues){
+  const valueOf=expression=>bindings.get(expression)?.value??staticString(expression);
+  const targetOf=expression=>bindings.get(expression)?.node??expression;
+  function collect(expression,depth=0){
+    if(!expression||depth>maxDepth)return null;
+    if(expression.type==='ConditionalExpression'){
+      const a=collect(expression.consequent,depth+1),b=collect(expression.alternate,depth+1);
+      return a&&b&&a.length+b.length<=maxValues?[...a,...b]:null;
+    }
+    const value=valueOf(expression);
+    return value===undefined?null:[{target:targetOf(expression),value}];
+  }
+  const leaves=collect(node);
+  if(leaves)return {leaves,values:leaves.map(leaf=>leaf.value)};
+  const target=targetOf(node),combined=staticConditionalString(target);
+  return combined?{target,...combined}:null;
+}
+function finiteStringEdits(plan,transform){
+  const values=plan.values.map(transform);
+  if(plan.test){
+    if(values.every((value,i)=>value===plan.values[i]))return [];
+    // Leave the predicate's source span open for independent edits inside it.
+    return [[plan.target.start,plan.test.start,'(('],
+      [plan.test.end,plan.target.end,')?'+JSON.stringify(values[0])+':'+JSON.stringify(values[1])+')']];
+  }
+  return plan.leaves.flatMap(({target,value},i)=>values[i]===value?[]:[[target.start,target.end,JSON.stringify(values[i])]]);
+}
 // Analyze only direct const declarations inside a function body. Restrict
 // rewriting to a uniquely named local binding with one use in the same body.
 // Other aliases, globals, mutable values and arbitrary code remain unknown.
@@ -95,4 +122,4 @@ function glob(pattern){
   let re='^';for(let i=0;i<pattern.length;i++){const c=pattern[i];if(c==='*'&&pattern[i+1]==='*'){i++;if(pattern[i+1]==='/'){i++;re+='(?:.*/)?';}else re+='.*';}else if(c==='*')re+='[^/]*';else if(c==='?')re+='[^/]';else re+=c.replace(/[.*+?^$()|\\]/g,'\\$&');}return new RegExp(re+'$');
 }
 function preserveMatcher(patterns=[]){if(!Array.isArray(patterns))throw Error('Exclusions must be an array.');const rules=patterns.map(glob);return p=>rules.some(r=>r.test(p.replaceAll('\\','/')));}
-module.exports={staticString,staticConditionalString,singleUseLocalStrings,preserveMatcher};
+module.exports={staticString,staticConditionalString,finiteStringPlan,finiteStringEdits,singleUseLocalStrings,preserveMatcher};

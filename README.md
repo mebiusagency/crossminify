@@ -55,6 +55,8 @@ CrossMinify inventories the project and builds a shared analysis of resource dep
 
 JavaScript flow supports isolated documents and pages where companion scripts contain only recognized declarations. This includes direct static imports from local, declaration-only modules. A shared script can prove root-relative paths across pages in different directories. Routes or script effects that leave the document base ambiguous preserve affected relative paths. PHP analysis recognizes supported assignments, finite branches, local JSON reads, literal-key output and static SVG inclusion. Unknown executable markup and unresolved dynamic resource paths can prevent transformations.
 
+Supported DOM selector calls can follow identifier changes through bounded string concatenations and templates with a single conditional. The original predicate stays at its evaluation site.
+
 Automatic cross-language dictionary inference requires one analyzed document and one local JavaScript consumer. Independent JavaScript readers can also obfuscate nested keys when they load the same local dictionaries and every modeled use is a static path to a scalar value. Key paths and reader bindings are checked separately. Names shared by distinct object branches are preserved, as are keys observed through an escaping container.
 
 JavaScript also shortens properties of local object literals when their bindings stay inside a lexical scope and all object uses are known property reads. Separate bindings can receive different names for identical source properties. Escaped objects, reflective and dynamic access, and properties reserved by settings are preserved. Scoped mappings are recorded in the private report.
