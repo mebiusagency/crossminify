@@ -1,4 +1,5 @@
 'use strict';
+const {normalizeBinaryExtensions}=require('./assets.cjs');
 const plain=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 function merge(a,b){if(!plain(b))return b;const out={...a};for(const [k,v] of Object.entries(b)){if(['__proto__','constructor','prototype'].includes(k))throw Error('Invalid settings key: '+k);out[k]=plain(v)?merge(plain(out[k])?out[k]:{},v):v;}return out;}
 function readSettings(config){
@@ -44,6 +45,7 @@ function readSettings(config){
   cross.autoPrivateAssets=fileRenaming&&fileScope==='referenced';
   cross.privateDirectoryFamilies=fileRenaming?[...new Set([...(cross.privateDirectoryFamilies||[]),...get('obfuscation.privateDirectoryFamilies',[])])]:[];
   cross.privateAssets=fileRenaming?[...new Set([...(cross.privateAssets||[]),...get('obfuscation.privateAssets',[])])]:[];
+  cross.additionalBinaryExtensions=normalizeBinaryExtensions(get('assets.additionalBinaryExtensions',[]));
   cross.assetTypes=Object.fromEntries(['images','fonts','video','audio','binary','code','data'].map(type=>[type,get('assets.rename'+type[0].toUpperCase()+type.slice(1),true)]));
   cross.enableIdentifiers=get('obfuscation.identifiers',true);
   cross.layout=get('obfuscation.layout','original');if(!['original','compact','flat'].includes(cross.layout))throw Error('Invalid project layout.');
