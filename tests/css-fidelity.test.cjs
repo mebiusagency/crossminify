@@ -42,6 +42,20 @@ test('real CSS optimization keeps exact color tokens, custom properties, opacity
     assert(out.includes('90%'));assert(out.includes('.123456789'));assert(out.includes('.987654321'));assert(out.length<source.length,p);
   }
 });
+test('real CSS optimization retains fractional time and typed zero in both CSS entry points',async()=>{
+  const declarations='animation-duration: 17.125ms; transition-duration: 123456789.123456789ms; flex-basis: 0px; transform: translate(0px, 0px)';
+  const check=output=>{
+    assert.match(output,/animation-duration:17\.125ms/);
+    assert.match(output,/transition-duration:123456789\.123456789ms/);
+    assert.match(output,/flex-basis:0px/);
+    assert.match(output,/translate\(0px,\s*0px\)/);
+  };
+  for(const level of [1,2,{1:'all:on',2:true},{1:{replaceTimeUnits:true,replaceZeroUnits:true}}]){
+    const options={level,compatibility:{properties:{zeroUnits:true}}};
+    check(min('a { '+declarations+' }',options));
+    check(await engines.htmlMinify('<p style="'+declarations+'">Text</p>',{minifyCSS:options}));
+  }
+});
 test('independent guard restores modified color tokens and rejects structural changes',()=>{
   const s='a { color: hsl(0,0%,90%); } b { color: rgb(1,2,3); }';
   class Round{minify(x){return {styles:x.replace('hsl(0,0%,90%)','#e5e5e5'),errors:[]};}}

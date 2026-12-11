@@ -1,21 +1,24 @@
 'use strict';
 const postcss=require('postcss'),valueParser=require('postcss-value-parser'),selector=require('postcss-selector-parser');
 const {compactMathCustomProperties}=require('./css-math.cjs');
-// A lossless policy applies to all profiles and embedded CSS. Never permit a
-// numerical color conversion even when an advanced engine option requests it.
+// Clean-CSS truncates fractional milliseconds before converting them to
+// seconds. Removing zero units can also change the CSS value's type.
+const exactLevelOne={roundingPrecision:false,replaceTimeUnits:false,replaceZeroUnits:false};
 function colorSafeOptions(options={}){
   const cfg={...options,rebase:false,inline:['none'],sourceMap:false};
   const c=cfg.compatibility;
-  cfg.compatibility=c&&typeof c==='object'?{...c,properties:{...c.properties,colors:false}}:
-    ((typeof c==='string'&&c?c:'*').split(',').filter(x=>!/^[-+]properties\.colors$/.test(x)).join(',')||'*')+',-properties.colors';
+  cfg.compatibility=c&&typeof c==='object'?{...c,properties:{...c.properties,colors:false,zeroUnits:false}}:
+    ((typeof c==='string'&&c?c:'*').split(',').filter(x=>!/^[-+]properties\.(?:colors|zeroUnits)$/.test(x)).join(',')||'*')+',-properties.zeroUnits,-properties.colors';
   const level=cfg.level;
   if(level===0||level==='0')return cfg;
-  if(level===undefined||level===1||level==='1'||level===2||level==='2')cfg.level={1:{roundingPrecision:false},2:level===2||level==='2'};
+  if(level===undefined||level===1||level==='1'||level===2||level==='2')cfg.level={1:{...exactLevelOne},2:level===2||level==='2'};
   else if(level&&typeof level==='object'){
     const one=level[1];
     cfg.level={...level};
-    if(one!==false&&(one!==undefined||level[2]))cfg.level[1]=typeof one==='string'?one+';roundingPrecision:false':{...(one&&typeof one==='object'?one:{}),roundingPrecision:false};
-    else if(level[2])cfg.level[1]={roundingPrecision:false};
+    if(one!==false&&(one!==undefined||level[2]))cfg.level[1]=typeof one==='string'?
+      [one,...Object.keys(exactLevelOne).map(key=>key+':false')].join(';'):
+      {...(one&&typeof one==='object'?one:{}),...exactLevelOne};
+    else if(level[2])cfg.level[1]={...exactLevelOne};
   }
   return cfg;
 }

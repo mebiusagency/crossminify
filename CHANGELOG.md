@@ -2,6 +2,8 @@
 
 ## 0.7.0 development candidate
 
+- Preserve fractional CSS times and typed zeros in external and embedded styles, including when advanced options request conversion.
+
 - Isolate lexical cross-script checks to scripts sharing a document context; retain conservative handling of shared scripts and ambiguous markup. Update the SVG export regression to assert the exact new path spelling and equivalent path tokens.
 
 - Integrate pinned Acorn, ESLint Scope, php-parser, parse5 and SVGO, retaining existing strict XML and exact CSS fidelity checks.
