@@ -13,6 +13,8 @@ This candidate is not yet a public release.
 
 ## 0.5.0 development
 
+- Bound PHP attribute analysis to finite output alternatives; retain their exact identifier names and URL targets without suppressing unrelated candidates. Treat unbounded PHP output in quoted attributes as opaque.
+
 - Replace hardcoded nonstandard binary suffixes with explicitly configured additional binary extensions. Existing projects using custom formats must declare their suffixes. Preserve binary bytes and existing path controls.
 - Emit the server encoding reminder only when explicitly precompressed resources are present.
 
