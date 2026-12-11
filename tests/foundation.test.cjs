@@ -68,8 +68,67 @@ test('native PHP execution agrees with token-only minification, including interp
  const source='<?php\n $name = "world";\n $values = [ 1, 2, 3 ];\n echo "hello $name";\n // Keep newline\n echo ( $values[ 0 ] + $values[ 1 ] );\n?>\n<p> A  B </p>';
  const out=minifyPHP(source);assert(out.length<source.length);const {root}=await fixture(t,new Map([['a.php',source],['b.php',out]]));const run=p=>require('node:child_process').execFileSync('php',[path.join(root,p)],{encoding:'utf8'});assert.equal(run('a.php'),run('b.php'));
 });
+test('PHP private locals retain public parameters, interpolation and reflective scopes',async t=>{
+  const source=`<?php
+    function renderFirst($publicName) {
+      $longCaption = $publicName;
+      $keptLocal = 5;
+      return "$longCaption: $keptLocal";
+    }
+    function renderSecond($publicName) {
+      $longCaption = strtoupper($publicName);
+      return $longCaption;
+    }
+    function observe() {
+      $reflectiveValue = 'visible';
+      return compact('reflectiveValue');
+    }
+    function capture() {
+      $capturedValue = 'closure';
+      return (function () use ($capturedValue) { return $capturedValue; })();
+    }
+    echo json_encode([renderFirst(publicName: 'first'), renderSecond(publicName: 'second'), observe(), capture()]);`;
+  const {root,out}=await fixture(t,new Map([['index.php',source]]));
+  const result=await build(root,out,require('../engines.cjs'),{...settings,cross:{keepIdentifiers:['keptLocal']}});
+  const candidate=await fs.readFile(path.join(out,'index.php'),'utf8');
+  const changed=result.scopedIdentifiers.filter(entry=>entry.kind==='php-local');
+  assert.equal(changed.length,2);
+  assert.notEqual(changed[0].binding,changed[1].binding);
+  assert(!candidate.includes('$longCaption'));
+  for(const name of ['$publicName','$reflectiveValue','$capturedValue','$keptLocal'])assert(candidate.includes(name));
+  if(process.env.REQUIRE_PHP==='1'){
+    const run=dir=>require('node:child_process').execFileSync('php',[path.join(dir,'index.php')],{encoding:'utf8'});
+    assert.equal(run(out),run(root));
+  }
+});
 test('scope identities distinguish shadowed variables and writes',()=>{
  const ast=require('acorn').parse('const key="outer"; function read(key){return key;} let state=1;state++;console.log(key);',{ecmaVersion:'latest',sourceType:'module'});const x=lexical(ast),keys=x.bindings.filter(b=>b.token.name==='key');assert.equal(keys.length,2);assert(keys.every(b=>b.refs.length===1&&x.resolve(b.refs[0])===b));assert(keys.every(b=>!b.written));assert(x.bindings.find(b=>b.token.name==='state').written);
+});
+test('private JavaScript object keys use lexical identity and preserve escaped objects',async t=>{
+  const script=`
+    function first(){const record={privateLabel:"first",protectedLabel:"kept"};return record.privateLabel+record.protectedLabel;}
+    function second(){const record={privateLabel:"second"};return record["privateLabel"];}
+    function shorthand(){const privateCaption="third";const record={privateCaption};return record.privateCaption;}
+    function escaped(){const record={exposedLabel:"fourth"};return record;}
+    function dynamic(key){const record={dynamicLabel:"fifth"};return record[key];}
+    function assigned(){const record={mutableLabel:"sixth"};[record.mutableLabel]=["six"];return record.mutableLabel;}
+    function named(){const record={observerLabel:()=>1};return record.observerLabel.name;}
+    globalThis.output=[first(),second(),shorthand(),Object.keys(escaped())[0],dynamic("dynamicLabel"),assigned(),named()];`;
+  const inline='function inline(){const record={embeddedLabel:"inline"};return record.embeddedLabel;}globalThis.embedded=inline();';
+  const html='<html><body><script>'+inline+'</script><script src="logic.js"></script></body></html>';
+  const {root,out}=await fixture(t,new Map([['index.html',html],['logic.js',script]]));
+  const result=await build(root,out,require('../engines.cjs'),{...settings,cross:{keepIdentifiers:['protectedLabel']},enabled:{javascript:false}});
+  const read=(file)=>fs.readFile(path.join(out,file),'utf8');
+  const candidate=await read('logic.js'),markup=await read('index.html');
+  const run=s=>{const context={};require('node:vm').runInNewContext(s,context);return JSON.stringify(context);};
+  assert.equal(run(candidate),run(script));
+  assert.equal(run(markup.match(/<script>([\s\S]*?)<\/script>/)[1]),run(inline));
+  assert.equal(result.renamed,4);
+  const homonyms=result.scopedIdentifiers.filter(entry=>entry.original==='privateLabel');
+  assert.equal(homonyms.length,2);
+  assert.notEqual(homonyms[0].bindingOffset,homonyms[1].bindingOffset);
+  assert.notEqual(homonyms[0].replacement,homonyms[1].replacement);
+  for(const name of ['protectedLabel','exposedLabel','dynamicLabel','mutableLabel','observerLabel'])assert(candidate.includes(name));
 });
 test('HTML5 positions and isolated documents support separate DOM flow domains',()=>{
  const f=new Map([['a.html','<!doctype html><html><body><a id="one" href="#alpha">A</a><div id="alpha"></div><script src="a.js"></script></body></html>'],['b.html','<!doctype html><html><body><a id="two" href="#beta">B</a><div id="beta"></div><script src="b.js"></script></body></html>'],['a.js','const a=document.getElementById("one");const href=a.getAttribute("href");document.querySelector(href);'],['b.js','const a=document.getElementById("two");const href=a.getAttribute("href");document.querySelector(href);']]);

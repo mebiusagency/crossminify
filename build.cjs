@@ -1,10 +1,11 @@
 'use strict';
 const fs=require('node:fs/promises'), path=require('node:path');
-const {rename}=require('./rename.cjs'),{preserveMatcher}=require('./settings.cjs');
+const {rename,parseJS}=require('./rename.cjs'),{preserveMatcher}=require('./settings.cjs');
 const {renameAssets,normalizeBinaryExtensions}=require('./assets.cjs');
-const {scanMarkup}=require('./markup.cjs');
+const {scanMarkup,edits}=require('./markup.cjs');
 const {analyzeProject}=require('./analysis.cjs');
-const {phpKeys,minifyPHP,phpInstructionSpans,maskPhpInstructions,locationSensitivePHP}=require('./php.cjs'),{minifyJSON}=require('./json.cjs'),{minifyCss,whitespaceSelectors}=require('./css-fidelity.cjs'),{minifySVG}=require('./svg.cjs');
+const {privateObjectKeys}=require('./flow.cjs');
+const {phpKeys,minifyPHP,phpInstructionSpans,maskPhpInstructions,locationSensitivePHP,obfuscatePhpLocals}=require('./php.cjs'),{minifyJSON}=require('./json.cjs'),{minifyCss,whitespaceSelectors}=require('./css-fidelity.cjs'),{minifySVG}=require('./svg.cjs');
 const postcss=require('postcss'), valueParser=require('postcss-value-parser');
 const {snapshot,verifySnapshot,digest}=require('./integrity.cjs'),{summarizeFiles}=require('./report.cjs'),{requiresModule}=require('./script-mode.cjs');
 function cssUrls(s){const out=[];const ast=postcss.parse(s,{map:false});const read=(value,isImport=false)=>{const v=valueParser(value);v.walk(n=>{if(n.type==='function'&&n.value.toLowerCase()==='url'){const a=n.nodes.filter(x=>x.type!=='space'&&x.type!=='comment');out.push(a.length===1?a[0].value:valueParser.stringify(a));return false;}});if(isImport){const n=v.nodes.find(x=>x.type!=='space'&&x.type!=='comment');if(n?.type==='string')out.push(n.value);}};ast.walkDecls(d=>read(d.value));ast.walkAtRules('import',n=>read(n.params,true));return new Set(out);}
@@ -63,6 +64,40 @@ function protectHtmlWhitespace(source,options,projectRules){
   options.canCollapseWhitespace=allow;
   options.canTrimWhitespace=allow;
 }
+function rewriteScopedIdentifiers(files,cross,globalMap){
+  const keepNames=new Set([...(cross.keepIdentifiers||[]),...globalMap.keys(),...globalMap.values()]);
+  const keepBindings=new Set([...(cross.privateJsonBindings||[]),...(cross.privateIdKeyObjects||[])]);
+  const mappings=[];
+  function rewrite(source,file,offset){
+    if(!source.includes('const')||!source.includes('{'))return source;
+    let plan;
+    try{plan=privateObjectKeys(parseJS(source),keepNames,keepBindings);}catch{return source;}
+    if(!plan.edits.length)return source;
+    for(const mapping of plan.mappings)mappings.push({file,kind:'js-property',...mapping,bindingOffset:offset+mapping.bindingOffset});
+    return edits(source,plan.edits);
+  }
+  for(const [file,source] of files){
+    if(/\.[mc]?js$/i.test(file))files.set(file,rewrite(source,file,0));
+    else if(/\.(?:html?|php)$/i.test(file)&&source.includes('const')){
+      const changes=[];
+      scanMarkup(source,()=>{},(kind,body,tag,offset)=>{
+        if(kind!=='script'||tag.attrs.some(a=>a.name==='src'||a.name==='type'&&
+          !/^(?:module|application\/javascript|text\/javascript)$/i.test(a.value||'')))return;
+        const output=rewrite(body,file,offset);
+        if(output!==body)changes.push([offset,offset+body.length,output]);
+      });
+      if(changes.length)files.set(file,edits(source,changes));
+    }
+    if(/\.php$/i.test(file)){
+      const result=obfuscatePhpLocals(files.get(file),keepNames);
+      if(result.mappings.length){
+        files.set(file,result.source);
+        for(const mapping of result.mappings)mappings.push({file,...mapping});
+      }
+    }
+  }
+  return mappings;
+}
 
 async function build(root,out,engines,settings,log=()=>{},progress=()=>{}){
   const started=Date.now();progress('Scanning source files');
@@ -99,6 +134,7 @@ async function build(root,out,engines,settings,log=()=>{},progress=()=>{}){
     const expected=phpKeys(s,phpKeyMap,cross.privatePhpJsonBindings||[]),actual=r.files.get(p);
     if(expected!==actual&&JSON.stringify(phpBlocks(expected))!==JSON.stringify(phpBlocks(actual)))throw Error(`${p}: PHP block changed; build cancelled.`);
   }
+  const scopedIdentifiers=cfg.enableIdentifiers===false||preservedText?[]:rewriteScopedIdentifiers(r.files,cross,r.map);
   const notes=[...r.notes,...asset.notes];if(preservedText)notes.push('Cross-file renaming disabled because preserved text files may reference transformed identifiers or paths.');if(omitted.length)notes.push('Explicitly omitted files passed recognized static reference checks; external or unresolved dynamic consumers are not covered.');
   const opts=minifyOptions(settings,root);
   const whitespaceRules=[];
@@ -170,6 +206,6 @@ async function build(root,out,engines,settings,log=()=>{},progress=()=>{}){
     for(const f of files)await verifySnapshot(f.f,root,snapshots.get(f.rel));
   }catch(e){await fs.rm(out,{recursive:true,force:true});throw e;}
 
-  return {schemaVersion:1,features:{identifiers:cfg.enableIdentifiers!==false,fileRenaming:cfg.fileRenamingEnabled??Boolean(cfg.autoPrivateAssets||cfg.privateAssets?.length||cfg.privateDirectoryFamilies?.length),blockedByPreservedText:preservedText},layout:cfg.layout||'original',durationMs:Date.now()-started,summary:summarizeFiles(entries),fileDetails:entries,renamed:r.map.size,skipped:r.skipped,skippedDetails:r.skippedDetails,profile:r.profile,notes,excluded,preserved,omitted,noMinify,keepPaths,aliases:[...aliases],files:files.length,map:Object.fromEntries(r.map),renamedFiles:asset.map.size,fileMap:Object.fromEntries(asset.map),skippedFiles:asset.skipped,resourceDependencies:asset.dependencies||[],analysis:{...analysis.report,dictionaryApplied:autoDictionaryApplied&&!preservedText&&cfg.enableIdentifiers!==false}};
+  return {schemaVersion:1,features:{identifiers:cfg.enableIdentifiers!==false,fileRenaming:cfg.fileRenamingEnabled??Boolean(cfg.autoPrivateAssets||cfg.privateAssets?.length||cfg.privateDirectoryFamilies?.length),blockedByPreservedText:preservedText},layout:cfg.layout||'original',durationMs:Date.now()-started,summary:summarizeFiles(entries),fileDetails:entries,renamed:r.map.size+scopedIdentifiers.length,scopedIdentifiers,skipped:r.skipped,skippedDetails:r.skippedDetails,profile:r.profile,notes,excluded,preserved,omitted,noMinify,keepPaths,aliases:[...aliases],files:files.length,map:Object.fromEntries(r.map),renamedFiles:asset.map.size,fileMap:Object.fromEntries(asset.map),skippedFiles:asset.skipped,resourceDependencies:asset.dependencies||[],analysis:{...analysis.report,dictionaryApplied:autoDictionaryApplied&&!preservedText&&cfg.enableIdentifiers!==false}};
 }
 module.exports={build,collect,minifyOptions,verifyCssUrls};

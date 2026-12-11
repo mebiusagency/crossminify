@@ -42,6 +42,62 @@ function lexical(ast){
   const resolve=(node,name=id(node))=>node?.type==='Identifier'&&node.name===name?(byNode.get(node)||(knownNames.has(name)?unknown:null)):null;
   return {parents,nodes,bindings,resolve,nearest,declared};
 }
+function privateObjectKeys(ast,keepNames,keepBindings){
+  const {parents,nodes,bindings}=lexical(ast);
+  const edits=[],mappings=[];
+  if(nodes.some(n=>n.type==='WithStatement'||id(n)==='eval'))return {edits,mappings};
+  const safeName=/^[A-Za-z_$][\w$-]*$/;
+  const reserved=new Set(Object.getOwnPropertyNames(Object.prototype).concat('prototype'));
+  let nextName=0;
+  for(const binding of bindings){
+    if(binding.kind!=='const'||binding.scope.type==='Program'||binding.ambiguous||binding.written||
+      !binding.refs.length||binding.init?.type!=='ObjectExpression'||keepBindings.has(binding.token.name))continue;
+    const properties=new Map(),reads=new Map();
+    let safe=true;
+    for(const prop of binding.init.properties){
+      const name=id(prop.key)??literal(prop.key);
+      if(prop.type!=='Property'||prop.computed||prop.method||prop.kind!=='init'||
+        !safeName.test(name||'')||properties.has(name)||name==='__proto__'){
+        safe=false;break;
+      }
+      properties.set(name,prop);
+    }
+    if(!safe)continue;
+    for(const reference of binding.refs){
+      const access=parents.get(reference);
+      if(access?.type!=='MemberExpression'||access.object!==reference){safe=false;break;}
+      const name=access.computed?staticString(access.property):id(access.property);
+      if(!properties.has(name)){safe=false;break;}
+      let target=access,parent=parents.get(target);
+      while(['ArrayPattern','ObjectPattern','Property','RestElement','AssignmentPattern'].includes(parent?.type)){
+        if(parent.type==='Property'&&parents.get(parent)?.type!=='ObjectPattern'||
+          parent.type==='AssignmentPattern'&&parent.right===target)break;
+        target=parent;parent=parents.get(target);
+      }
+      if(parent?.type==='UpdateExpression'||parent?.type==='UnaryExpression'&&parent.operator==='delete'||
+        ['AssignmentExpression','ForInStatement','ForOfStatement'].includes(parent?.type)&&parent.left===target||
+        ['CallExpression','NewExpression'].includes(parent?.type)&&parent.callee===access||
+        parent?.type==='TaggedTemplateExpression'&&parent.tag===access){safe=false;break;}
+      const references=reads.get(name)||[];
+      references.push(access);
+      reads.set(name,references);
+    }
+    if(!safe)continue;
+    for(const [name,references] of reads){
+      const prop=properties.get(name);
+      if(reserved.has(name)||keepNames.has(name)||['FunctionExpression','ArrowFunctionExpression','ClassExpression'].includes(prop.value.type))continue;
+      let replacement;
+      do{replacement='m'+(nextName++).toString(36);}while(properties.has(replacement)||reserved.has(replacement)||keepNames.has(replacement));
+      const initial=prop.shorthand?replacement+':'+name:replacement;
+      const rewrite=references.map(ref=>[ref.property.start,ref.property.end,ref.computed?JSON.stringify(replacement):replacement]);
+      rewrite.push([prop.key.start,prop.key.end,initial]);
+      if(rewrite.reduce((saved,[start,end,text])=>saved+end-start-text.length,0)<=0)continue;
+      edits.push(...rewrite);
+      mappings.push({binding:binding.token.name,bindingOffset:binding.token.start,original:name,replacement});
+    }
+  }
+  return {edits,mappings};
+}
 function analyzeScript(ast,file,context){
   const L=lexical(ast),{parents,nodes,bindings,resolve}=L,proofs=new Map(),idDomains=new Map(),selectorDomains=new Map(),edges=[],protectedPaths=new Set();
   if(!context.closed||nodes.length>100000)return {proofs,idDomains,selectorDomains,edges,protectedPaths,dictionaryCandidates:[],closed:false,diagnostics:{boundedScope:false}};
@@ -302,4 +358,4 @@ function analyzeScript(ast,file,context){
   if(budget<0)return {proofs:new Map(),idDomains:new Map(),selectorDomains:new Map(),edges:[],protectedPaths:new Set(),dictionaryCandidates:[],closed:false,diagnostics:{budgetExceeded:true}};
   return {proofs,idDomains,selectorDomains,edges,protectedPaths,dictionaryCandidates,rewriteableDataset,closed,diagnostics:{dormant:dormant.size,mediaClosed,unknownAttrs,dynamicGlobal,dynamicMarkup,globalAlias,builtinAlias,unsafeBuiltinMutation,unsafeComputedWrite,unsafeObjectWrite,unsafeMutation,escapedApi}};
 }
-module.exports={analyzeScript,lexical,nodeKey};
+module.exports={analyzeScript,lexical,nodeKey,privateObjectKeys};

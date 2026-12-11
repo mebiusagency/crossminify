@@ -8,6 +8,8 @@
 - Rewrite bounded relative fetch alternatives against the HTML document's URL base across Original, Compact and Flat layouts. Preserve query strings, fragments and binary payloads.
 - Reuse strict XML parsing for SVG path discovery. Remove the direct SVGO dependency and resolve its transitive selector advisories with locked versions.
 - Preserve HTML text whitespace where recognized stylesheet and inline declarations can make it visible.
+- Obfuscate proven private object keys in JavaScript and inline scripts by lexical binding. Preserve dynamic, escaping and mutable objects.
+- Obfuscate proven PHP locals inside named function and method scopes while preserving parameters, reflective scopes and interpolation.
 
 - Isolate lexical cross-script checks to scripts sharing a document context; retain conservative handling of shared scripts and ambiguous markup. Update the SVG export regression to assert the exact new path spelling and equivalent path tokens.
 

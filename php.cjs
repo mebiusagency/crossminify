@@ -63,6 +63,70 @@ function maskPhpInstructions(source){
 }
 const significant=tokens=>JSON.stringify(tokens.filter(t=>t.type!=='T_WHITESPACE').map(t=>[t.type,t.value]));
 function locationSensitivePHP(source){return /\b(?:__LINE__|__COMPILER_HALT_OFFSET__|__halt_compiler)\b/i.test(source);}
+function obfuscatePhpLocals(source,keepNames){
+  if(!/\bfunction\b/i.test(source)||locationSensitivePHP(source))return {source,mappings:[]};
+  let ast;
+  try{ast=parsePHP(source);}catch{return {source,mappings:[]};}
+  const changes=[],mappings=[];
+  const scopeKinds=new Set(['function','method','closure','arrowfunc','class','trait','interface','enum']);
+  const opaqueKinds=new Set(['eval','include','global','static','unset','goto']);
+  const implicit=new Set(['this','GLOBALS','_SERVER','_GET','_POST','_FILES','_COOKIE','_SESSION','_REQUEST','_ENV',
+    'argc','argv','http_response_header','php_errormsg','HTTP_RAW_POST_DATA']);
+  const reflective=new Set(['compact','extract','get_defined_vars','mb_parse_str','call_user_func',
+    'call_user_func_array','forward_static_call','forward_static_call_array']);
+  const simpleName=n=>n?.kind==='variable'&&typeof n.name==='string'&&!n.curly?n.name:null;
+  walkPHP(ast,scope=>{
+    if(!['function','method'].includes(scope.kind)||!scope.body?.children)return;
+    const parameters=new Set(scope.arguments.map(argument=>argument.name.name));
+    const occurrences=new Map(),assignments=new Map(),ineligible=new Set();
+    let opaque=false;
+    for(const statement of scope.body.children){
+      const expression=statement.kind==='expressionstatement'?statement.expression:statement;
+      if(expression.kind==='assign'&&expression.operator==='='){
+        const name=simpleName(expression.left);
+        if(name&&!assignments.has(name))assignments.set(name,statement.loc.end.offset);
+      }
+    }
+    if(!assignments.size)return;
+    walkPHP(scope.body,node=>{
+      if(scopeKinds.has(node.kind)||opaqueKinds.has(node.kind))opaque=true;
+      if(node.kind==='string'&&reflective.has(node.value.split('\\').at(-1).toLowerCase()))opaque=true;
+      if(node.kind==='call'){
+        // Dynamic calls can dispatch to PHP constructs that inspect or
+        // populate local variables. Ordinary named calls are independent.
+        const callee=node.what;
+        if(callee?.kind==='name'){
+          const name=callee.name.split('\\').at(-1).toLowerCase();
+          if(reflective.has(name))opaque=true;
+        }else if(!['propertylookup','staticlookup','nullsafepropertylookup'].includes(callee?.kind))opaque=true;
+      }
+      if(node.kind!=='variable')return;
+      const name=simpleName(node);
+      if(!name){opaque=true;return;}
+      const start=node.loc?.start?.offset,end=node.loc?.end?.offset;
+      if(source.slice(start,end)!=='$'+name){ineligible.add(name);return;}
+      const refs=occurrences.get(name)||[];
+      refs.push([start,end]);occurrences.set(name,refs);
+    });
+    if(opaque)return;
+    const occupied=new Set([...parameters,...occurrences.keys(),...ineligible,...implicit]);
+    let counter=0;
+    for(const [name,assigned] of assignments){
+      const refs=occurrences.get(name);
+      if(!refs||refs.length<2||parameters.has(name)||implicit.has(name)||ineligible.has(name)||
+        keepNames.has(name)||keepNames.has('$'+name)||refs.filter(([start])=>start<assigned).length!==1)continue;
+      let next;
+      do{next='m'+(counter++).toString(36);}while(occupied.has(next)||keepNames.has(next)||keepNames.has('$'+next));
+      if(next.length>=name.length)continue;
+      for(const [start,end] of refs)changes.push([start,end,'$'+next]);
+      mappings.push({kind:'php-local',binding:scope.name.name,bindingOffset:scope.loc.start.offset,original:'$'+name,replacement:'$'+next});
+    }
+  });
+  if(!changes.length)return {source,mappings:[]};
+  const output=edits(source,changes);
+  try{parsePHP(output);}catch{return {source,mappings:[]};}
+  return {source:output,mappings};
+}
 function minifyPHP(source,onNote=()=>{}){
   // Magic line/byte offsets are observable, including in otherwise static HTML.
   if(locationSensitivePHP(source))return source;
@@ -84,4 +148,4 @@ function minifyPHP(source,onNote=()=>{}){
     parsePHP(output);return output;
   }catch(e){onNote('PHP instructions preserved: '+e.message);return source;}
 }
-module.exports={phpKeys,parsePHP,walkPHP,phpTokens,phpInstructionSpans,maskPhpInstructions,minifyPHP,locationSensitivePHP};
+module.exports={phpKeys,parsePHP,walkPHP,phpTokens,phpInstructionSpans,maskPhpInstructions,minifyPHP,locationSensitivePHP,obfuscatePhpLocals};

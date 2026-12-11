@@ -55,6 +55,10 @@ CrossMinify inventories the project and builds a shared analysis of resource dep
 
 This analysis is deliberately bounded. JavaScript flow supports isolated documents with one local script each; automatic dictionary inference still requires one analyzed document and one local script, with no known incomplete inputs or unknown executable markup. PHP analysis recognizes a limited set of assignments, finite branches, local JSON reads, literal-key output and validated static SVG inclusion; other PHP is preserved conservatively. Dynamic resource names and their consumers remain unchanged when their dependencies are detected but cannot yet be rewritten together. Other architectures continue to use the established conservative analysis. No source code is executed during a build.
 
+JavaScript also shortens properties of local object literals when their bindings stay inside a lexical scope and all object uses are known property reads. Separate bindings can receive different names for identical source properties. Escaped objects, reflective and dynamic access, and properties reserved by settings are preserved. Scoped mappings are recorded in the private report.
+
+PHP can shorten local variables initialized by a direct assignment in a named function or method. Parameter names, including those used by named arguments, remain available. Functions with recognized reflection, dynamic variable names, includes or capturing closures keep their locals.
+
 ### Project layout
 
 | Mode | Result |
