@@ -137,3 +137,7 @@ For development, tests and packaging, see [CONTRIBUTING.md](https://github.com/m
 
 Private development candidate. Distribution license pending approval. Do not redistribute until the release is approved.
 
+
+## Bounded automatic analysis
+
+The development engine uses PHP syntax trees, lexical JavaScript scopes and HTML parser source positions. It recognizes additional private data attributes, local font families, standalone SVG references and finite dataset URL consumers when their modeled uses are compatible. These are conservative capabilities, not a guarantee of complete arbitrary-program analysis. PHP instruction whitespace and supported SVG path syntax can be compacted without numerical approximation. PHP location-sensitive constructs, unsupported markup or path commands, externally observed identifiers and uncertain dynamic paths remain protected. Verify the private report and the exported behavior before deployment.

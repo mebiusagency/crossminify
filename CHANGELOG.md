@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.0 development candidate
+
+- Integrate pinned Acorn, ESLint Scope, php-parser, parse5 and SVGO, retaining existing strict XML and exact CSS fidelity checks.
+- Use PHP AST source positions for dictionary references, and compact verified whitespace tokens in PHP instructions. Preserve location-sensitive sources.
+- Resolve JavaScript lexical bindings with ESLint Scope. Validate supported HTML source locations against parse5 and analyze bounded multi-document script contexts.
+- Infer private data attributes, font families, standalone SVG identifiers and finite dataset URL consumers where all modeled uses are compatible. Preserve uncertain or observed resource paths.
+- Add exact SVG path syntax compaction without numeric rounding or color conversion. Unsupported geometry and observable path strings remain unchanged.
+- Add independent synthetic foundation tests. Full platform validation is required before distributing this candidate.
+
 ## 0.4.0 - development candidate
 
 - Replaced project-specific fingerprints with a generic, conservative identifier engine and optional declarative project contracts.

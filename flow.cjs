@@ -12,28 +12,34 @@ const dom=tags=>({kind:'dom',tags}),collection=tags=>({kind:'collection',tags});
 function merge(a,b){if(!a||!b)return null;if(a.kind==='strings'&&b.kind==='strings')return finite([...a.values,...b.values]);if(a.kind===b.kind&&['dom','collection'].includes(a.kind))return {kind:a.kind,tags:[...new Set([...a.tags,...b.tags])]};if(a.kind===b.kind&&a.kind==='path')return a;if([a,b].every(v=>v.kind==='path'||v.kind==='strings'&&v.values.every(s=>!/[?#\\\s]/.test(s))))return {kind:'path'};return null;}
 function walk(n,fn,parent=null){if(!n||typeof n!=='object')return;if(typeof n.type==='string')fn(n,parent);for(const v of Object.values(n)){if(Array.isArray(v))for(const x of v)walk(x,fn,n);else if(v&&typeof v==='object')walk(v,fn,n);}}
 function lexical(ast){
-  const parents=new Map(),nodes=[],scopes=new Map(),bindings=[],declared=new Set();
-  const scopeTypes=new Set(['Program','BlockStatement','CatchClause','ForStatement','ForInStatement','ForOfStatement','SwitchStatement',...functions]);
+  const parents=new Map(),nodes=[],bindings=[],declared=new Set(),byNode=new Map(),knownNames=new Set();
   const nearest=(n,test)=>{for(let p=n;p;p=parents.get(p))if(test(p))return p;return ast;};
-  walk(ast,(n,p)=>{parents.set(n,p);nodes.push(n);if(scopeTypes.has(n.type))scopes.set(n,new Map());});
-  const register=(scope,name,b)=>{if(!name)return;const m=scopes.get(scope);if(!m)return;if(m.has(name)){m.get(name).ambiguous=true;b.ambiguous=true;}else m.set(name,b);bindings.push(b);};
-  const names=(n,out=[])=>{if(!n)return out;if(n.type==='Identifier')out.push(n);else if(n.type==='RestElement')names(n.argument,out);else if(n.type==='AssignmentPattern')names(n.left,out);else if(n.type==='ArrayPattern')n.elements.forEach(x=>names(x,out));else if(n.type==='ObjectPattern')n.properties.forEach(x=>names(x.type==='RestElement'?x.argument:x.value,out));return out;};
-  for(const n of nodes){
-    if(n.type==='VariableDeclarator'){
-      const decl=parents.get(n),scope=nearest(decl,decl.kind==='var'?p=>p.type==='Program'||functions.has(p.type):p=>scopeTypes.has(p.type));
-      for(const token of names(n.id)){declared.add(token);register(scope,token.name,{token,scope,kind:decl.kind==='const'&&n.id===token?'const':'unknown',init:n.init,node:n,refs:[]});}
-    }else if(functions.has(n.type)){
-      if(n.id){declared.add(n.id);const scope=n.type==='FunctionDeclaration'?nearest(parents.get(n),p=>scopeTypes.has(p.type)):n;register(scope,n.id.name,{token:n.id,scope,kind:'function',node:n,refs:[]});}
-      n.params.forEach((param,index)=>{for(const token of names(param)){declared.add(token);register(n,token.name,{token,scope:n,kind:param===token?'parameter':param.type==='ArrayPattern'&&param.elements[0]===token?'entry-key':'unknown',index,node:n,refs:[]});}});
-    }else if(n.type==='CatchClause'&&n.param){for(const token of names(n.param)){declared.add(token);register(n,token.name,{token,scope:n,kind:'unknown',refs:[]});}}
-    else if(['ClassDeclaration','ImportSpecifier','ImportDefaultSpecifier','ImportNamespaceSpecifier'].includes(n.type)){const token=n.id||n.local;if(token){declared.add(token);register(nearest(parents.get(n),p=>scopeTypes.has(p.type)),token.name,{token,kind:'unknown',refs:[]});}}
+  // ESLint Scope uses source ranges for reference ordering. Acorn's offsets
+  // are authoritative; attach ranges without changing AST node identity.
+  walk(ast,(n,p)=>{parents.set(n,p);nodes.push(n);if(Number.isInteger(n.start)&&Number.isInteger(n.end))n.range=[n.start,n.end];});
+  const manager=require('eslint-scope').analyze(ast,{ecmaVersion:2022,sourceType:ast.sourceType||'script',optimistic:false,ignoreEval:false});
+  for(const scope of manager.scopes)for(const v of scope.variables){
+    knownNames.add(v.name);for(const token of v.identifiers)declared.add(token);
+    const token=v.identifiers[0];if(!token)continue;
+    const d=v.defs[0],node=d?.node,b={token,scope:scope.block,kind:'unknown',node,refs:[],ambiguous:v.defs.length!==1||v.identifiers.length!==1};
+    if(d?.type==='Variable'&&node?.type==='VariableDeclarator'){
+      b.init=node.init;if(d.parent?.kind==='const'&&node.id===token)b.kind='const';
+    }else if(d?.type==='FunctionName'&&functions.has(node?.type))b.kind='function';
+    else if(d?.type==='Parameter'&&functions.has(node?.type)){
+      const index=node.params.findIndex(p=>p===token||p.type==='ArrayPattern'&&p.elements[0]===token);
+      if(index>=0){b.index=index;b.kind=node.params[index]===token?'parameter':'entry-key';}
+    }
+    bindings.push(b);for(const t of v.identifiers)byNode.set(t,b);
+    for(const r of v.references){const n=r.identifier;byNode.set(n,b);if(v.identifiers.includes(n))continue;b.refs.push(n);
+      if(r.isWrite()&&!r.init){b.written=true;let target=n,p=parents.get(target);while(p&&['ArrayPattern','ObjectPattern','Property','RestElement','AssignmentPattern'].includes(p.type)){target=p;p=parents.get(p);}(b.writes||=[]).push({ref:n,target,parent:p});}
+    }
   }
-  const resolve=(node,name=id(node))=>{if(!name)return null;for(let p=node;p;p=parents.get(p)){const b=scopes.get(p)?.get(name);if(b)return b.ambiguous?null:b;}return null;};
-  const ignored=(n,p)=>p?.type==='MemberExpression'&&p.property===n&&!p.computed||p?.type==='Property'&&p.key===n&&!p.computed&&!p.shorthand||p?.type==='MethodDefinition'&&p.key===n&&!p.computed||['LabeledStatement','BreakStatement','ContinueStatement'].includes(p?.type)&&p.label===n;
-  for(const n of nodes)if(n.type==='Identifier'&&!declared.has(n)&&!ignored(n,parents.get(n))){const b=resolve(n);if(b)b.refs.push(n);}
-  // Assignments through destructuring, updates and loop targets invalidate the
-  // binding. A const object may still mutate; object proofs audit every use.
-  for(const b of bindings)for(const n of b.refs){let q=n,p=parents.get(q);while(p&&['ArrayPattern','ObjectPattern','Property','RestElement','AssignmentPattern'].includes(p.type)){q=p;p=parents.get(p);}if(p?.type==='AssignmentExpression'&&p.left===q||p?.type==='UpdateExpression'||['ForInStatement','ForOfStatement'].includes(p?.type)&&p.left===q){b.written=true;(b.writes||=[]).push({ref:n,target:q,parent:p});}}
+  // A dynamically unresolved reference to a declared name must never be
+  // mistaken for a built-in global or evidence of an unused function.
+  const unresolved=new Set();for(const scope of manager.scopes)for(const r of scope.through)if(!r.resolved&&knownNames.has(r.identifier.name))unresolved.add(r.identifier.name);
+  for(const b of bindings)if(unresolved.has(b.token.name))b.ambiguous=true;
+  const unknown={kind:'unknown',ambiguous:true,written:true,refs:[]};
+  const resolve=(node,name=id(node))=>node?.type==='Identifier'&&node.name===name?(byNode.get(node)||(knownNames.has(name)?unknown:null)):null;
   return {parents,nodes,bindings,resolve,nearest,declared};
 }
 function analyzeScript(ast,file,context){
@@ -61,7 +67,7 @@ function analyzeScript(ast,file,context){
   const active=nodes.filter(n=>!inactive(n));
   const dynamicMarkup=active.some(n=>n.type==='AssignmentExpression'&&['innerHTML','outerHTML'].includes(member(n.left))||n.type==='CallExpression'&&['write','writeln','insertAdjacentHTML','createContextualFragment','parseFromString'].includes(member(n.callee))||n.type==='CallExpression'&&globalMember(n.callee,'document','createElement')&&(!literal(n.arguments[0])||literal(n.arguments[0]).toLowerCase()==='script')||n.type==='CallExpression'&&globalMember(n.callee,'document','createElementNS')||n.type==='ImportExpression'||n.type==='ImportDeclaration'||n.type==='NewExpression'&&['Worker','SharedWorker','Image','Audio','XMLHttpRequest','WebSocket','EventSource'].includes(id(n.callee))||n.type==='CallExpression'&&['require','importScripts'].includes(id(n.callee)));
   let closed=context.closed&&!dynamicGlobal&&!dynamicMarkup&&!unsafeBuiltinMutation&&!globalAlias&&!builtinAlias&&!escapedApi;
-  function numeric(n,seen=new Set()){if(!n||seen.has(n)||seen.size>24)return false;const next=new Set(seen);next.add(n);if(n.type==='Literal'&&typeof n.value==='number')return true;if(n.type==='UnaryExpression'&&['+','-','~'].includes(n.operator))return true;if(n.type==='BinaryExpression'){if(['-','*','/','%','**','<<','>>','>>>','&','|','^'].includes(n.operator))return true;if(n.operator==='+')return numeric(n.left,next)&&numeric(n.right,next);}if(n.type==='Identifier'){const b=resolve(n);if(!b?.init||!numeric(b.init,next))return false;return (b.writes||[]).every(({ref,target,parent:p})=>{if(target!==ref)return false;if(p.type==='UpdateExpression')return ['++','--'].includes(p.operator);if(p.type==='AssignmentExpression')return p.operator==='='?numeric(p.right,next):['-=','*=','/=','%=','**=','<<=','>>=','>>>=','&=','|=','^='].includes(p.operator)||p.operator==='+='&&numeric(p.right,next);return false;});}return false;}
+  function numeric(n,seen=new Set()){if(!n||seen.has(n)||seen.size>24)return false;const next=new Set(seen);next.add(n);if(n.type==='Literal'&&typeof n.value==='number')return true;if(n.type==='UnaryExpression'&&['+','-','~'].includes(n.operator))return true;if(n.type==='BinaryExpression'){if(['-','*','/','%','**','<<','>>','>>>','&','|','^'].includes(n.operator))return true;if(n.operator==='+')return numeric(n.left,next)&&numeric(n.right,next);}if(n.type==='Identifier'){const b=resolve(n);if(!b?.init||!numeric(b.init,next))return false;return (b.writes||[]).every(({ref,target,parent:p})=>{if(target!==ref||!p)return false;if(p.type==='UpdateExpression')return ['++','--'].includes(p.operator);if(p.type==='AssignmentExpression')return p.operator==='='?numeric(p.right,next):['-=','*=','/=','%=','**=','<<=','>>=','>>>=','&=','|=','^='].includes(p.operator)||p.operator==='+='&&numeric(p.right,next);return false;});}return false;}
   const unsafeComputedWrite=active.some(n=>n.type==='AssignmentExpression'&&n.left.type==='MemberExpression'&&n.left.computed&&member(n.left)===undefined&&!numeric(n.left.property)||n.type==='CallExpression'&&n.callee.type==='MemberExpression'&&n.callee.computed&&member(n.callee)===undefined);
   const unsafeObjectWrite=active.some(n=>n.type==='CallExpression'&&globalMember(n.callee,'Object','assign')&&n.arguments.slice(1).some(a=>a.type!=='ObjectExpression'||a.properties.some(p=>p.type!=='Property'||p.computed||['src','srcset','href','poster','id','className','classList','dataset','innerHTML','outerHTML'].includes(id(p.key)??literal(p.key)))));
   const unsafeMutation=active.some(n=>n.type==='AssignmentExpression'&&n.left.type==='Identifier'&&!resolve(n.left)&&['fetch','URL','document','location','Object','Array','String'].includes(n.left.name)||['UpdateExpression','UnaryExpression'].includes(n.type)&&(n.type==='UpdateExpression'||n.operator==='delete')&&n.argument?.type==='MemberExpression'&&['src','srcset','href','poster','id','className','classList','dataset','innerHTML','outerHTML'].includes(member(n.argument)));
@@ -220,12 +226,27 @@ function analyzeScript(ast,file,context){
     const targets=[...mediaTargets];for(const p of mediaTargets){const e=path.extname(p).slice(1),match=rule.extensions.some(x=>rule.insensitive?x.toLowerCase()===e.toLowerCase():x===e);if(match){const target=path.join(path.dirname(p),rule.dir,path.basename(p,path.extname(p))+'.'+rule.ext);if(context.paths.has(target))targets.push(target);}}
     return {targets,init};
   }
+  // A dataset URL can move when every read of its named attribute is an
+  // identity transfer to the same DOM receiver and no path spelling escapes.
+  const rewriteableDataset=new Set(),datasetReads=new Map();let pathObserved=false;
+  const datasetName=n=>n?.type==='MemberExpression'&&member(n.object)==='dataset'&&typeof member(n)==='string'?'data-'+member(n).replace(/[A-Z]/g,c=>'-'+c.toLowerCase()):null;
+  for(const n of nodes){const k=member(n),p=parents.get(n);
+    if(n.type==='MemberExpression'&&['currentSrc','attributes','outerHTML','innerHTML','getAttributeNames','getAttributeNode','getAttributeNS','setAttributeNS'].includes(k))pathObserved=true;
+    if(n.type==='MemberExpression'&&['src','srcset','poster','href'].includes(k)&&!(p?.type==='AssignmentExpression'&&p.left===n&&p.operator==='='))pathObserved=true;
+    if(n.type==='CallExpression'&&['getAttribute','hasAttribute','setAttribute','removeAttribute','toggleAttribute'].includes(member(n.callee))){const a=literal(n.arguments[0]);if(a===undefined||['src','srcset','poster','href'].includes(a.toLowerCase())||a.toLowerCase().startsWith('data-'))pathObserved=true;}
+    const attr=datasetName(n);if(!attr)continue;const reads=datasetReads.get(attr)||[];reads.push(n);datasetReads.set(attr,reads);
+  }
+  if(closed&&!unknownAttrs&&!pathObserved)for(const [attr,reads] of datasetReads){
+    if(!/^data-[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*$/.test(attr)||attrWrites.has(attr))continue;
+    if(!reads.every(n=>{const p=parents.get(n),a=n.object.object,b=p?.left?.object;return p?.type==='AssignmentExpression'&&p.operator==='='&&p.right===n&&['src','srcset','poster'].includes(member(p.left))&&a?.type==='Identifier'&&b?.type==='Identifier'&&resolve(a)&&resolve(a)===resolve(b)&&!resolve(a).ambiguous&&value(n)?.kind==='strings'&&value(b)?.kind==='dom';}))continue;
+    rewriteableDataset.add(attr);
+  }
   if(closed){
     for(const n of nodes)if(inactive(n)&&((n.type==='AssignmentExpression'&&['src','srcset','poster','href','data','xlink:href'].includes(member(n.left)))||n.type==='CallExpression'&&builtin(n.callee,'fetch')||n.type==='NewExpression'&&builtin(n.callee,'URL')))protect(n,[],'unreferenced-function');
     for(const n of active){
       if(n.type==='AssignmentExpression'&&['src','srcset','poster','href','data','xlink:href'].includes(member(n.left))&&n.operator==='='){
         const k=member(n.left),v=value(n.right),receiver=value(n.left.object);if(receiver?.kind!=='dom')continue;
-        if(v?.kind==='strings'){const t=targetsFor(v.values.flatMap(x=>k==='srcset'?x.split(',').map(p=>p.trim().split(/\s+/,1)[0]):[x]));if(t){const direct=n.left.object?.type==='CallExpression'&&['querySelector','getElementById'].includes(member(n.left.object.callee))&&builtin(n.left.object.callee.object,'document')&&literal(n.left.object.arguments[0])!==undefined;protect(n,t,'finite-dom-url',{preserve:!(direct&&k!=='srcset'&&existingAbsolute(n.right))});}}
+        if(v?.kind==='strings'){const t=targetsFor(v.values.flatMap(x=>k==='srcset'?x.split(',').map(p=>p.trim().split(/\s+/,1)[0]):[x]));if(t){const direct=n.left.object?.type==='CallExpression'&&['querySelector','getElementById'].includes(member(n.left.object.callee))&&builtin(n.left.object.callee.object,'document')&&literal(n.left.object.arguments[0])!==undefined;protect(n,t,'finite-dom-url',{preserve:!(direct&&k!=='srcset'&&existingAbsolute(n.right)||rewriteableDataset.has(datasetName(n.right)))});}}
         else if(k==='href'&&receiver.tags.every(t=>t.name==='link'&&tagAttr(t,'rel')==='canonical')&&/^https?:\/\/[A-Za-z0-9.-]+/i.test(prefix(n.right)||''))protect(n,[],'canonical-url');
       }
       if(n.type==='CallExpression'&&builtin(n.callee,'fetch')&&n.arguments.length){const arg=n.arguments[0],d=value(arg);
@@ -260,6 +281,6 @@ function analyzeScript(ast,file,context){
     if(valid)dictionaryCandidates.push({binding:b.token.name,files:proof.targets,keys:[...keys],attributes:[...attrs]});
   }
   if(budget<0)return {proofs:new Map(),idDomains:new Map(),selectorDomains:new Map(),edges:[],protectedPaths:new Set(),dictionaryCandidates:[],closed:false,diagnostics:{budgetExceeded:true}};
-  return {proofs,idDomains,selectorDomains,edges,protectedPaths,dictionaryCandidates,closed,diagnostics:{dormant:dormant.size,mediaClosed,unknownAttrs,dynamicGlobal,dynamicMarkup,globalAlias,builtinAlias,unsafeBuiltinMutation,unsafeComputedWrite,unsafeObjectWrite,unsafeMutation,escapedApi}};
+  return {proofs,idDomains,selectorDomains,edges,protectedPaths,dictionaryCandidates,rewriteableDataset,closed,diagnostics:{dormant:dormant.size,mediaClosed,unknownAttrs,dynamicGlobal,dynamicMarkup,globalAlias,builtinAlias,unsafeBuiltinMutation,unsafeComputedWrite,unsafeObjectWrite,unsafeMutation,escapedApi}};
 }
 module.exports={analyzeScript,lexical,nodeKey};

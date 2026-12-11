@@ -4,7 +4,7 @@ const {rename}=require('./rename.cjs'),{preserveMatcher}=require('./settings.cjs
 const {renameAssets,normalizeBinaryExtensions}=require('./assets.cjs');
 const {scanMarkup}=require('./markup.cjs');
 const {analyzeProject}=require('./analysis.cjs');
-const {phpKeys}=require('./php.cjs'),{minifyJSON}=require('./json.cjs'),{minifyCss}=require('./css-fidelity.cjs'),{minifySVG}=require('./svg.cjs');
+const {phpKeys,minifyPHP,locationSensitivePHP}=require('./php.cjs'),{minifyJSON}=require('./json.cjs'),{minifyCss}=require('./css-fidelity.cjs'),{minifySVG}=require('./svg.cjs');
 const postcss=require('postcss'), valueParser=require('postcss-value-parser');
 const {snapshot,verifySnapshot,digest}=require('./integrity.cjs'),{summarizeFiles}=require('./report.cjs'),{requiresModule}=require('./script-mode.cjs');
 function cssUrls(s){const out=[];const ast=postcss.parse(s,{map:false});const read=(value,isImport=false)=>{const v=valueParser(value);v.walk(n=>{if(n.type==='function'&&n.value.toLowerCase()==='url'){const a=n.nodes.filter(x=>x.type!=='space'&&x.type!=='comment');out.push(a.length===1?a[0].value:valueParser.stringify(a));return false;}});if(isImport){const n=v.nodes.find(x=>x.type!=='space'&&x.type!=='comment');if(n?.type==='string')out.push(n.value);}};ast.walkDecls(d=>read(d.value));ast.walkAtRules('import',n=>read(n.params,true));return new Set(out);}
@@ -45,6 +45,7 @@ async function build(root,out,engines,settings,log=()=>{},progress=()=>{}){
   const unique=new Set();for(const f of files){const n=f.rel.replaceAll('\\','/').toLowerCase();if(unique.has(n))throw Error('Case-insensitive path collision: '+f.rel);unique.add(n);}
   const crypto=require('node:crypto'), hash=b=>crypto.createHash('sha256').update(b).digest('hex');
   for(const f of files){snapshots.set(f.rel,await snapshot(f.f,root));const original=f.rel.replace(/\.min(?=\.(?:css|js|mjs|cjs|html|htm|php)$)/i,'');if(cfg.regenerateMinAliases&&!preservedSet.has(f.rel)&&!preservedSet.has(original)&&original!==f.rel&&byRel.has(original)){aliases.set(f.rel,original);continue;}if(codeExt.has(f.e)||auditExt.has(f.e)||path.basename(f.rel)==='.htaccess'){const raw=await fs.readFile(f.f);const s=raw.toString('utf8');if(!Buffer.from(s,'utf8').equals(raw))throw Error(`${f.rel}: Non-UTF-8 encoding.`);if(hash(raw)!==snapshots.get(f.rel).sha256)throw Error(`${f.rel}: Source changed during build (SHA-256 content mismatch); rerun the command.`);text.set(f.rel,s);}}
+  for(const [p,s] of text)if(suffix(p)==='.php'&&locationSensitivePHP(s)&&!preservedSet.has(p)){preservedSet.add(p);preserved.push(p);if(!keepPaths.includes(p))keepPaths.push(p);}
   if(![...text.keys()].some(p=>codeExt.has(suffix(p))))throw Error('No HTML, PHP, CSS or JavaScript files found.');
   for(const [p,s] of text)if(['.html','.htm','.php'].includes(suffix(p)))scanMarkup(s,t=>{if(t.attrs.some(a=>a.name==='integrity')&&t.attrs.some(a=>['src','href'].includes(a.name)&&a.value&&!/^(?:[a-z][\w+.-]*:|\/\/)/i.test(a.value)))throw Error(p+': local Subresource Integrity must be regenerated after minification.');});
   if(omitted.length){const audit=renameAssets(text,collected.files.map(f=>f.rel),{auditOnly:true});const targets=new Set(omitted.map(p=>p.replaceAll('\\','/')));const refs=(audit.dependencies||[]).filter(e=>targets.has(e.target));if(refs.length)throw Error('Cannot omit referenced resources: '+refs.map(e=>e.from+' -> '+e.target).join('; '));}
@@ -53,6 +54,7 @@ async function build(root,out,engines,settings,log=()=>{},progress=()=>{}){
   const autoDictionary=analysis.dictionaryOptions;
   const autoDictionaryApplied=cfg.enableIdentifiers!==false&&!preserved.some(p=>text.has(p))&&!!autoDictionary&&!['privateJsonFiles','privateJsonKeys','privateJsonBindings','privatePhpJsonBindings','jsonKeyAttributes','privateNestedJsonKeys'].some(k=>Object.hasOwn(cfg,k));
   if(autoDictionaryApplied)Object.assign(cross,autoDictionary);
+  for(const [key,values] of Object.entries(analysis.identifierOptions||{}))if(!Object.hasOwn(cfg,key))cross[key]=values;
   progress('Analyzing identifiers and resource paths');
   // Audit opaque SVG and metadata too. Existing .min variants are regenerated from their original.
   const preservedText=preserved.some(p=>text.has(p));const untouched={files:text,map:new Map(),skipped:{},notes:[]};const asset=preservedText?untouched:renameAssets(text,files.map(f=>f.rel),cross);const r=(preservedText||cfg.enableIdentifiers===false)?{files:asset.files,map:new Map(),skipped:[],skippedDetails:{},notes:[],profile:'disabled'}:rename(asset.files,cross);for(const [p,s] of text)if(suffix(p)==='.php'&&JSON.stringify(phpBlocks(phpKeys(s,new Map([...r.map].filter(([k])=>(cross.privateJsonKeys||[]).includes(k))),cross.privatePhpJsonBindings||[])))!==JSON.stringify(phpBlocks(r.files.get(p))))throw Error(`${p}: PHP block changed; build cancelled.`); const notes=[...r.notes,...asset.notes];if(preservedText)notes.push('Cross-file renaming disabled because preserved text files may reference transformed identifiers or paths.');if(omitted.length)notes.push('Explicitly omitted files passed recognized static reference checks; external or unresolved dynamic consumers are not covered.');
@@ -67,11 +69,12 @@ async function build(root,out,engines,settings,log=()=>{},progress=()=>{}){
   for(const [p,s] of r.files){const e=suffix(p);let value=s;
     if(preservedSet.has(p)||noMinifySet.has(p)){if(codeExt.has(e)&&/sourceMappingURL\s*=/.test(s))throw Error(`${p}: Source map reference detected.`);results.set(p,s);continue;}
     if(e==='.json'&&enabled.json===true){try{value=minifyJSON(s);}catch{notes.push(p+': invalid JSON preserved without minification.');}}
-    else if(e==='.svg'&&enabled.svg===true){try{value=minifySVG(s);}catch(error){notes.push(p+': SVG preserved without minification ('+error.message+').');}}
+    else if(e==='.svg'&&enabled.svg===true){try{value=minifySVG(s,{paths:analysis.svgPathsSafe});}catch(error){notes.push(p+': SVG preserved without minification ('+error.message+').');}}
     else if(e==='.css'&&enabled.css!==false)value=cssMin(s,p);
     else if(['.js','.mjs','.cjs'].includes(e)&&enabled.javascript!==false){const q=await engines.terser.minify(s,safeJS(opts.js,e==='.js'&&requiresModule(s)?'.mjs':e,cfg.allowTopLevelMangle));if(typeof q.code!=='string')throw Error(`${p}: Terser produced no code.`);value=q.code;}
     else if(['.html','.htm','.php'].includes(e)&&(e==='.php'?enabled.php!==false:enabled.html!==false)){
-      const php=phpBlocks(s);if(e==='.php'&&!/<(?:!doctype\s+html|html\b)/i.test(s)){notes.push(`${p}: PHP fragment preserved without HTML minification to avoid changing tags.`);value=s;}
+      const php=phpBlocks(s);if(e==='.php'&&locationSensitivePHP(s)){notes.push(`${p}: PHP location-sensitive code preserved without minification.`);value=s;}
+      else if(e==='.php'&&!/<(?:!doctype\s+html|html\b)/i.test(s)){notes.push(`${p}: PHP fragment receives token-only minification; HTML tags preserved.`);value=minifyPHP(s,note=>notes.push(p+': '+note));}
       else{const h={...opts.html};for(const k of ['ignoreCustomFragments','ignoreCustomComments','customEventAttributes','customAttrAssign','customAttrSurround'])if(Array.isArray(h[k]))h[k]=h[k].map(x=>typeof x==='string'?new RegExp(x):x);
         h.ignoreCustomFragments=[...(h.ignoreCustomFragments??[]),/<\?[\s\S]*?(?:\?>|$)/g];
         if(enabled.css===false)h.minifyCSS=false;if(enabled.javascript===false)h.minifyJS=false;
@@ -79,6 +82,7 @@ async function build(root,out,engines,settings,log=()=>{},progress=()=>{}){
         if(h.minifyJS===true)h.minifyJS=safeJS(opts.js,'.js',cfg.allowTopLevelMangle);else if(h.minifyJS&&typeof h.minifyJS==='object')h.minifyJS=safeJS(h.minifyJS,'.js',cfg.allowTopLevelMangle);
         value=await engines.htmlMinify(s,h,note=>notes.push(p+': '+note));
         if(JSON.stringify(phpBlocks(value))!==JSON.stringify(php))throw Error(`${p}: PHP fragments changed; build cancelled.`);
+        if(e==='.php')value=minifyPHP(value,note=>notes.push(p+': '+note));
       }
     }
     // Never publish source map directives, even if input already contains one.

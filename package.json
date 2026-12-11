@@ -2,7 +2,7 @@
   "name": "crossminify",
   "displayName": "CrossMinify",
   "description": "Standalone project-wide minification and cross-file mangling for websites.",
-  "version": "0.6.3",
+  "version": "0.7.0",
   "publisher": "mebiusagency",
   "engines": {
     "vscode": "^1.101.0"
@@ -69,7 +69,7 @@
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Minify the HTML markup in complete PHP documents. PHP instructions are preserved during HTML minification. Separately configured cross-file key renaming may still update recognized PHP references."
+            "markdownDescription": "Minify complete HTML documents and supported PHP instruction whitespace without altering literal values. Unsupported or location-sensitive code is preserved."
           },
           "crossminify.minification.css": {
             "type": "boolean",
@@ -93,7 +93,7 @@
             "type": "boolean",
             "default": false,
             "scope": "resource",
-            "markdownDescription": "Compact XML attribute formatting in standalone SVG files. Text, geometry, precision, comments, namespaces and IDs are preserved by this pass. Unsupported XML is kept unchanged. Identifier mangling is controlled separately."
+            "markdownDescription": "Compact standalone SVG XML and supported path syntax without rounding coordinates or converting colors. Observable path data and unsupported commands are preserved. Identifier mangling is controlled separately."
           }
         }
       },
@@ -624,13 +624,13 @@
   ],
   "scripts": {
     "test": "node --test tests/*.test.cjs",
-    "test:integration": "node --test tests/integration.test.cjs tests/reference-sites.test.cjs tests/analysis.test.cjs tests/css-fidelity.test.cjs",
+    "test:integration": "node --test tests/integration.test.cjs tests/reference-sites.test.cjs tests/analysis.test.cjs tests/css-fidelity.test.cjs tests/foundation.test.cjs",
     "package": "vsce package",
-    "test:unit": "node --test tests/rename.test.cjs tests/build.test.cjs tests/settings.test.cjs tests/analysis.test.cjs tests/css-fidelity.test.cjs",
+    "test:unit": "node --test tests/rename.test.cjs tests/build.test.cjs tests/settings.test.cjs tests/analysis.test.cjs tests/css-fidelity.test.cjs tests/foundation.test.cjs",
     "test:vscode": "node scripts/vscode-smoke.cjs"
   },
   "dependencies": {
-    "acorn": "8.15.0",
+    "acorn": "8.19.2",
     "postcss": "8.5.34",
     "postcss-selector-parser": "6.1.6",
     "postcss-value-parser": "4.2.0",
@@ -638,7 +638,11 @@
     "terser": "5.51.4",
     "html-minifier-next": "9.1.3",
     "saxes": "6.0.0",
-    "jsonc-parser": "3.3.1"
+    "jsonc-parser": "3.3.1",
+    "eslint-scope": "9.1.2",
+    "php-parser": "3.7.0",
+    "parse5": "8.1.1",
+    "svgo": "4.1.0"
   },
   "devDependencies": {
     "@vscode/vsce": "4.1.1",

@@ -1,0 +1,45 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path');
+const {parsePHP,phpKeys,minifyPHP,phpTokens}=require('../php.cjs');
+const {lexical}=require('../flow.cjs'),{analyzeProject}=require('../analysis.cjs'),{build}=require('../build.cjs'),{readSettings}=require('../settings.cjs');
+const {minifySVG,pathTokens,compactPath}=require('../svg.cjs');
+const settings=readSettings({get:(k,d)=>({'profile':'advanced','minification.svg':true,'obfuscation.fileRenaming':true,'obfuscation.fileRenamingScope':'referenced','obfuscation.layout':'flat'})[k]??d});
+async function fixture(t,files){const root=await fs.mkdtemp(path.join(os.tmpdir(),'crossminify-foundation-')),out=root+'-out';t.after(async()=>{await fs.rm(root,{recursive:true,force:true});await fs.rm(out,{recursive:true,force:true});});for(const [p,s] of files){const f=path.join(root,p);await fs.mkdir(path.dirname(f),{recursive:true});await fs.writeFile(f,s);}return{root,out};}
+test('PHP parser rewrites actual dictionary keys, not matching comments or string contents',()=>{
+ const s='<?php $dict = []; /* $dict["privateKey"] */ $literal=\'$dict["privateKey"]\'; ?><p><?= $dict["privateKey"] ?></p>';
+ const out=phpKeys(s,new Map([['privateKey','m0']]),['dict']);assert(out.includes('$dict["m0"]'));assert(out.includes('/* $dict["privateKey"] */'));assert(out.includes('\'$dict["privateKey"]\''));parsePHP(out);
+ let unknown=0;phpKeys('<?php echo $dict[$dynamic];',new Map([['privateKey','m0']]),['dict'],()=>unknown++);assert(unknown>0);
+});
+test('PHP token minification preserves exact significant tokens, literals, comments and HTML',()=>{
+ const s='<?php\n  $number = 1234567890123456789;\n  $x = 2;  // keep this comment\n  $value = [ 1, 2, 3 ];\n  echo ( $x + $value[ 0 ] );\n?>\n<p> A  B </p>';
+ const out=minifyPHP(s);assert(out.length<s.length);const tokens=x=>phpTokens(x).filter(t=>t.type!=='T_WHITESPACE').map(t=>[t.type,t.value]);assert.deepEqual(tokens(out),tokens(s));assert(out.includes('1234567890123456789'));assert(out.includes('<p> A  B </p>'));assert.equal(minifyPHP('<?php\n echo __LINE__;'), '<?php\n echo __LINE__;');
+});
+test('native PHP execution agrees with token-only minification, including interpolation', {skip:process.env.REQUIRE_PHP!=='1'},async t=>{
+ const source='<?php\n $name = "world";\n $values = [ 1, 2, 3 ];\n echo "hello $name";\n // Keep newline\n echo ( $values[ 0 ] + $values[ 1 ] );\n?>\n<p> A  B </p>';
+ const out=minifyPHP(source);assert(out.length<source.length);const {root}=await fixture(t,new Map([['a.php',source],['b.php',out]]));const run=p=>require('node:child_process').execFileSync('php',[path.join(root,p)],{encoding:'utf8'});assert.equal(run('a.php'),run('b.php'));
+});
+test('scope identities distinguish shadowed variables and writes',()=>{
+ const ast=require('acorn').parse('const key="outer"; function read(key){return key;} let state=1;state++;console.log(key);',{ecmaVersion:'latest',sourceType:'module'});const x=lexical(ast),keys=x.bindings.filter(b=>b.token.name==='key');assert.equal(keys.length,2);assert(keys.every(b=>b.refs.length===1&&x.resolve(b.refs[0])===b));assert(keys.every(b=>!b.written));assert(x.bindings.find(b=>b.token.name==='state').written);
+});
+test('HTML5 positions and isolated documents support separate DOM flow domains',()=>{
+ const f=new Map([['a.html','<!doctype html><html><body><a id="one" href="#alpha">A</a><div id="alpha"></div><script src="a.js"></script></body></html>'],['b.html','<!doctype html><html><body><a id="two" href="#beta">B</a><div id="beta"></div><script src="b.js"></script></body></html>'],['a.js','const a=document.getElementById("one");const href=a.getAttribute("href");document.querySelector(href);'],['b.js','const a=document.getElementById("two");const href=a.getAttribute("href");document.querySelector(href);']]);
+ const r=analyzeProject(f,[...f.keys()]);assert.equal(r.report.documents.length,2);assert(r.report.flows.every(x=>x.closed),JSON.stringify(r.report));assert(r.report.flows.find(x=>x.file==='a.js').selectorLookups.some(x=>x.values.includes('alpha')));assert(!r.report.flows.find(x=>x.file==='a.js').selectorLookups.some(x=>x.values.includes('beta')));
+ f.set('a.html',f.get('a.html').replace('id="one"','id="one" ID="other"'));assert(analyzeProject(f,[...f.keys()]).report.flows.every(x=>!x.closed));
+});
+test('automatically infer private dataset names and local font families',async t=>{
+ const files=new Map([['index.html','<!doctype html><html><head><link rel="stylesheet" href="styles.css"></head><body><p id="messageNode" data-caption="Ready">Wait</p><script src="entry.js"></script></body></html>'],['styles.css','@font-face{font-family:"Display Family";src:url(font.woff2)}p{font-family:"Display Family",serif}'],['entry.js','const item=document.getElementById("messageNode");item.textContent=item.dataset.caption;document.fonts.load(\'16px "Display Family"\');'],['font.woff2',Buffer.from([1,2,3])]]);
+ const {root,out}=await fixture(t,files),r=await build(root,out,require('../engines.cjs'),settings);assert(r.map['data-caption'],JSON.stringify(r.skippedDetails));assert(r.map['Display Family'],JSON.stringify(r.skippedDetails));const html=await fs.readFile(path.join(out,'index.html'),'utf8'),js=await fs.readFile(path.join(out,r.fileMap['entry.js']||'entry.js'),'utf8');assert(html.includes(r.map['data-caption']));assert(js.includes(r.map['data-caption'].slice(5)));assert(!js.includes('Display Family'));
+});
+test('finite dataset URL identity transfer enables automatic file rename; path observation preserves original',async t=>{
+ for(const observe of [false,true]){const files=new Map([['index.html','<!doctype html><html><body><img id="photoNode" data-image="assets/picture.png"><script src="entry.js"></script></body></html>'],['entry.js','const photo=document.getElementById("photoNode");photo.src=photo.dataset.image;'+(observe?'console.log(photo.currentSrc);':'')],['assets/picture.png',Buffer.from([1,2,3])]]);const {root,out}=await fixture(t,files),r=await build(root,out,require('../engines.cjs'),settings);if(observe)assert(!r.fileMap['assets/picture.png']);else{assert(r.fileMap['assets/picture.png'],JSON.stringify(r.skippedFiles));const html=await fs.readFile(path.join(out,'index.html'),'utf8');assert(html.includes(r.fileMap['assets/picture.png']));assert.deepEqual(await fs.readFile(path.join(out,r.fileMap['assets/picture.png'])),Buffer.from([1,2,3]));}}
+});
+test('exact SVG path compaction preserves decimal lexemes, colors, IDs and public references',()=>{
+ const d='M 0 0 L 10.123456789 0.5000 L 10.123456789 -0.400 Z';const source='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path id="shape" fill="hsl(0,0%,90%)" d="'+d+'"/></svg>',out=minifySVG(source,{paths:true});assert(out.length<source.length);assert(out.includes('hsl(0,0%,90%)'));assert(out.includes('id="shape"'));assert.deepEqual(pathTokens(d),pathTokens(compactPath(d)));assert(out.includes('10.123456789'));for(const d of ['M0 0A1 2 3 0 0 4 5','M 0 0 L 3','M 0 0,'])assert.equal(compactPath(d),d);
+});
+test('isolated SVG image IDs are inferred only within the document scope',async t=>{
+ const svg='<svg xmlns="http://www.w3.org/2000/svg"><defs><clipPath id="internalClip"><rect width="10" height="10"/></clipPath></defs><path clip-path="url(#internalClip)" d="M 0 0 L 10.123456789 10 Z"/></svg>';
+ const files=new Map([['index.html','<!doctype html><html><body><img src="art.svg"></body></html>'],['art.svg',svg]]),{root,out}=await fixture(t,files),r=await build(root,out,require('../engines.cjs'),settings);assert(r.map.internalClip,JSON.stringify(r.skippedDetails));const s=await fs.readFile(path.join(out,r.fileMap['art.svg']||'art.svg'),'utf8');assert(s.includes('url(#'+r.map.internalClip+')'));assert(!s.includes('internalClip'));assert(s.includes('10.123456789'));
+});
+test('exact SVG rendered pixels match at multiple resolutions', {skip:process.env.REQUIRE_BROWSER!=='1'},async()=>{
+ const {chromium}=require('playwright'),browser=await chromium.launch();try{const page=await browser.newPage();const source='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path fill="hsl(0,0%,90%)" d="M 0.123456789 0 L 24.00 0 L 24 24 L 0.123456789 24 Z"/></svg>',optimized=minifySVG(source,{paths:true});const differences=await page.evaluate(async({source,optimized})=>{async function pixels(s,size){const url=URL.createObjectURL(new Blob([s],{type:'image/svg+xml'}));try{const image=new Image();image.src=url;await image.decode();const canvas=document.createElement('canvas');canvas.width=canvas.height=size;const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0,size,size);return ctx.getImageData(0,0,size,size).data;}finally{URL.revokeObjectURL(url);}}const result=[];for(const size of [32,128,512]){const a=await pixels(source,size),b=await pixels(optimized,size);let count=0;for(let i=0;i<a.length;i++)if(a[i]!==b[i])count++;result.push(count);}return result;},{source,optimized});assert.deepEqual(differences,[0,0,0]);}finally{await browser.close();}
+});

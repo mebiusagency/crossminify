@@ -54,7 +54,7 @@ function renameAssets(text,paths,options={}){
   const occupied=new Set(paths.flatMap(p=>{const parts=norm(p).toLowerCase().split('/');return parts.map((_,i)=>parts.slice(0,i+1).join('/'));}));
   const dirMap=new Map();let dirCount=0;const relocateDir=dir=>{if(dir==='.')return '.';if(dirMap.has(dir))return dirMap.get(dir);const parent=relocateDir(path.dirname(dir));let dest;do{dest=path.join(parent,'d'+(dirCount++).toString(36));}while(occupied.has(dest.toLowerCase()));occupied.add(dest.toLowerCase());dirMap.set(dir,dest);return dest;};
   const serverConfig=[...paths,...(options.excludedPaths||[])].some(p=>/(?:^|\/)(?:\.htaccess|web\.config)$/i.test(norm(p)));
-  const attrs=new Set([...urlAttrs,...(options.assetUrlAttributes||[])]);
+  const attrs=new Set([...urlAttrs,...(options.assetUrlAttributes||[]),...(analysis?.rewriteableAssetAttributes||[])]);
   const familyPlans=new Map(),familyOf=new Map(),keptPaths=new Set([...(options.keepPaths||[]).map(norm),...dynamicProtected,...inferredProtected]);
   const enabledType=p=>{const e=path.extname(p).toLowerCase();return options.assetTypes?.[custom.has(e)?'binary':assetType(e)]!==false;};
   const familyExt=new Set([...'.png .jpg .jpeg .webp .avif .gif .ico .woff .woff2 .ttf .otf .mp4 .webm .ogv .mp3 .ogg .wav .bin'.split(' '),...custom]);

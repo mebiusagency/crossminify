@@ -46,6 +46,22 @@ jobs:
           name: dependency-lock
           path: package-lock.json
           if-no-files-found: error
+      - name: Save pinned parser dependencies for development diagnostics
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: v1-parser-test-dependencies
+          path: |
+            node_modules/acorn/
+            node_modules/eslint-scope/
+            node_modules/esrecurse/
+            node_modules/estraverse/
+            node_modules/php-parser/
+            node_modules/parse5/
+            node_modules/@types/esrecurse/
+            node_modules/@types/estree/
+          if-no-files-found: error
+          retention-days: 3
       - run: npm run test:unit
       - name: Real minifier integration
         run: npm run test:integration
