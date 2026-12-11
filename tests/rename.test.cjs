@@ -212,3 +212,21 @@ test('dynamic path contract cannot waive external module or script-location chec
   const paths=[...f.keys(),'images/cover.png','media/one.bin'];
   assert.equal(renameAssets(f,paths,{autoPrivateAssets:true,layout:'flat',dynamicAssetPaths:['media/**']}).map.size,0);
 });
+
+test('JSON structural key spans retain duplicate properties, nesting, escapes and large numeric tokens',()=>{
+  const {jsonStructure,minifyJSON}=require('../json.cjs');
+  const source='{"\\u006bey":900719925474099312345, "key":2,"items":[{"key":"literal"}]}';
+  const structure=jsonStructure(source);
+  assert.deepEqual(structure.keys.map(k=>[k.name,k.path,k.depth,source.slice(k.offset,k.offset+k.length)]),[
+    ['key',['key'],1,'"\\u006bey"'],['key',['key'],1,'"key"'],['items',['items'],1,'"items"'],['key',['items',0,'key'],3,'"key"']
+  ]);
+  assert.equal(minifyJSON(source),'{"\\u006bey":900719925474099312345,"key":2,"items":[{"key":"literal"}]}');
+  for(const invalid of ['{"a":1,}','{/* comment */"a":1}'])assert.throws(()=>jsonStructure(invalid));
+});
+test('JSON AST key edits preserve all duplicate values and original numeric spelling',()=>{
+  const source='{"\\u0067reetingKey":900719925474099312345,"greetingKey":1e+002}';
+  const f=new Map([['data.json',source],['main.js','console.log(dictionary.greetingKey)']]);
+  const r=rename(f,{privateJsonKeys:['greetingKey'],privateJsonFiles:['data.json'],privateJsonBindings:['dictionary']});
+  const name=r.map.get('greetingKey');assert(name,JSON.stringify(r.skippedDetails));
+  assert.equal(r.files.get('data.json'),'{"'+name+'":900719925474099312345,"'+name+'":1e+002}');
+});

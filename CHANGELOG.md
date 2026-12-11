@@ -11,6 +11,11 @@
 
 This candidate is not yet a public release.
 
+## 0.6.2 development candidate
+
+- Promote the already locked jsonc-parser 3.3.1 dependency to production after initial qualification. Use strict JSON structural property locations and paths for synchronized key edits, preserving duplicate properties and exact value lexemes. Existing key eligibility and minification policies remain unchanged.
+- Record the first V1 qualification results, including the HTML minifier package migration and unresolved CSS equivalence concerns.
+
 ## 0.6.1 development candidate
 
 - Align direct Terser with the already locked HTML Minifier Next dependency (5.51.4). Remove the duplicate package and its duplicate CLI dependency; assert shared resolution in unit and installed-package tests.

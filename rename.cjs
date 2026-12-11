@@ -171,9 +171,21 @@ function rename(files,options={}){
   if(options.opaqueInputs?.length&&!options.assumeClosedWorld)blockAll('Excluded executable/template files: '+options.opaqueInputs.join(', '));
   const occupied=new Set([...files.values()].flatMap(tokens));for(const [p,source] of files)if(ext(p)==='json'){try{JSON.parse(source);for(const m of source.matchAll(/"(?:[^"\\]|\\[\s\S])*"/g))for(const t of tokens(JSON.parse(m[0])))occupied.add(t);}catch{}}for(const n of symbols.keys())occupied.add(n);for(const [p,s] of files)if(scripts.has(ext(p)))walk(parseJS(s),n=>{if(literal(n))for(const t of tokens(n.value))occupied.add(t);});const provisional=new Map();let i=0;
   for(const [n,k] of symbols){let v;do{v=(k.has('var')?'--':k.has('data')?'data-':'')+'m'+(i++).toString(36);}while(occupied.has(v));occupied.add(v);provisional.set(n,v);if(k.has('keyframe')&&keywords.has(n))protectedNames.add(n);}
-  // JSON keys are explicitly selected, top-level only. Only named JS bindings are rewritten; PHP remains opaque.
+  // JSON keys come from inferred or explicitly declared dictionary contracts.
+  // Only eligible keys and recognized consumers are rewritten.
   // Residual occurrences veto the candidate, including references in opaque languages.
-  function json(s,map){const obj=JSON.parse(s);if(!obj||typeof obj!=='object'||(!nestedJson&&Array.isArray(obj)))return s;const changes=[];let depth=0;const lex=/"(?:[^"\\]|\\[\s\S])*"|[{}\[\]]/g;for(const m of s.matchAll(lex)){const t=m[0];if(t==='{'||t==='[')depth++;else if(t==='}'||t===']')depth--;else if((nestedJson?depth>0:depth===1)&&/^\s*:/.test(s.slice(m.index+t.length))){const k=JSON.parse(t);if(symbols.get(k)?.has('json')&&map.has(k))changes.push([m.index,m.index+t.length,JSON.stringify(map.get(k))]);}}return edits(s,changes);}
+  function json(s,map){
+    // Retain the previous eligibility policy; only the syntactic discovery
+    // of editable property tokens changes in this increment.
+    const obj=JSON.parse(s);if(!obj||typeof obj!=='object'||(!nestedJson&&Array.isArray(obj)))return s;
+    let structure;try{structure=require('./json.cjs').jsonStructure(s);}catch{
+      block('json','JSON structural analysis could not resolve all property tokens');return s;
+    }
+    const changes=[];for(const {name,depth,offset,length} of structure.keys){
+      if((nestedJson||depth===1)&&symbols.get(name)?.has('json')&&map.has(name))changes.push([offset,offset+length,JSON.stringify(map.get(name))]);
+    }
+    return edits(s,changes);
+  }
   function transform(map,audit){const out=new Map();for(const [p,s] of files){const e=ext(p);out.set(p,e==='css'?cssWalk(s,p,map):scripts.has(e)?jsWalk(s,p,map,audit):markup.has(e)?htmlWalk(e==='php'?phpKeys(s,new Map([...map].filter(([k])=>symbols.get(k)?.has('json'))),phpBindings,msg=>{if(audit)block('json',p+': '+msg);}):s,p,map,false,audit):e==='json'&&jsonFiles.has(p.replaceAll('\\','/'))?json(s,map):s);}return out;}
   const trial=transform(provisional,true),residual=new Map();
   for(const [p,s] of trial){let parts=[s];if(scripts.has(ext(p))){parts=[];walk(parseJS(s),n=>{if(literal(n))parts.push(n.value);if(n.type==='TemplateElement')parts.push(n.value.cooked??n.value.raw);if(n.type==='Identifier'&&!options.assumeClosedWorld)parts.push(n.name);if(n.type==='Property'&&!n.computed&&n.key.type==='Identifier')parts.push(n.key.name);if(n.type==='MemberExpression'&&!n.computed&&n.property.type==='Identifier')parts.push(n.property.name);if(n.type==='Literal'&&n.regex)parts.push(n.regex.pattern);});}else if(ext(p)==='css'){const a=postcss.parse(s,{map:false});a.walkComments(n=>n.remove());parts=[a.toString()];}else if(markup.has(ext(p)))parts=[s.replace(/<!--[\s\S]*?-->/g,'')];else if(ext(p)==='json'){try{JSON.parse(s);for(const m of s.matchAll(/"(?:[^"\\]|\\[\s\S])*"/g))parts.push(JSON.parse(m[0]));}catch{}}
