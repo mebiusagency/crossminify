@@ -11,6 +11,10 @@
 
 This candidate is not yet a public release.
 
+## 0.5.1 development
+
+- Give the source-integrity fix a distinct extension version to prevent ambiguity when replacing earlier 0.5.0 test packages. Verify the loaded extension version in the VS Code smoke test.
+
 ## 0.5.0 development
 
 - Prevent redundant development CI runs and cancel superseded revisions of the same pull request or branch. Validate and package macOS Intel and ARM64 independently, with explicit target architecture checks.

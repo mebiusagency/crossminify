@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict'),vscode=require('vscode'),path=require('node:path'),fs=require('node:fs/promises');
 exports.run=async()=>{
-  const extension=vscode.extensions.getExtension('mebiusagency.crossminify');assert(extension);await extension.activate();
+  const extension=vscode.extensions.getExtension('mebiusagency.crossminify');assert(extension);assert.equal(extension.packageJSON.version,require('../package.json').version,'Unexpected extension version loaded');await extension.activate();
   const commands=await vscode.commands.getCommands(true);assert(commands.includes('crossminify.projectMinify'));assert(commands.includes('crossminify.openSettings'));assert(!vscode.extensions.getExtension('emapco.nu-minify'));
   console.log('CrossMinify host: VS Code '+vscode.version+', Node '+process.version+', '+process.platform+'-'+process.arch);
   // Installed candidate must not contain project fixtures, development code or reports.
