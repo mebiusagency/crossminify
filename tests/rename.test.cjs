@@ -96,3 +96,21 @@ test('finite conditional DOM strings are rewritten without evaluating the condit
   f.set('main.js','document.querySelector(check() ? ".activeCard" : unknown());');
   const guarded=rename(f);assert(!guarded.map.has('activeCard'));assert(!guarded.map.has('idleCard'));
 });
+
+test('finite PHP text and boolean attributes do not disable unrelated names',()=>{
+  const html='<div class="cardPanel"<?= $mode === "small" ? " hidden" : "" ?>><?= $mode !== "small" ? "Large" : "Small" ?></div>';
+  const f=new Map([['index.php',html],['style.css','.cardPanel{color:red}']]);
+  const r=rename(f);assert(r.map.has('cardPanel'),JSON.stringify(r.skippedDetails));
+  assert(r.files.get('index.php').includes('<?= $mode === "small" ? " hidden" : "" ?>'));
+  for(const php of ['<?= $untrusted ?>','<?= $mode === "small" ? " class" : "" ?>','<?php include "fragment.php"; ?>']){
+    const g=new Map([['index.php','<div class="cardPanel"'+(php.includes('class')?php:'')+'>'+(php.includes('class')?'':php)+'</div>'],['style.css','.cardPanel{color:red}']]);
+    assert(!rename(g).map.has('cardPanel'),php);
+  }
+  assert(!rename(new Map([['index.php','<div class="cardPanel"></div><?php echo "<div>"; ?>']])).map.has('cardPanel'));
+});
+test('static concatenated selectors and identifiers are synchronized without executing JavaScript',()=>{
+  const f=new Map([['index.html','<div class="cardPanel" id="detailPanel"></div>'],['main.js','document.querySelector("."+"cardPanel");document.getElementById("detail"+"Panel");']]);
+  const r=rename(f);assert(r.map.has('cardPanel'));assert(r.map.has('detailPanel'));
+  assert(r.files.get('main.js').includes('querySelector(".'+r.map.get('cardPanel')+'")'));
+  assert(r.files.get('main.js').includes('getElementById("'+r.map.get('detailPanel')+'")'));
+});
