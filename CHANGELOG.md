@@ -13,6 +13,11 @@
 - Coordinate private PHP associative array keys across literal declarations and accesses. Reuse PHP syntax trees and instruction spans during a build.
 - Relocate eligible standalone SVG assets in Compact and Flat layouts while preserving outgoing resource references.
 - Share JavaScript syntax trees across build stages and skip residual filename scans when no path can change.
+- Infer nested JSON key groups for a sole local JavaScript reader, with protection for unknown paths and names shared with other branches.
+- Analyze isolated scripts alongside declaration-only companions, and retain root-relative path proofs when a script is shared across directory bases.
+- Rewrite literal string concatenations and templates containing one bounded conditional, retaining the condition's position and evaluation.
+- Support export of JSON-only and SVG-only projects without a separate code or markup entry point.
+- Relocate inferred JavaScript-only dictionaries in Compact and Flat layouts and validate the relocated loader.
 
 - Isolate lexical cross-script checks to scripts sharing a document context; retain conservative handling of shared scripts and ambiguous markup. Update the SVG export regression to assert the exact new path spelling and equivalent path tokens.
 

@@ -167,6 +167,83 @@ test('automatically infer private dataset names and local font families',async t
  const files=new Map([['index.html','<!doctype html><html><head><link rel="stylesheet" href="styles.css"></head><body><p id="messageNode" data-caption="Ready">Wait</p><script src="entry.js"></script></body></html>'],['styles.css','@font-face{font-family:"Display Family";src:url(font.woff2)}p{font-family:"Display Family",serif}'],['entry.js','const item=document.getElementById("messageNode");item.textContent=item.dataset.caption;document.fonts.load(\'16px "Display Family"\');'],['font.woff2',Buffer.from([1,2,3])]]);
  const {root,out}=await fixture(t,files),r=await build(root,out,require('../engines.cjs'),settings);assert(r.map['data-caption'],JSON.stringify(r.skippedDetails));assert(r.map['Display Family'],JSON.stringify(r.skippedDetails));const html=await fs.readFile(path.join(out,'index.html'),'utf8'),js=await fs.readFile(path.join(out,r.fileMap['entry.js']||'entry.js'),'utf8');assert(html.includes(r.map['data-caption']));assert(js.includes(r.map['data-caption'].slice(5)));assert(!js.includes('Display Family'));
 });
+test('document flow supports an independent declaration-only script and preserves shared effects',async t=>{
+  for(const mutates of [false,true]){
+    const helper=mutates?'document.querySelector("p").setAttribute("data-caption","changed");':
+      'const initialColor="blue"; function utility(value){return value;}';
+    const files=new Map([
+      ['index.html','<!doctype html><html><body><p id="messageNode" data-caption="Ready">Wait</p>'+
+        '<script src="helper.js"></script><script src="entry.js"></script></body></html>'],
+      ['entry.js','const item=document.getElementById("messageNode");item.textContent=item.dataset.caption;'],
+      ['helper.js',helper]
+    ]);
+    const {root,out}=await fixture(t,files);
+    const report=await build(root,out,require('../engines.cjs'),{...settings,cross:{}});
+    assert.equal(Boolean(report.map['data-caption']),!mutates);
+    assert.equal(report.analysis.flows.every(flow=>flow.closed),!mutates);
+  }
+});
+test('scripts shared across directory bases can prove root paths while preserving relative ambiguity',()=>{
+  const files=new Map([
+    ['east/index.html','<!doctype html><script src="../shared.js"></script>'],
+    ['west/index.html','<!doctype html><script src="../shared.js"></script>'],
+    ['shared.js','fetch("/assets/root.bin");fetch("./branch.bin");']
+  ]);
+  const analysis=analyzeProject(files,[...files.keys(),'assets/root.bin','east/branch.bin','west/branch.bin']);
+  const [flow]=analysis.report.flows;
+  assert.equal(flow.closed,true);
+  assert.deepEqual(flow.provedUrls.map(proof=>proof.targets),[['assets/root.bin']]);
+});
+test('automatically coordinate nested JSON keys for a proven local JavaScript reader',async t=>{
+  for(const escape of [false,true]){
+    const js='const dictionary=await fetch("./data/copy-table.json").then(response=>response.json());'+
+      'globalThis.result=[dictionary.headingSection.labelText,dictionary.rowsSection[0].entryTitle,dictionary.rowsSection.length];'+
+      (escape?'globalThis.exposed=dictionary.headingSection;':'');
+    const data='{"headingSection":{"labelText":"Welcome"},"otherSection":{"labelText":"Separate"},'+
+      '"rowsSection":[{"entryTitle":"Item"}],"exactNumber":90071992547409931234}';
+    const {root,out}=await fixture(t,new Map([
+      ['index.html','<!doctype html><html><body><script type="module" src="entry.mjs"></script></body></html>'],
+      ['entry.mjs',js],['data/copy-table.json',data]
+    ]));
+    const config={...settings,cross:{},enabled:{json:true,javascript:false}};
+    const report=await build(root,out,require('../engines.cjs'),config);
+    const candidate=await fs.readFile(path.join(out,'entry.mjs'),'utf8'),output=await fs.readFile(path.join(out,'data/copy-table.json'),'utf8');
+    assert.equal(report.analysis.dictionaryApplied,!escape);
+    if(!escape){
+      for(const name of ['headingSection','rowsSection','entryTitle'])assert(report.map[name],JSON.stringify(report.skippedDetails));
+    }
+    assert.equal(report.map.labelText,undefined);
+    assert.equal(report.map.length,undefined);
+    assert(output.includes('90071992547409931234'));
+    const run=async(source,json)=>{
+      const context={fetch:()=>Promise.resolve({json:()=>JSON.parse(json)})};
+      await require('node:vm').runInNewContext('(async()=>{'+source+'})()',context);
+      return JSON.stringify([context.result,context.exposed]);
+    };
+    assert.equal(await run(candidate,output),await run(js,data));
+  }
+});
+test('a proven JSON dictionary moves with its JavaScript reader in Compact and Flat layouts',async t=>{
+  for(const layout of ['compact','flat']){
+    const js='const copy=await fetch("./data/copy-table.json").then(response=>response.json());'+
+      'globalThis.result=copy.headingSection.entryTitle;';
+    const {root,out}=await fixture(t,new Map([
+      ['index.html','<!doctype html><html><body><script type="module" src="scripts/entry.mjs"></script></body></html>'],
+      ['scripts/entry.mjs',js],['data/copy-table.json','{"headingSection":{"entryTitle":"Ready"}}']
+    ]));
+    const report=await build(root,out,require('../engines.cjs'),{...settings,cross:{...settings.cross,layout}});
+    const data=report.fileMap['data/copy-table.json'],script=report.fileMap['scripts/entry.mjs'];
+    assert(data&&script,JSON.stringify(report.skippedFiles));
+    const contents=await fs.readFile(path.join(out,data),'utf8'),candidate=await fs.readFile(path.join(out,script),'utf8');
+    const context={fetch:url=>{
+      assert.equal(new URL(url,'https://example.test/index.html').pathname,'/'+data);
+      return Promise.resolve({json:()=>JSON.parse(contents)});
+    }};
+    await require('node:vm').runInNewContext('(async()=>{'+candidate+'})()',context);
+    assert.equal(context.result,'Ready');
+    assert(report.map.headingSection&&report.map.entryTitle);
+  }
+});
 test('finite dataset URL identity transfer enables automatic file rename; path observation preserves original',async t=>{
  for(const observe of [false,true]){const files=new Map([['index.html','<!doctype html><html><body><img id="photoNode" data-image="assets/picture.png"><script src="entry.js"></script></body></html>'],['entry.js','const photo=document.getElementById("photoNode");photo.src=photo.dataset.image;'+(observe?'console.log(photo.currentSrc);':'')],['assets/picture.png',Buffer.from([1,2,3])]]);const {root,out}=await fixture(t,files),r=await build(root,out,require('../engines.cjs'),settings);if(observe)assert(!r.fileMap['assets/picture.png']);else{assert(r.fileMap['assets/picture.png'],JSON.stringify(r.skippedFiles));const html=await fs.readFile(path.join(out,'index.html'),'utf8');assert(html.includes(r.fileMap['assets/picture.png']));assert.deepEqual(await fs.readFile(path.join(out,r.fileMap['assets/picture.png'])),Buffer.from([1,2,3]));}}
 });
@@ -204,6 +281,29 @@ test('bounded fetch alternatives keep document-relative paths when files move',a
       assert.equal(request.search,'?download=1');
       assert.equal(request.hash,'#item');
     }
+  }
+});
+test('bounded template URLs keep their condition evaluation when files move',async t=>{
+  const js='async function load(){const url=`../media/${globalThis.choose()?"first-atlas":"second-atlas"}.bin?revision=2#frame`;'+
+    'return fetch(url);}load();';
+  const {root,out}=await fixture(t,new Map([
+    ['views/index.html','<!doctype html><html><body><script src="../scripts/entry.js"></script></body></html>'],
+    ['scripts/entry.js',js],['media/first-atlas.bin',Buffer.from([1])],['media/second-atlas.bin',Buffer.from([2])]
+  ]));
+  const result=await build(root,out,require('../engines.cjs'),settings);
+  const candidate=await fs.readFile(path.join(out,result.fileMap['scripts/entry.js']||'scripts/entry.js'),'utf8');
+  for(const [choice,name] of [[true,'first-atlas'],[false,'second-atlas']]){
+    let evaluations=0;
+    const target=result.fileMap['media/'+name+'.bin'];
+    assert(target,JSON.stringify(result.skippedFiles));
+    const request=await require('node:vm').runInNewContext(candidate,{
+      choose:()=>{evaluations++;return choice;},
+      fetch:argument=>new URL(argument,'https://example.test/views/index.html')
+    });
+    assert.equal(evaluations,1);
+    assert.equal(request.pathname,'/'+target);
+    assert.equal(request.search,'?revision=2');
+    assert.equal(request.hash,'#frame');
   }
 });
 test('exact SVG path compaction preserves decimal lexemes, colors, IDs and public references',()=>{

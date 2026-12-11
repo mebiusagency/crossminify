@@ -2,6 +2,7 @@
 // Bounded project analysis. Never execute source code. Every proof has a
 // finite domain, a recognized syntax and a specific consumer.
 const path=require('node:path').posix,{scanMarkup}=require('./markup.cjs'),{analyzeScript}=require('./flow.cjs'),{parseJS}=require('./script-mode.cjs');
+const {jsonStructure}=require('./json.cjs'),{staticString}=require('./static-paths.cjs');
 const norm=p=>p.replaceAll('\\','/'),ext=p=>path.extname(p).toLowerCase();
 const max=64,strings=values=>values.length<=max&&values.every(v=>typeof v==='string'&&v.length<=16384)?{kind:'strings',values:[...new Set(values)]}:null;
 const ident='[A-Za-z_][A-Za-z0-9_]*',atom="(?:'[^'\\\\<>$;]*'|\"[^\"\\\\<>$;]*\")";
@@ -109,6 +110,65 @@ function phpProof(file,source,files,all=new Set(files.keys())){
 }
 function visit(n,fn,parent=null){if(!n||typeof n!=='object')return;if(typeof n.type==='string')fn(n,parent);for(const v of Object.values(n)){if(Array.isArray(v))for(const x of v)visit(x,fn,n);else if(v&&typeof v==='object')visit(v,fn,n);}}
 const member=n=>n?.type==='MemberExpression'?(n.computed?n.property.value:n.property.name):undefined;
+function privateNestedDictionary(candidate,files,edges){
+  if(!candidate.readPaths.length)return null;
+  const targets=new Set(candidate.files);
+  if(candidate.files.some(file=>/(?:^|\/)(?:\.well-known\/|manifest\.json$)/i.test(file))||
+    edges.some(edge=>targets.has(edge.target)&&edge.kind!=='finite-fetch'))return null;
+  for(const [file,source] of files){
+    if(file===candidate.script||targets.has(file))continue;
+    const lower=source.toLowerCase();
+    if(candidate.files.some(target=>lower.includes(path.basename(target).toLowerCase())))return null;
+  }
+  const allowedPaths=new Map(),names=new Set(),conflicts=new Set();
+  for(const parts of candidate.readPaths)for(const [index,name] of parts.entries()){
+    if(typeof name!=='string'||!/^[_A-Za-z][\w]*$/.test(name)||['__proto__','prototype','constructor'].includes(name))continue;
+    names.add(name);
+    allowedPaths.set(JSON.stringify(parts.slice(0,index+1).map(String)),name);
+  }
+  for(const file of candidate.files){
+    const source=files.get(file);if(typeof source!=='string')return null;
+    let data,structure;
+    try{data=JSON.parse(source);structure=jsonStructure(source);}catch{return null;}
+    for(const parts of candidate.readPaths){
+      let value=data;
+      for(const part of parts){
+        if(!value||typeof value!=='object'||!Object.hasOwn(value,part))return null;
+        value=value[part];
+      }
+      if(value!==null&&typeof value==='object')return null;
+    }
+    const actualPaths=new Set();
+    for(const key of structure.keys){
+      const location=JSON.stringify(key.path.map(String));
+      actualPaths.add(location);
+      if(names.has(key.name)&&!allowedPaths.has(location))conflicts.add(key.name);
+    }
+    for(const [location,name] of allowedPaths)if(!actualPaths.has(location))conflicts.add(name);
+  }
+  const privateJsonKeys=[...names].filter(name=>!conflicts.has(name));
+  if(!privateJsonKeys.length)return null;
+  return {privateJsonFiles:candidate.files,privateJsonKeys,privateJsonBindings:[candidate.binding],privateNestedJsonKeys:true};
+}
+// These scripts can provide constants and simple functions without changing
+// the DOM, replacing browser globals, or invoking user code at declaration.
+const browserBindings=new Set(['fetch','URL','document','location','window','globalThis','self','Object','Array','String',
+  'Function','Reflect','history','navigation','Document','Element','eval','navigator','performance','CSS','Image','Audio',
+  'Worker','SharedWorker','XMLHttpRequest','WebSocket','EventSource']);
+const helperName=node=>node?.type==='Identifier'&&!browserBindings.has(node.name);
+const helperValue=node=>node?.type==='Literal'&&!node.regex||staticString(node)!==undefined;
+function declarationOnlyScript(ast){
+  return ast.body.every(node=>{
+    if(node.type==='EmptyStatement'||node.type==='ExpressionStatement'&&node.directive)return true;
+    if(node.type==='VariableDeclaration'&&node.kind==='const'){
+      return node.declarations.every(declaration=>helperName(declaration.id)&&helperValue(declaration.init));
+    }
+    if(node.type!=='FunctionDeclaration'||!helperName(node.id)||node.params.some(param=>param.type!=='Identifier'))return false;
+    const [statement,...rest]=node.body.body;
+    return statement?.type==='ReturnStatement'&&!rest.length&&(helperValue(statement.argument)||
+      statement.argument?.type==='Identifier'&&node.params.some(parameter=>parameter.name===statement.argument.name));
+  });
+}
 function analyzeProject(text,paths,options={}){
   const files=new Map([...text].map(([p,s])=>[norm(p),s])),all=new Set(paths.map(norm)),dirs=new Set(),php=new Map(),edges=[],assetAttributes=new Set(),dictionaries=[],issues=[],scripts=new Map(),flows=new Map(),tags=[],documents=[],documentContexts=new Map(),svgTags=[];let closed=!options.incomplete;
   for(const p of all)for(let d=path.dirname(p);d!=='.';d=path.dirname(d))dirs.add(d);
@@ -150,11 +210,16 @@ function analyzeProject(text,paths,options={}){
     },(kind,body,t)=>{if(kind==='script'&&body.trim()&&!t.attrs.some(a=>a.name==='src')&&!t.attrs.some(a=>a.name==='type'&&/^(?:application\/(?:ld\+)?json)$/i.test(a.value||'')))closed=false;});
   }
   const assigned=new Set([...documentContexts.values()].flatMap(d=>d.scripts));
-  if(!documents.length||assigned.size!==scripts.size||[...documentContexts.values()].some(d=>d.scripts.length!==(scripts.size?1:0))||tags.length>10000||all.size>10000)closed=false;
+  const unexpectedScripts=[...documentContexts.values()].some(d=>scripts.size&&!d.scripts.length||
+    new Set(d.scripts).size!==d.scripts.length);
+  if(!documents.length||assigned.size!==scripts.size||unexpectedScripts||tags.length>10000||all.size>10000)closed=false;
+  const helperScripts=new Set([...scripts].filter(([,ast])=>declarationOnlyScript(ast)).map(([file])=>file));
   for(const [p,ast] of scripts){
     const contexts=[...documentContexts].filter(([,d])=>d.scripts.includes(p)),bases=new Set(contexts.map(([name])=>path.dirname(name)));
-    const document=contexts[0]?.[0]||null,localTags=contexts.flatMap(([,d])=>d.tags).concat(svgTags),mediaPaths=new Set(contexts.flatMap(([,d])=>[...d.mediaPaths]));
-    let f;try{f=analyzeScript(ast,p,{closed:closed&&bases.size===1,document,tags:localTags,paths:all,mediaPaths,mediaComplete:contexts.every(([,d])=>d.mediaComplete),otherText:[...new Set(contexts.flatMap(([,d])=>d.scripts))].filter(k=>k!==p).map(k=>files.get(k))});}catch{issues.push({file:p,kind:'flow-analysis-fallback'});continue;}flows.set(p,f);edges.push(...f.edges);for(const target of f.protectedPaths)protectedPaths.add(target);
+    const document=bases.size===1?contexts[0][0]:null,localTags=contexts.flatMap(([,d])=>d.tags).concat(svgTags),mediaPaths=new Set(contexts.flatMap(([,d])=>[...d.mediaPaths]));
+    const siblings=[...new Set(contexts.flatMap(([,d])=>d.scripts))].filter(other=>other!==p);
+    const compatible=helperScripts.has(p)||siblings.every(other=>helperScripts.has(other));
+    let f;try{f=analyzeScript(ast,p,{closed:closed&&compatible,document,tags:localTags,paths:all,mediaPaths,mediaComplete:contexts.every(([,d])=>d.mediaComplete),otherText:siblings.map(other=>files.get(other))});}catch{issues.push({file:p,kind:'flow-analysis-fallback'});continue;}flows.set(p,f);edges.push(...f.edges);for(const target of f.protectedPaths)protectedPaths.add(target);
   }
   const rewriteableAssetAttributes=new Set();
   // For now require one closed consumer. A multi-script project may share
@@ -241,6 +306,9 @@ function analyzeProject(text,paths,options={}){
       if([...files].some(([p,s])=>['.css','.js','.mjs','.cjs'].includes(ext(p))&&pattern.test(s)))safe=false;
     }
     if(safe)dictionaryOptions={privateJsonFiles:a.files,privateJsonKeys:[...used],privateJsonBindings:[b.binding],privatePhpJsonBindings:[a.binding],jsonKeyAttributes:b.attributes};
+  }
+  if(closed&&documents.length===1&&scripts.size===1&&jsDicts.length===1&&![...files.keys()].some(p=>ext(p)==='.php')){
+    dictionaryOptions=privateNestedDictionary(jsDicts[0],files,edges);
   }
   return {php,flows,sources:files,protectedPaths,assetAttributes,rewriteableAssetAttributes,dictionaryOptions,identifierOptions,svgPathsSafe,privateSvgIds,report:{version:1,files:all.size,directories:dirs.size,phpTemplates:[...php].map(([file,p])=>({file,pathSafe:p.pathSafe,uriContexts:p.uriContexts,variables:p.variables})),dictionaries,edges:[...new Map(edges.map(e=>[JSON.stringify(e),e])).values()],inferredDictionary:dictionaryOptions,inferredIdentifiers:identifierOptions,rewriteableAssetAttributes:[...rewriteableAssetAttributes],svgPathsSafe,privateSvgIds:[...privateSvgIds].map(([file,ids])=>({file,ids:[...ids]})),documents:[...documentContexts].map(([file,d])=>({file,scripts:d.scripts,tags:d.tags.length})),flows:[...flows].map(([file,f])=>({file,closed:f.closed,diagnostics:f.diagnostics,provedUrls:[...f.proofs.values()],idLookups:[...f.idDomains].map(([node,values])=>({node,values})),selectorLookups:[...f.selectorDomains].map(([node,values])=>({node,values}))})),keyUses:[...new Map([...php.values()].flatMap(p=>p.keyUses).map(e=>[JSON.stringify(e),e])).values()],unresolved:issues}};
 }

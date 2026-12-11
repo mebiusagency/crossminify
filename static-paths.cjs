@@ -22,6 +22,37 @@ function staticString(node,depth=0,resolve=()=>undefined){
   }
   return undefined;
 }
+// Factor a single conditional out of an otherwise literal string expression.
+// The original condition must still run once, at the same evaluation site.
+function staticConditionalString(node){
+  function append(left,right){
+    if(!left||!right||left.test&&right.test)return null;
+    const values=left.values.map((value,i)=>value+right.values[i]);
+    return values.every(value=>value.length<=16384)?{test:left.test||right.test,values}:null;
+  }
+  const literal=value=>typeof value==='string'?{values:[value,value]}:null;
+  function read(expression,depth=0){
+    if(!expression||depth>32)return null;
+    if(expression.type==='ConditionalExpression'){
+      const values=[staticString(expression.consequent),staticString(expression.alternate)];
+      return values.every(value=>typeof value==='string'&&value.length<=16384)?{test:expression.test,values}:null;
+    }
+    if(expression.type==='BinaryExpression'&&expression.operator==='+'){
+      return append(read(expression.left,depth+1),read(expression.right,depth+1));
+    }
+    if(expression.type==='TemplateLiteral'){
+      let output=literal(expression.quasis[0].value.cooked);
+      for(const [index,part] of expression.expressions.entries()){
+        output=append(append(output,read(part,depth+1)),literal(expression.quasis[index+1].value.cooked));
+        if(!output)return null;
+      }
+      return output;
+    }
+    return literal(staticString(expression,depth));
+  }
+  const result=read(node);
+  return result?.test?result:null;
+}
 // Analyze only direct const declarations inside a function body. Restrict
 // rewriting to a uniquely named local binding with one use in the same body.
 // Other aliases, globals, mutable values and arbitrary code remain unknown.
@@ -64,4 +95,4 @@ function glob(pattern){
   let re='^';for(let i=0;i<pattern.length;i++){const c=pattern[i];if(c==='*'&&pattern[i+1]==='*'){i++;if(pattern[i+1]==='/'){i++;re+='(?:.*/)?';}else re+='.*';}else if(c==='*')re+='[^/]*';else if(c==='?')re+='[^/]';else re+=c.replace(/[.*+?^$()|\\]/g,'\\$&');}return new RegExp(re+'$');
 }
 function preserveMatcher(patterns=[]){if(!Array.isArray(patterns))throw Error('Exclusions must be an array.');const rules=patterns.map(glob);return p=>rules.some(r=>r.test(p.replaceAll('\\','/')));}
-module.exports={staticString,singleUseLocalStrings,preserveMatcher};
+module.exports={staticString,staticConditionalString,singleUseLocalStrings,preserveMatcher};

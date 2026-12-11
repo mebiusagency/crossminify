@@ -1,7 +1,7 @@
 'use strict';
 const path=require('node:path').posix,postcss=require('postcss'),valueParser=require('postcss-value-parser');
 const {scanMarkup,edits,finitePhpOutput,finiteMarkupValue}=require('./markup.cjs'),{parseJS,walk}=require('./rename.cjs');
-const {staticString,singleUseLocalStrings,preserveMatcher}=require('./static-paths.cjs');
+const {staticString,staticConditionalString,singleUseLocalStrings,preserveMatcher}=require('./static-paths.cjs');
 const norm=p=>p.replaceAll('\\','/');
 const allowed=new Set('.css .js .mjs .cjs .svg .png .jpg .jpeg .webp .avif .gif .ico .woff .woff2 .ttf .otf .mp4 .webm .ogv .mp3 .ogg .wav .bin .json .xml .txt .pdf'.split(' '));
 const types={
@@ -50,6 +50,10 @@ function renameAssets(text,paths,options={}){
   const layout=options.layout||'original';if(!['original','compact','flat'].includes(layout))throw Error('Invalid project layout.');
   // Reference-bearing assets also need their outgoing URLs rebased.
   const movable=new Set([...'.css .js .mjs .svg .png .jpg .jpeg .webp .avif .gif .ico .woff .woff2 .ttf .otf .mp4 .webm .ogv .mp3 .ogg .wav .bin'.split(' '),...custom]);
+  // An inferred JavaScript-only dictionary is parsed by its sole reader.
+  // Scalar consumers cannot resolve paths against the dictionary's own URL.
+  const movableDictionaries=new Set(analysis?.dictionaryOptions?.privateNestedJsonKeys?
+    analysis.dictionaryOptions.privateJsonFiles:[]);
   const occupied=new Set(paths.flatMap(p=>{const parts=norm(p).toLowerCase().split('/');return parts.map((_,i)=>parts.slice(0,i+1).join('/'));}));
   const dirMap=new Map();let dirCount=0;const relocateDir=dir=>{if(dir==='.')return '.';if(dirMap.has(dir))return dirMap.get(dir);const parent=relocateDir(path.dirname(dir));let dest;do{dest=path.join(parent,'d'+(dirCount++).toString(36));}while(occupied.has(dest.toLowerCase()));occupied.add(dest.toLowerCase());dirMap.set(dir,dest);return dest;};
   const serverConfig=[...paths,...(options.excludedPaths||[])].some(p=>/(?:^|\/)(?:\.htaccess|web\.config)$/i.test(norm(p)));
@@ -64,7 +68,7 @@ function renameAssets(text,paths,options={}){
     for(const p of members){const next=path.join(target,path.basename(p));if(occupied.has(next.toLowerCase()))throw Error('Directory family path collision: '+next);occupied.add(next.toLowerCase());proposed.set(p,next);familyOf.set(p,dir);}
   }
   for(const p of selected){if(familyOf.has(p))continue;if(!enabledType(p)){skip[p]='Asset category path preserved by settings';continue;}if(keptPaths.has(p)){skip[p]=inferredProtected.has(p)?'Path protected by project dependency analysis':dynamicProtected.has(p)?'Path protected by explicit dynamic URL scope':'Path explicitly preserved';continue;}const e=path.extname(p).toLowerCase();if(!all.has(p.toLowerCase())||all.get(p.toLowerCase())!==p||!supported.has(e)||!p.split('/').every(x=>/^[\w.-]+$/.test(x)&&x!=='.'&&x!=='..')||p.split('/').some(x=>x.startsWith('.'))||/^(?:robots\.txt|sitemap\.xml|manifest\.json)$/i.test(path.basename(p))||/\.min\./i.test(p)||all.has(p.toLowerCase()+'.gz')||all.has(p.toLowerCase()+'.br')||all.has(p.replace(/(\.[^.]+)$/i,'.min$1').toLowerCase())){skip[p]='Unsupported, missing, public or paired file';continue;}
-    if(layout!=='original'&&(!movable.has(e)||serverConfig)){skip[p]='Relocation is limited to supported assets without local server configuration';continue;}
+    if(layout!=='original'&&(!movable.has(e)&&!movableDictionaries.has(p)||serverConfig)){skip[p]='Relocation is limited to supported assets without local server configuration';continue;}
     const dir=layout==='flat'?'.':layout==='compact'?relocateDir(path.dirname(p)):path.dirname(p);
     let next;do{next=path.join(dir,'f'+(count++).toString(36)+e);}while(occupied.has(next.toLowerCase()));occupied.add(next.toLowerCase());all.set(next.toLowerCase(),next);proposed.set(p,next);
   }
@@ -106,14 +110,33 @@ function renameAssets(text,paths,options={}){
       return false;
     };
     const alternatives=(n,depth=0)=>{if(!n||depth>12)return null;if(n.type==='ConditionalExpression'){const a=alternatives(n.consequent,depth+1),b=alternatives(n.alternate,depth+1);return a&&b&&a.length+b.length<=64?[...a,...b]:null;}return valueOf(n)===undefined?null:[n];};
-    const replace=(n,relative=true,document)=>{const leaves=alternatives(n);if(!leaves){if(audit)block(p+': dynamic module/URL expression');return;}for(const leaf of leaves){const original=valueOf(leaf);const v=url(original,p,map,audit,relative,document);if(v!==original){const target=bindings.get(leaf)?.node||leaf;changes.push([target.start,target.end,JSON.stringify(v)]);}}};
+    const resolvedUrls=n=>{
+      const leaves=alternatives(n);
+      if(leaves)return {leaves,values:leaves.map(valueOf)};
+      const target=bindings.get(n)?.node??n,combined=staticConditionalString(target);
+      return combined?{target,...combined}:null;
+    };
+    const replace=(n,relative=true,document,known=resolvedUrls(n))=>{
+      if(!known){if(audit)block(p+': dynamic module/URL expression');return;}
+      const result=known.values.map(original=>url(original,p,map,audit,relative,document));
+      if(known.test){
+        if(result.some((value,i)=>value!==known.values[i])){
+          changes.push([known.target.start,known.test.start,'((']);
+          changes.push([known.test.end,known.target.end,')?'+JSON.stringify(result[0])+':'+JSON.stringify(result[1])+')']);
+        }
+        return;
+      }
+      for(const [i,leaf] of known.leaves.entries())if(result[i]!==known.values[i]){
+        const target=bindings.get(leaf)?.node||leaf;
+        changes.push([target.start,target.end,JSON.stringify(result[i])]);
+      }
+    };
     // Root-relative URL values are independent of the script's directory.
     // Only direct, recognizable DOM lookups are eligible for these rewrites.
     // Other object properties and unknown branches retain the existing guards.
     const documentAmbiguous=[...parents].some(([n,parent])=>n.type==='Identifier'&&n.name==='document'&&(!(parent?.type==='MemberExpression'&&parent.object===n)||['querySelector','getElementById'].includes(member(parent))&&!(parents.get(parent)?.type==='CallExpression'&&parents.get(parent).callee===parent)));
     const directDOM=n=>!documentAmbiguous&&n?.type==='CallExpression'&&n.callee.type==='MemberExpression'&&n.callee.object?.type==='Identifier'&&n.callee.object.name==='document'&&['querySelector','getElementById'].includes(member(n.callee))&&literal(n.arguments[0]);
-    const absoluteLeaves=n=>{const leaves=alternatives(n);return leaves&&leaves.every(leaf=>{const v=valueOf(leaf);return v.startsWith('/')&&!v.startsWith('//')&&!/[\\%&{}<>\s'"]/.test(v);})?leaves:null;};
-    const rewriteAbsolute=n=>{if(!absoluteLeaves(n))return false;replace(n,false);return true;};
+    const rewriteAbsolute=n=>{const known=resolvedUrls(n);if(!known?.values.every(v=>v.startsWith('/')&&!v.startsWith('//')&&!/[\\%&{}<>\s'"]/.test(v)))return false;replace(n,false,undefined,known);return true;};
     const simpleUrlAttrs=new Set(['src','href','poster','data','xlink:href']);
     walk(ast,n=>{
       if(audit&&movingScripts){
@@ -125,15 +148,15 @@ function renameAssets(text,paths,options={}){
       if(relocating&&n.type==='Identifier'&&['eval','Function','Worker','SharedWorker','require','__dirname','__filename'].includes(n.name))blockMove(p,p+': potentially location-dependent execution');
       if(['ImportDeclaration','ExportNamedDeclaration','ExportAllDeclaration'].includes(n.type)&&n.source)replace(n.source);if(n.type==='ImportExpression')replace(n.source);if(n.type==='NewExpression'&&n.callee.type==='Identifier'&&n.callee.name==='URL'){const base=n.arguments[1];if(base?.type==='MemberExpression'&&base.object?.type==='MetaProperty'&&base.object.meta.name==='import'&&member(base)==='url'){if(urlAmbiguous){if(audit)block(p+': ambiguous URL constructor');}else replace(n.arguments[0],false);}else if(!literal(n.arguments[0])&&audit)blockDynamic(p,p+': dynamic URL constructor',n);}
       if(n.type==='CallExpression'&&((n.callee.type==='Identifier'&&['fetch','require'].includes(n.callee.name))||['fetch','open','setAttribute'].includes(member(n.callee)))){const m=member(n.callee)||n.callee.name;if(m==='require'){if(requireAmbiguous){if(audit)block(p+': ambiguous require binding');}else replace(n.arguments[0]);}else if(m==='setAttribute'){if(!literal(n.arguments[0])){if(audit)blockDynamic(p,p+': dynamic URL attribute',n);}else if(attrs.has(n.arguments[0].value)){if(directDOM(n.callee.object)&&simpleUrlAttrs.has(n.arguments[0].value)&&rewriteAbsolute(n.arguments[1])){}else if(!literal(n.arguments[1])&&audit)blockDynamic(p,p+': dynamic URL attribute',n);}}else if(m==='fetch'){
-        const leaves=alternatives(n.arguments[0]);
+        const known=resolvedUrls(n.arguments[0]);
         const builtin=n.callee.type==='Identifier'&&!fetchAmbiguous;
         const proof=builtin&&!serverConfig?analysis?.flows.get(norm(p))?.proofs.get(require('./flow.cjs').nodeKey(n)):null;
-        if(!leaves){
+        if(!known){
           if(!(builtin&&familyExpression(n.arguments[0]))&&audit)blockDynamic(p,p+': dynamic fetch',n);
         }else if(builtin&&proof?.kind==='finite-fetch'&&proof.document){
-          replace(n.arguments[0],false,proof.document);
-        }else if(builtin&&leaves.every(leaf=>{const v=valueOf(leaf);return v.startsWith('/')&&!v.startsWith('//');})){
-          replace(n.arguments[0],false);
+          replace(n.arguments[0],false,proof.document,known);
+        }else if(builtin&&known.values.every(value=>value.startsWith('/')&&!value.startsWith('//'))){
+          replace(n.arguments[0],false,undefined,known);
         }else if(!literal(n.arguments[0])&&audit)blockDynamic(p,p+': unresolved document-relative fetch',n);
       }}
       if(n.type==='AssignmentExpression'&&n.left.type==='MemberExpression'&&attrs.has(member(n.left))){if(n.operator==='='&&directDOM(n.left.object)&&simpleUrlAttrs.has(member(n.left))&&rewriteAbsolute(n.right)){}else if(!literal(n.right)&&audit)blockDynamic(p,p+': dynamic URL assignment',n);}});return edits(s,changes);}

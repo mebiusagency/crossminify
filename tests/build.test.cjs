@@ -22,6 +22,19 @@ test('CSS math custom property compaction preserves required whitespace and unre
 
 test('SVG compaction preserves XML text, attribute values, comments, geometry and namespaces',()=>{const {minifySVG}=require('../svg.cjs');const input='<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" \n width = "12.123456" ><title> a  b </title><!--keep--><path \n d = "M 0 0 L 12.123456 2" /></svg>';const out=minifySVG(input);assert(out.length<input.length);assert(out.includes('<svg xmlns="http://www.w3.org/2000/svg" width="12.123456">'));assert(out.includes('<title> a  b </title><!--keep-->'));assert(out.includes('<path d="M 0 0 L 12.123456 2"/>'));assert.throws(()=>minifySVG('<!DOCTYPE svg [<!ENTITY x "x">]><svg>&x;</svg>'));assert.throws(()=>minifySVG('<svg><g></svg>'));});
 test('SVG minification is optional and sources remain unchanged',async t=>{const{root,out}=await fixture(t);const src='<svg xmlns="http://www.w3.org/2000/svg"><path \n d = "M 0 0" /></svg>';await fs.writeFile(path.join(root,'index.html'),'<img src="icon.svg">');await fs.writeFile(path.join(root,'icon.svg'),src);await build(root,out,passthrough,{css:{},js:{},html:{},cross:{enableIdentifiers:false},enabled:{svg:true}});const optimized=await fs.readFile(path.join(out,'icon.svg'),'utf8');assert.equal(optimized,'<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0"/></svg>');assert.deepEqual(require('../svg.cjs').pathTokens('M0 0'),require('../svg.cjs').pathTokens('M 0 0'));assert.equal(await fs.readFile(path.join(root,'icon.svg'),'utf8'),src);});
+test('JSON-only and SVG-only projects export without an HTML entry point',async t=>{
+  for(const [file,source,expected] of [
+    ['data.json','{ "exact": 900719925474099312345 }','{"exact":900719925474099312345}'],
+    ['logo.svg','<svg xmlns="http://www.w3.org/2000/svg"><path d = "M 0 0" /></svg>','<svg xmlns="http://www.w3.org/2000/svg"><path d="M 0 0"/></svg>']
+  ]){
+    const {root,out}=await fixture(t);
+    await fs.writeFile(path.join(root,file),source);
+    const report=await build(root,out,passthrough,{css:{},js:{},html:{},enabled:{json:true,svg:true}});
+    assert.equal(report.files,1);
+    assert.equal(await fs.readFile(path.join(out,file),'utf8'),expected);
+    assert.equal(await fs.readFile(path.join(root,file),'utf8'),source);
+  }
+});
 
 test('preserved binary files keep original paths without disabling unrelated identifier mangling',async t=>{const{root,out}=await fixture(t);await fs.mkdir(path.join(root,'media'));await fs.writeFile(path.join(root,'media','cover.png'),Buffer.from([1,2,3]));await fs.writeFile(path.join(root,'index.html'),'<img class="brightPanel" src="media/cover.png">');await fs.writeFile(path.join(root,'style.css'),'.brightPanel{color:red}');const r=await build(root,out,passthrough,{css:{},js:{},html:{},cross:{preserve:['media/cover.png'],autoPrivateAssets:true}});assert(r.map.brightPanel);assert(!r.fileMap['media/cover.png']);assert.deepEqual(await fs.readFile(path.join(out,'media','cover.png')),Buffer.from([1,2,3]));});
 test('omission blocks recognized references and permits unused assets',async t=>{const{root,out}=await fixture(t);await fs.writeFile(path.join(root,'index.html'),'<img src="cover.png">');await fs.writeFile(path.join(root,'cover.png'),Buffer.from([1]));await fs.writeFile(path.join(root,'draft.png'),Buffer.from([2]));await assert.rejects(build(root,out,passthrough,{css:{},js:{},html:{},cross:{omit:['cover.png']}}),/Cannot omit referenced resources/);const r=await build(root,out,passthrough,{css:{},js:{},html:{},cross:{omit:['draft.png']}});assert.deepEqual(r.omitted,['draft.png']);await assert.rejects(fs.access(path.join(out,'draft.png')));assert.deepEqual(await fs.readFile(path.join(root,'draft.png')),Buffer.from([2]));});

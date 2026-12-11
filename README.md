@@ -53,7 +53,9 @@ Advanced JSON engine options override visual engine settings, except project int
 
 CrossMinify inventories the project and builds a shared analysis of resource dependencies, PHP template output, dictionary consumers and JavaScript value flow before transforming files. Start with the normal visual settings; no project-specific declarations are required for supported patterns. It follows bounded constant expressions, simple DOM attribute flows, finite ID and fragment lookups, and recognized media-derived URL expressions. It can infer synchronized top-level JSON keys when a supported PHP loader and JavaScript dictionary consumer refer to the same local dictionaries. Advanced contracts remain optional.
 
-This analysis is deliberately bounded. JavaScript flow supports isolated documents with one local script each; automatic dictionary inference still requires one analyzed document and one local script, with no known incomplete inputs or unknown executable markup. PHP analysis recognizes a limited set of assignments, finite branches, local JSON reads, literal-key output and validated static SVG inclusion; other PHP is preserved conservatively. Dynamic resource names and their consumers remain unchanged when their dependencies are detected but cannot yet be rewritten together. Other architectures continue to use the established conservative analysis. No source code is executed during a build.
+JavaScript flow supports isolated documents and pages where companion scripts contain only recognized declarations. A shared script can prove root-relative paths across pages in different directories. Routes or script effects that leave the document base ambiguous preserve affected relative paths. PHP analysis recognizes supported assignments, finite branches, local JSON reads, literal-key output and static SVG inclusion. Unknown executable markup and unresolved dynamic resource paths can prevent transformations.
+
+Automatic cross-language dictionary inference requires one analyzed document and one local JavaScript consumer. A JavaScript-only document with a sole recognized local JSON loader can also obfuscate nested keys when every modeled use is a static path to a scalar value. Names shared with untracked JSON paths are preserved, as are keys observed through an escaping container.
 
 JavaScript also shortens properties of local object literals when their bindings stay inside a lexical scope and all object uses are known property reads. Separate bindings can receive different names for identical source properties. Escaped objects, reflective and dynamic access, and properties reserved by settings are preserved. Scoped mappings are recorded in the private report.
 
@@ -75,9 +77,11 @@ Compact and Flat support eligible media, stylesheets and JavaScript with resolve
 
 Compact can also move explicitly private leaf directory families referenced by supported dynamic absolute fetch expressions while preserving basenames. Only declare a family if all possible suffixes remain within that directory and external consumers do not rely on its original path.
 
-Bounded relative `fetch()` calls in a local script use the HTML document's URL base when rewriting eligible paths. Literal paths, bounded conditional alternatives and single-use local string initializers are supported when the document base is known. Recognized navigation changes and URL introspection preserve the affected resources.
+Bounded relative `fetch()` calls in a local script use the HTML document's URL base when rewriting eligible paths. Supported forms include literal paths, conditional alternatives, single-use local string initializers and string templates with a single bounded conditional. The original condition is evaluated once. Recognized navigation changes and URL introspection preserve affected resources.
 
 Compact and Flat can relocate standalone SVG images with supported local references. The relocation pass checks outgoing paths against the destination. SVGs with an explicit XML base, executable markup or unsupported presentation URLs keep their original location.
+
+Compact and Flat can also relocate a JSON dictionary with a sole proven JavaScript loader and modeled scalar reads. JSON with a public, opaque or location-dependent consumer retains its original path.
 
 ### Exclusions
 
