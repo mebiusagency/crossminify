@@ -65,7 +65,7 @@ test('module-only syntax in .js uses module semantics but valid classic scripts 
 });
 
 test('size reporting separates all web text from unchanged heavy resources without cherry-picking',()=>{
-  const {summarizeFiles,notificationText,summaryLines}=require('../report.cjs');
+  const {summarizeFiles,notificationText,summaryLines,successLines}=require('../report.cjs');
   const summary=summarizeFiles([
     {type:'js',sourceBytes:1000,outputBytes:200,contentChanged:true,pathChanged:false},
     {type:'css',sourceBytes:1000,outputBytes:1000,contentChanged:false,pathChanged:false},
@@ -82,7 +82,8 @@ test('size reporting separates all web text from unchanged heavy resources witho
   assert.equal(summary.webText.sourceBytes+summary.otherFiles.sourceBytes,summary.sourceBytes);
   assert.equal(summary.webText.outputBytes+summary.otherFiles.outputBytes,summary.outputBytes);
   const r={summary,renamed:0,skipped:[],skippedFiles:{},omitted:[],excluded:[],resourceDependencies:[],notes:[]};
-  assert.equal(notificationText(r),['✅ Successfully CrossMinified','📉 38.1% minification (CSS 0%, JS 80%, SVG 0%)','🔒 0 identifiers obfuscated','🏷️ 0 files renamed'].join('\n'));
+  assert.equal(notificationText(r),'✅ Successfully CrossMinified');
+  assert.deepEqual(successLines(r),['✅ Successfully CrossMinified','📉 38.1% minification (CSS 0%, JS 80%, SVG 0%)','🔒 0 identifiers obfuscated','🏷️ 0 files renamed']);
   assert(summaryLines(r).some(line=>line.includes('Other files')&&line.includes('unchanged')));
   assert(summaryLines(r).some(line=>line.includes('CSS:')&&line.includes('unchanged')));
 });

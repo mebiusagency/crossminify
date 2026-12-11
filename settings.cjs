@@ -1,5 +1,6 @@
 'use strict';
 const {normalizeBinaryExtensions}=require('./assets.cjs');
+const {preserveMatcher}=require('./static-paths.cjs');
 const plain=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 function merge(a,b){if(!plain(b))return b;const out={...a};for(const [k,v] of Object.entries(b)){if(['__proto__','constructor','prototype'].includes(k))throw Error('Invalid settings key: '+k);out[k]=plain(v)?merge(plain(out[k])?out[k]:{},v):v;}return out;}
 function readSettings(config){
@@ -39,6 +40,7 @@ function readSettings(config){
     const schema=contracts[key];if(!Object.hasOwn(contracts,key))throw Error('Unknown advanced contract: '+key);
     if(schema.type==='array'&&(!Array.isArray(value)||!value.every(v=>typeof v==='string'&&v.trim().length>0))||schema.type==='boolean'&&typeof value!=='boolean')throw Error('Invalid advanced contract: '+key);
   }
+  for(const key of ['trustedPhpTemplates','dynamicAssetPaths'])if(cross[key]?.length)preserveMatcher(cross[key]);
   cross.keepIdentifiers=[...new Set([...(cross.keepIdentifiers||[]),...get('obfuscation.keepIdentifiers',[])])];
   const fileRenaming=get('obfuscation.fileRenaming',false),fileScope=get('obfuscation.fileRenamingScope','selected');if(!['selected','referenced'].includes(fileScope))throw Error('Invalid file renaming scope.');
   cross.fileRenamingEnabled=fileRenaming;
@@ -55,9 +57,4 @@ function readSettings(config){
   cross.omit=get('exclusions.omit',[]);
   return {profile,css,js,html,cross,enabled:{html:get('minification.html',true),php:get('minification.php',true),css:get('minification.css',true),javascript:get('minification.javascript',true),json:get('minification.json',true),svg:get('minification.svg',false)}};
 }
-function glob(pattern){
-  if(typeof pattern!=='string'||!pattern.trim()||pattern.startsWith('/')||pattern.includes('\\')||pattern.split('/').includes('..')||/[\[\]{}!]/.test(pattern))throw Error('Invalid exclusion pattern: '+pattern);
-  let re='^';for(let i=0;i<pattern.length;i++){const c=pattern[i];if(c==='*'&&pattern[i+1]==='*'){i++;if(pattern[i+1]==='/'){i++;re+='(?:.*/)?';}else re+='.*';}else if(c==='*')re+='[^/]*';else if(c==='?')re+='[^/]';else re+=c.replace(/[.*+?^$()|\\]/g,'\\$&');}return new RegExp(re+'$');
-}
-function preserveMatcher(patterns=[]){if(!Array.isArray(patterns))throw Error('Exclusions must be an array.');const rules=patterns.map(glob);return p=>rules.some(r=>r.test(p.replaceAll('\\','/')));}
 module.exports={readSettings,preserveMatcher};

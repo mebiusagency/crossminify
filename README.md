@@ -78,6 +78,8 @@ Use these only when the project has been audited. They declare facts about your 
 | --- | --- |
 | `renamePublicIds` | Allow semantic/public anchor IDs and standalone SVG IDs to be renamed. |
 | `assumeClosedWorld` | Declare that excluded templates and opaque PHP do not introduce hidden references. |
+| `trustedPhpTemplates` | Restrict that PHP output contract to audited project-relative PHP templates. Dynamic class and ID attributes and other unsupported markup remain protected. |
+| `dynamicAssetPaths` | Exhaustively declare local paths that unresolved runtime URLs may use. Preserve matching resources and the locations of dynamic consumers. Other static candidates still undergo the normal graph checks. Unknown modules, external code and unaudited PHP remain blockers. |
 | `privateDataAttributes`, `privateFontFamilies` | Select explicitly private data attributes and font family names. |
 | `privateJsonKeys`, `privateJsonFiles` | Declare selected private keys and their JSON source files. |
 | `privateJsonBindings`, `privatePhpJsonBindings` | Declare dedicated JS identifiers and PHP variables for those dictionaries. |
@@ -88,7 +90,7 @@ Use these only when the project has been audited. They declare facts about your 
 | `regenerateMinAliases` | Regenerate paired .min assets from their original counterpart. |
 | `allowTopLevelMangle` | Expert override for potentially unsafe top-level/property mangling. Independent script calls do not automatically share global bindings. |
 
-The default is false for boolean contracts and an empty list for name/path lists. Visual settings also accept preserved identifiers, private assets and private directory families.
+The default is false for boolean contracts and an empty list for name/path lists. A dynamic URL scope is used only when it matches at least one source resource. These contracts are explicit project assertions, not automatic guarantees: an incomplete list or incorrect template assertion may break the exported website. Use workspace-specific settings, review the private report, and test the resulting site. Visual settings also accept preserved identifiers, private assets and private directory families.
 
 Example:
 

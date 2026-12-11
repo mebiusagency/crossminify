@@ -54,7 +54,7 @@ function successLines(report){
     '🏷️ '+n(report.renamedFiles??0)+' files renamed'+disabled('fileRenaming')
   ];
 }
-function notificationText(report){return successLines(report).join('\n');}
+function notificationText(){return '✅ Successfully CrossMinified';}
 function summaryLines(report){
   const s=report.summary;
   const size=(label,g)=>label+': '+n(g.sourceBytes)+' to '+n(g.outputBytes)+' bytes ('+sizeChange(g,2)+', '+n(g.files)+' files)';

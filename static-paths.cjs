@@ -54,4 +54,9 @@ function singleUseLocalStrings(ast,walk){
   }
   return result;
 }
-module.exports={staticString,singleUseLocalStrings};
+function glob(pattern){
+  if(typeof pattern!=='string'||!pattern.trim()||pattern.startsWith('/')||pattern.includes('\\')||pattern.split('/').includes('..')||/[\[\]{}!]/.test(pattern))throw Error('Invalid exclusion pattern: '+pattern);
+  let re='^';for(let i=0;i<pattern.length;i++){const c=pattern[i];if(c==='*'&&pattern[i+1]==='*'){i++;if(pattern[i+1]==='/'){i++;re+='(?:.*/)?';}else re+='.*';}else if(c==='*')re+='[^/]*';else if(c==='?')re+='[^/]';else re+=c.replace(/[.*+?^$()|\\]/g,'\\$&');}return new RegExp(re+'$');
+}
+function preserveMatcher(patterns=[]){if(!Array.isArray(patterns))throw Error('Exclusions must be an array.');const rules=patterns.map(glob);return p=>rules.some(r=>r.test(p.replaceAll('\\','/')));}
+module.exports={staticString,singleUseLocalStrings,preserveMatcher};

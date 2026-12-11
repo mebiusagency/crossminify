@@ -45,13 +45,13 @@ function scanMarkup(source, fn, opaque=()=>{}) {
     if(source.startsWith('<![CDATA[',i)){let end=source.indexOf(']]>',i+9);i=end<0?source.length:end+3;opaque('cdata',source.slice(start,i));continue;}
     if(source[i+1]==='!'||source[i+1]==='/'){const end=source.indexOf('>',i+2);i=end<0?source.length:end+1;continue;}
     const m=tagName.exec(source.slice(i+1));if(!m){i++;continue;}
-    const name=m[0].toLowerCase();i+=1+m[0].length;const attrs=[];let dynamic=false,closed=false;
+    const name=m[0].toLowerCase();i+=1+m[0].length;const attrs=[];let dynamic=false,dynamicPhp=false,dynamicOther=false,closed=false;
     while(i<source.length){
       while(i<source.length&&/\s/.test(source[i]))i++;
       if(source[i]==='>'){i++;closed=true;break;}
       if(source.startsWith('/>',i)){i+=2;closed=true;break;}
-      if(source.startsWith('<?',i)){const begin=i,end=source.indexOf('?>',i+2);i=end<0?source.length:end+2;if(!finitePhpAttributes(source.slice(begin,i),source[i]))dynamic=true;continue;}
-      const a=/^[^\s=<>/"'`]+/.exec(source.slice(i));if(!a){dynamic=true;i++;continue;}
+      if(source.startsWith('<?',i)){const begin=i,end=source.indexOf('?>',i+2);i=end<0?source.length:end+2;if(!finitePhpAttributes(source.slice(begin,i),source[i]))dynamic=dynamicPhp=true;continue;}
+      const a=/^[^\s=<>/"'`]+/.exec(source.slice(i));if(!a){dynamic=dynamicOther=true;i++;continue;}
       const attrStart=i, attrName=a[0];i+=attrName.length;
       while(i<source.length&&/\s/.test(source[i]))i++;
       let value=null,valueStart=null,valueEnd=null,quote='';
@@ -59,8 +59,8 @@ function scanMarkup(source, fn, opaque=()=>{}) {
         i++;while(i<source.length&&/\s/.test(source[i]))i++;
         if(source[i]==='"'||source[i]==="'"){
           quote=source[i++];valueStart=i;
-          while(i<source.length&&source[i]!==quote){if(source.startsWith('<?',i)){const begin=i,end=source.indexOf('?>',i+2);i=end<0?source.length:end+2;if(finitePhpOutput(source.slice(begin,i))===null)dynamic=true;continue;}i++;}
-          valueEnd=i;value=source.slice(valueStart,i);if(source[i]===quote)i++;else dynamic=true;
+          while(i<source.length&&source[i]!==quote){if(source.startsWith('<?',i)){const begin=i,end=source.indexOf('?>',i+2);i=end<0?source.length:end+2;if(finitePhpOutput(source.slice(begin,i))===null)dynamic=dynamicPhp=true;continue;}i++;}
+          valueEnd=i;value=source.slice(valueStart,i);if(source[i]===quote)i++;else dynamic=dynamicOther=true;
         }else{
           valueStart=i;while(i<source.length&&!/[\s>]/.test(source[i]))i++;valueEnd=i;value=source.slice(valueStart,i);
         }
@@ -68,7 +68,7 @@ function scanMarkup(source, fn, opaque=()=>{}) {
       attrs.push({name:attrName.toLowerCase(),rawName:attrName,start:attrStart,end:attrStart+attrName.length,value,valueStart,valueEnd,quote});
     }
     if(!closed){opaque('malformed',source.slice(start));break;}
-    const tag={name,start,end:i,attrs,dynamic};fn(tag);
+    const tag={name,start,end:i,attrs,dynamic,dynamicPhp,dynamicOther};fn(tag);
     if(rawTags.has(name)){
       const re=new RegExp('</'+name+'(?=[\\s>/])','gi');re.lastIndex=i;const end=re.exec(source);const finish=end?end.index:source.length;
       opaque(name,source.slice(i,finish),tag,i);i=finish;

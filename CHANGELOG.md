@@ -11,6 +11,12 @@
 
 This candidate is not yet a public release.
 
+## 0.5.2 development
+
+- Keep the native success notification to one line; retain all four feedback lines in the Output channel.
+- Resolve unique local constant string aliases in DOM selectors and ID lookups with the existing bounded AST analysis.
+- Add opt-in, project-relative PHP template and exhaustive dynamic URL scope contracts. Preserve runtime-dependent paths and consumer locations; retain default conservative guards for unaudited code. Report specific global asset blockers.
+
 ## 0.5.1 development
 
 - Give the source-integrity fix a distinct extension version to prevent ambiguity when replacing earlier 0.5.0 test packages. Verify the loaded extension version in the VS Code smoke test.

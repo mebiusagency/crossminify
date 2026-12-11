@@ -69,3 +69,12 @@ test('optimization profile labels describe compression intensity without changin
   }
   assert(groups.some(g=>g.title==='Advanced'));
 });
+
+test('dynamic resource and PHP template contracts are explicit and use validated project-relative patterns',()=>{
+  const empty=readSettings(config({})).cross;
+  assert.equal(empty.trustedPhpTemplates,undefined);assert.equal(empty.dynamicAssetPaths,undefined);
+  const options={trustedPhpTemplates:['views/**/*.php'],dynamicAssetPaths:['media/**']};
+  const s=readSettings(config({options})).cross;
+  assert.deepEqual(s.trustedPhpTemplates,options.trustedPhpTemplates);assert.deepEqual(s.dynamicAssetPaths,options.dynamicAssetPaths);
+  for(const key of Object.keys(options))assert.throws(()=>readSettings(config({options:{[key]:['../outside']}})),/Invalid/);
+});

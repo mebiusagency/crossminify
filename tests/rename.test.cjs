@@ -170,3 +170,45 @@ test('shadowed document does not authorize dynamic asset rewriting',()=>{
   const f=new Map([['index.html','<img src="/media/cover.png"><img src="/media/thumb.png">'],['main.js','function update(document){document.getElementById("panel").src = choose() ? "/media/cover.png" : "/media/thumb.png";}']]);
   assert.equal(renameAssets(f,[...f.keys(),'media/cover.png','media/thumb.png'],{layout:'flat',autoPrivateAssets:true}).map.size,0);
 });
+
+test('unique local static selector and ID aliases are resolved without relaxing dynamic guards',()=>{
+  const f=base();f.set('main.js',f.get('main.js')+';function select(){const selectorName="."+"brightPanel";return document.querySelector(selectorName)}function find(){const elementName="panelBox";return document.getElementById(elementName)}');
+  const r=rename(f);assert(r.map.has('brightPanel'));assert(r.map.has('panelBox'));
+  assert(r.files.get('main.js').includes('const selectorName=".'+r.map.get('brightPanel')+'"'));
+  assert(r.files.get('main.js').includes('const elementName="'+r.map.get('panelBox')+'"'));
+  f.set('main.js',f.get('main.js')+';function unknown(value){const selectorName2=value;return document.querySelector(selectorName2)}');
+  assert(!rename(f).map.has('brightPanel'));
+});
+test('explicit PHP template contracts scope opaque output without relaxing unrelated markup',()=>{
+  const f=base();f.set('views/page.php','<?php $value=loadText(); ?><p aria-label="<?= $value ?>"><?= $value ?></p>');
+  assert.equal(rename(f).map.size,0);
+  const options={trustedPhpTemplates:['views/*.php']},r=rename(f,options);
+  assert(r.map.has('--accentTone'));assert(r.map.has('brightPanel'));assert.equal(r.files.get('views/page.php'),f.get('views/page.php'));
+  f.set('untrusted.php','<?php include $name; ?>');assert.equal(rename(f,options).map.size,0);
+  f.delete('untrusted.php');f.set('views/page.php','<p class="<?= $value ?>">Text</p>');assert(!rename(f,options).map.has('brightPanel'));
+});
+test('explicit dynamic URL scopes preserve all declared assets and dynamic consumers but allow unrelated static paths',()=>{
+  const f=new Map([['index.html','<link rel="stylesheet" href="styles/theme.css"><script src="scripts/start.js"></script><img src="media/hero.png">'],['styles/theme.css','@font-face{font-family:demo;src:url(../fonts/display.woff2)}'],['scripts/start.js','function getMedia(name){return fetch("/media/"+name+".png")}']]);
+  const paths=[...f.keys(),'media/hero.png','media/other.png','fonts/display.woff2'];
+  const options={autoPrivateAssets:true,layout:'flat'};
+  assert.equal(renameAssets(f,paths,options).map.size,0);
+  const r=renameAssets(f,paths,{...options,dynamicAssetPaths:['media/**']});
+  assert(r.map.has('fonts/display.woff2'),JSON.stringify(r.skipped));
+  assert(!r.map.has('media/hero.png'));assert(!r.map.has('media/other.png'));assert(!r.map.has('scripts/start.js'));
+  assert.equal(r.files.get('scripts/start.js'),f.get('scripts/start.js'));
+  assert.equal(renameAssets(f,paths,{...options,dynamicAssetPaths:['missing/**']}).map.size,0);
+  f.set('other.php','<?php include $page; ?>');assert.equal(renameAssets(f,[...paths,'other.php'],{...options,dynamicAssetPaths:['media/**']}).map.size,0);
+});
+test('scoped PHP and runtime paths require both explicit contracts',()=>{
+  const f=new Map([['views/page.php','<?php $text=loadText(); ?><img src="<?= $asset ?>"><p aria-label="<?= $text ?>"><?= $text ?></p><link rel="stylesheet" href="../styles/theme.css">'],['styles/theme.css','@font-face{font-family:demo;src:url(../fonts/display.woff2)}']]);
+  const paths=[...f.keys(),'media/hero.png','fonts/display.woff2'],options={autoPrivateAssets:true,layout:'flat'};
+  for(const extra of [{trustedPhpTemplates:['views/page.php']},{dynamicAssetPaths:['media/**']}])assert.equal(renameAssets(f,paths,{...options,...extra}).map.size,0);
+  const r=renameAssets(f,paths,{...options,trustedPhpTemplates:['views/page.php'],dynamicAssetPaths:['media/**']});
+  assert(r.map.has('fonts/display.woff2'),JSON.stringify(r.skipped));assert(!r.map.has('media/hero.png'));
+  assert(r.files.get('views/page.php').includes('<?= $asset ?>'));
+});
+test('dynamic path contract cannot waive external module or script-location checks',()=>{
+  const f=new Map([['index.html','<img src="images/cover.png"><script type="module" src="scripts/start.mjs"></script>'],['scripts/start.mjs','import(name);fetch(url);']]);
+  const paths=[...f.keys(),'images/cover.png','media/one.bin'];
+  assert.equal(renameAssets(f,paths,{autoPrivateAssets:true,layout:'flat',dynamicAssetPaths:['media/**']}).map.size,0);
+});
