@@ -85,7 +85,7 @@ function renameAssets(text,paths,options={}){
     if(members.some(p=>occupied.has(path.join(target,path.basename(p)).toLowerCase()))){
       skip[dir+'/']='Directory family location has a filename collision';continue;
     }
-    familyPlans.set(dir,{target,members});
+    familyPlans.set(dir,{target,members,automatic:automatic&&!(layout==='compact'&&configuredFamilies.has(dir))});
     for(const p of members){const next=path.join(target,path.basename(p));if(occupied.has(next.toLowerCase()))throw Error('Directory family path collision: '+next);occupied.add(next.toLowerCase());proposed.set(p,next);familyOf.set(p,dir);}
   }
   for(const p of selected){if(familyOf.has(p))continue;if(!enabledType(p)){skip[p]='Asset category path preserved by settings';continue;}if(keptPaths.has(p)||inferredProtected.has(p)){skip[p]=inferredProtected.has(p)?'Path protected by project dependency analysis':dynamicProtected.has(p)?'Path protected by explicit dynamic URL scope':'Path explicitly preserved';continue;}const e=path.extname(p).toLowerCase();if(!all.has(p.toLowerCase())||all.get(p.toLowerCase())!==p||!supported.has(e)||!p.split('/').every(x=>/^[\w.-]+$/.test(x)&&x!=='.'&&x!=='..')||p.split('/').some(x=>x.startsWith('.'))||/^(?:robots\.txt|sitemap\.xml|manifest\.json)$/i.test(path.basename(p))||/\.min\./i.test(p)||all.has(p.toLowerCase()+'.gz')||all.has(p.toLowerCase()+'.br')||all.has(p.replace(/(\.[^.]+)$/i,'.min$1').toLowerCase())){skip[p]='Unsupported, missing, public or paired file';continue;}
@@ -116,12 +116,13 @@ function renameAssets(text,paths,options={}){
   function css(s,p,map,audit){const a=postcss.parse(s,{from:p,map:false});function rewrite(v,imp=false){const parsed=valueParser(v);parsed.walk(n=>{if(n.type==='function'&&n.value.toLowerCase()==='url'){const x=n.nodes.filter(t=>t.type!=='space'&&t.type!=='comment');if(x.length===1&&['word','string'].includes(x[0].type))x[0].value=url(x[0].value,p,map,audit);else if(audit&&map.has(norm(p)))block(p+': unresolved CSS URL');return false;}});if(imp){const n=parsed.nodes.find(t=>t.type!=='space'&&t.type!=='comment');if(n?.type==='string')n.value=url(n.value,p,map,audit);else if(!(n?.type==='function'&&n.value.toLowerCase()==='url')&&audit&&map.has(norm(p)))block(p+': unsupported CSS import');}return parsed.toString();}
     if(audit&&map.has(norm(p))&&layout!=='original')a.walkDecls(n=>{if(/(?:image-set|src|image)\s*\(/i.test(n.value))block(p+': unsupported CSS resource function');});
     a.walkDecls(n=>n.value=rewrite(n.value));a.walkAtRules('import',n=>n.params=rewrite(n.params,true));return a.toString();}
-  function js(s,p,map,audit){const ast=parseJS(s),changes=[];const relocating=audit&&layout!=='original'&&map.has(norm(p))&&['.js','.mjs'].includes(path.extname(p).toLowerCase());const bindings=singleUseLocalStrings(ast,walk);let fetchAmbiguous=false,urlAmbiguous=false,requireAmbiguous=false;const parents=new Map();walk(ast,(n,parent)=>{parents.set(n,parent);if(n.type==='Identifier'&&n.name==='fetch'&&!(parent?.type==='CallExpression'&&parent.callee===n))fetchAmbiguous=true;if(n.type==='Identifier'&&n.name==='URL'&&!(parent?.type==='NewExpression'&&parent.callee===n))urlAmbiguous=true;if(n.type==='Identifier'&&n.name==='require'&&!(parent?.type==='CallExpression'&&parent.callee===n))requireAmbiguous=true;});const familyExpression=(n)=>{
+  function js(s,p,map,audit){const ast=parseJS(s),changes=[];const relocating=audit&&layout!=='original'&&map.has(norm(p))&&['.js','.mjs'].includes(path.extname(p).toLowerCase());const bindings=singleUseLocalStrings(ast,walk);let fetchAmbiguous=false,urlAmbiguous=false,requireAmbiguous=false;const parents=new Map();walk(ast,(n,parent)=>{parents.set(n,parent);if(n.type==='Identifier'&&n.name==='fetch'&&!(parent?.type==='CallExpression'&&parent.callee===n))fetchAmbiguous=true;if(n.type==='Identifier'&&n.name==='URL'&&!(parent?.type==='NewExpression'&&parent.callee===n))urlAmbiguous=true;if(n.type==='Identifier'&&n.name==='require'&&!(parent?.type==='CallExpression'&&parent.callee===n))requireAmbiguous=true;});const familyExpression=(n,proof)=>{
       const expr=bindings.get(n)?.node||n;let prefix,suffix,node;
       if(expr?.type==='TemplateLiteral'&&expr.expressions.length===1){prefix=expr.quasis[0].value.cooked;suffix=expr.quasis[1].value.cooked;node=expr.quasis[0];}
       else if(expr?.type==='BinaryExpression'&&expr.operator==='+'&&expr.left?.type==='BinaryExpression'&&expr.left.operator==='+'&&literal(expr.left.left)&&literal(expr.right)){prefix=expr.left.left.value;suffix=expr.right.value;node=expr.left.left;}
       if(typeof prefix!=='string'||typeof suffix!=='string'||!/^\.[a-z0-9]+$/i.test(suffix))return false;
       for(const [dir,plan] of familyPlans){if(prefix!=='/'+dir+'/'||!plan.members.some(p=>p.endsWith(suffix)))continue;
+        if(plan.automatic&&proof?.familyDirectory!==dir)return false;
         if(!plan.members.every(p=>map.has(p)))return true;
         if(audit)familyHits.add(dir);
         const replacement=plan.target==='.'?'/':'/'+plan.target+'/';
@@ -156,7 +157,7 @@ function renameAssets(text,paths,options={}){
         const builtin=n.callee.type==='Identifier'&&!fetchAmbiguous;
         const proof=builtin&&!serverConfig?analysis?.flows.get(norm(p))?.proofs.get(require('./flow.cjs').nodeKey(n)):null;
         if(!known){
-          if(!(builtin&&familyExpression(n.arguments[0]))&&audit)blockDynamic(p,p+': dynamic fetch',n);
+          if(!(builtin&&familyExpression(n.arguments[0],proof))&&audit)blockDynamic(p,p+': dynamic fetch',n);
         }else if(builtin&&proof?.kind==='finite-fetch'&&proof.document){
           replace(n.arguments[0],false,proof.document,known);
         }else if(builtin&&known.values.every(value=>value.startsWith('/')&&!value.startsWith('//'))){

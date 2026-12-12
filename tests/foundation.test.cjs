@@ -399,11 +399,12 @@ test('bounded selector templates follow renamed classes and retain one condition
   }
 });
 test('complete finite fetch directory families move without contracts or renamed suffixes',async t=>{
-  for(const [layout,complete] of [['compact',true],['flat',true],['compact',false]]){
+  for(const [layout,complete,unbounded] of [['compact',true,false],['flat',true,false],['compact',false,false],['compact',true,true]]){
     const page=value=>'<!doctype html><html><body><p id="entryNode" data-file-key="'+value+'">Ready</p>'+
       '<script src="logic/entry.js"></script></body></html>';
     const source='const node=document.getElementById("entryNode");'+
-      'fetch(`/downloads/${node.dataset.fileKey}.bin`);';
+      'fetch(`/downloads/${node.dataset.fileKey}.bin`);'+
+      (unbounded?'fetch(`/downloads/${globalThis.unknown}.bin`);':'');
     const files=new Map([['east.html',page('firstLeaf')],['west.html',page('secondLeaf')],['logic/entry.js',source],
       ['downloads/firstLeaf.bin',Buffer.from([1,2])],['downloads/secondLeaf.bin',Buffer.from([3,4])]]);
     if(!complete)files.set('downloads/unobserved.bin',Buffer.from([5,6]));
@@ -412,7 +413,7 @@ test('complete finite fetch directory families move without contracts or renamed
     const js=await fs.readFile(path.join(out,report.fileMap['logic/entry.js']||'logic/entry.js'),'utf8');
     for(const key of ['firstLeaf','secondLeaf']){
       const original='downloads/'+key+'.bin',moved=report.fileMap[original];
-      if(!complete){assert.equal(moved,undefined);continue;}
+      if(!complete||unbounded){assert.equal(moved,undefined);continue;}
       assert(moved,JSON.stringify(report.skippedFiles));
       assert.equal(path.posix.basename(moved),key+'.bin');
       if(layout==='flat')assert.equal(moved,key+'.bin');
