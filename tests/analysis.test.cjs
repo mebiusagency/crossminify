@@ -119,6 +119,31 @@ test('a statically proven media companion keeps its relative location and shared
    assert.deepEqual(await fs.readFile(path.join(out,report.fileMap[target])),Buffer.from([1,2,3,4]));
  }
 });
+test('responsive image alternatives and their companions relocate together',async t=>{
+ const images=['gallery/card-one.png','gallery/card-two.png'];
+ const companions=['gallery/sidecar/card-one.bin','gallery/sidecar/card-two.bin'];
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0c0AAAAASUVORK5CYII=','base64');
+ const candidates=images.map((image,index)=>image+' '+(index+1)+'x').join(', ');
+ const independent='gallery/independent.png';
+ for(const [attribute,observation,keep,move] of [
+   ['srcset',false,false,true],['data-srcset',false,false,true],['data-srcset',true,false,false],['srcset',false,true,false]
+ ]){
+   const html='<!doctype html><img id="preview" '+attribute+'="'+candidates+'"><img src="'+independent+'"><script src="logic/entry.js"></script>';
+   const script='const preview=document.getElementById("preview");preview.addEventListener("load",()=>{'+
+    'const selected=preview.currentSrc;const address=new URL(selected,document.baseURI);'+
+    'address.pathname=address.pathname.replace(/\\/([^/]+)\\.(png)$/,"/sidecar/$1.bin");fetch(address);});'+
+    (attribute==='data-srcset'?'preview.srcset=preview.dataset.srcset;':'')+
+    (observation?'console.log(preview.currentSrc);':'');
+   const {root,out}=await fixture(t,new Map([['index.html',html],['logic/entry.js',script]]),[...images,...companions,independent]);
+   await Promise.all(images.map(file=>fs.writeFile(path.join(root,file),png)));
+   const report=await build(root,out,require('../engines.cjs'),keep?{...opts,cross:{...opts.cross,keepPaths:[images[1]]}}:opts);
+   for(const file of [...images,...companions])assert.equal(Boolean(report.fileMap[file]),move,JSON.stringify(report.skippedFiles));
+   if(keep)assert(report.fileMap[independent],JSON.stringify(report.skippedFiles));
+   if(move&&attribute==='data-srcset'&&process.env.REQUIRE_BROWSER==='1'){
+     await browserFetchesFixture(root,out,'index.html',companions[0],report.fileMap[companions[0]]);
+   }
+ }
+});
 test('multiple media consumers relocate distinct companions atomically and preserve explicitly kept groups',async t=>{
  const images=['gallery/north-card.png','gallery/south-card.png'];
  const companions=['gallery/notes/north-card.bin','gallery/notes/south-card.bin'];

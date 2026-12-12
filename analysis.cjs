@@ -574,7 +574,7 @@ function analyzeProject(text,paths,options={}){
     /\.html?$/i.test(file)&&ctx.scripts.length===1&&!ctx.tags.some(tag=>tag.name==='link'&&
       tag.attrs.some(attribute=>attribute.name==='rel'&&/\bstylesheet\b/i.test(attribute.value||''))&&
       !tag.attrs.some(attribute=>attribute.name==='href'&&files.has(localPath(file,attribute.value)))))&&
-    !tags.some(tag=>tag.name==='style'||tag.attrs.some(attribute=>attribute.name==='style'||attribute.name==='srcset'))&&
+    !tags.some(tag=>tag.name==='style'||tag.attrs.some(attribute=>attribute.name==='style'))&&
     ![...files].some(([file,source])=>ext(file)==='.css'&&/\[|\\|@import\b/i.test(source));
   for(const [p,ast] of scripts){
     const contexts=[...documentContexts].filter(([,d])=>d.scripts.includes(p)),bases=new Set(contexts.map(([name])=>path.dirname(name)));
@@ -596,12 +596,17 @@ function analyzeProject(text,paths,options={}){
   const rewriteableAssetAttributes=new Set();
   // For now require one closed consumer. A multi-script project may share
   // data attribute names with a different value contract on another page.
-  if(closed&&scripts.size===1&&flows.size===1){const flow=flows.values().next().value;
+  if(closed&&scripts.size===1&&flows.size===1){const [consumer,flow]=flows.entries().next().value;
     for(const attr of flow.rewriteableDataset||[]){
       // Attribute-value selectors and unknown occurrences can observe the
       // original path spelling; presence-only selectors do not.
       const selectorPattern=new RegExp('\\[\\s*'+attr+'\\s*[~|^$*]?=','i');
-      if([...files].some(([p,s])=>selectorPattern.test(s)||['.css','.js','.mjs','.cjs'].includes(ext(p))&&/\\[\s\S]*\[/.test(s)&&s.includes('[')))continue;
+      if([...files].some(([p,s])=>{
+        // The paired-media proof checks all active member accesses and calls in
+        // this script. Its pathname regexp is unrelated to CSS selectors.
+        if(p===consumer&&flow.derivedDataset?.has(attr))return false;
+        return selectorPattern.test(s)||['.css','.js','.mjs','.cjs'].includes(ext(p))&&/\\[\s\S]*\[/.test(s)&&s.includes('[');
+      }))continue;
       if(tags.some(t=>t.attrs.some(a=>a.name===attr&&(!a.value||a.value.includes('<?')||!['img','source','video','audio'].includes(t.name)))))continue;
       rewriteableAssetAttributes.add(attr);
     }

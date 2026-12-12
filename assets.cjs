@@ -104,7 +104,8 @@ function renameAssets(text,paths,options={}){
     for(const p of members){const next=path.join(target,path.basename(p));if(occupied.has(next.toLowerCase()))throw Error('Directory family path collision: '+next);occupied.add(next.toLowerCase());proposed.set(p,next);familyOf.set(p,dir);}
   }
   const related=[],relatedGroups=[],sourcesByFile=new Map(),pairGroups=new Map();
-  for(const pair of derivedPairs(analysis)){
+  const observedPairs=derivedPairs(analysis);
+  for(const pair of observedPairs){
     if(!pairGroups.has(pair.source))pairGroups.set(pair.source,[]);
     pairGroups.get(pair.source).push(pair);
     for(const file of [pair.source,pair.target]){
@@ -370,6 +371,35 @@ function renameAssets(text,paths,options={}){
     if(!hits.get(source)||globalBlocks.size||members.some(file=>localBlocks.has(file)||changesIndexing(file,proposed.get(file)))||residualText.some(s=>residual.test(s))){
       for(const file of members)skip[file]='Unresolved derived media relationship';
     }else for(const file of members)map.set(file,proposed.get(file));
+  }
+  if(layout==='flat'&&related.length){
+    // One pathname expression serves all responsive alternatives. Each
+    // surviving member must use the same replacement at that expression.
+    const rules=new Map();
+    const keyOf=pair=>JSON.stringify([pair.consumer,pair.replacement.start,pair.source,pair.target]);
+    const replacements=new Map(related.map(pair=>[keyOf(pair),pair.flatReplacement?.value]));
+    for(const pair of observedPairs){
+      const key=JSON.stringify([pair.consumer,pair.replacement.start]);
+      if(!rules.has(key))rules.set(key,[]);
+      rules.get(key).push(pair);
+    }
+    let removed;
+    do{
+      removed=false;
+      for(const rule of rules.values()){
+        const values=new Set(rule.map(pair=>map.has(pair.source)?
+          replacements.get(keyOf(pair))??pair.replacement.value:pair.replacement.value));
+        if(values.size<2)continue;
+        for(const pair of rule){
+          if(!map.has(pair.source))continue;
+          removed=true;
+          for(const file of [pair.source,...pairGroups.get(pair.source).map(item=>item.target)]){
+            map.delete(file);
+            skip[file]='Shared derived media rule preserves the group';
+          }
+        }
+      }
+    }while(removed);
   }
   // Rebuild using only the accepted candidates. Unmoved dependencies are
   // rebased against their original paths by url(); the independent edge

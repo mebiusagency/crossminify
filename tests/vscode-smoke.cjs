@@ -6,7 +6,7 @@ exports.run=async()=>{
   console.log('CrossMinify host: VS Code '+vscode.version+', Node '+process.version+', '+process.platform+'-'+process.arch);
   // Installed candidate must not contain project fixtures, development code or reports.
   if(process.env.CROSSMINIFY_PACKAGED_SMOKE==='1'){
-    const allowed=new Set(['.vsixmanifest','node_modules','package.json','README.md','CHANGELOG.md','readme.md','changelog.md','LICENSE','LICENSE.md','license','license.md','icon.png','extension.cjs','build.cjs','rename.cjs','assets.cjs','settings.cjs','markup.cjs','php.cjs','engines.cjs','json.cjs','static-paths.cjs','css-math.cjs','css-fidelity.cjs','svg.cjs','report.cjs','integrity.cjs','script-mode.cjs','analysis.cjs','flow.cjs']);
+    const allowed=new Set(['.vsixmanifest','node_modules','package.json','README.md','CHANGELOG.md','readme.md','changelog.md','LICENSE','LICENSE.md','license','license.md','THIRD-PARTY-NOTICES.md','third-party-notices.md','icon.png','extension.cjs','build.cjs','rename.cjs','assets.cjs','settings.cjs','markup.cjs','php.cjs','engines.cjs','json.cjs','static-paths.cjs','css-math.cjs','css-fidelity.cjs','svg.cjs','report.cjs','integrity.cjs','script-mode.cjs','analysis.cjs','flow.cjs']);
     const entries=await fs.readdir(extension.extensionPath);
     const {createRequire}=require('node:module');
     const localRequire=createRequire(path.join(extension.extensionPath,'package.json'));

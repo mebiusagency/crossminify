@@ -353,7 +353,13 @@ function analyzeScript(ast,file,context){
       member(n)==='url'||n.type==='Property'&&(id(n.key)??literal(n.key))==='url');
   function scriptBase(n){const b=resolve(n);if(b?.kind!=='const'||b.written||!b.init)return false;const c=b.init,o=c.callee?.object;return c.type==='CallExpression'&&member(c.callee)==='replace'&&c.arguments[0]?.regex?.pattern==='\\/$'&&literal(c.arguments[1])===''&&member(o)==='pathname'&&o.object?.type==='NewExpression'&&builtin(o.object.callee,'URL')&&/^(?:\.\.?\/)+$/.test(literal(o.object.arguments[0])||'')&&member(o.object.arguments[1])==='src'&&globalMember(o.object.arguments[1].object,'document','currentScript');}
   const localPathPattern=n=>/^\/(?!\/)[A-Za-z0-9_.-]+\//.test(prefix(n)||'')||n?.type==='TemplateLiteral'&&n.quasis[0].value.cooked===''&&scriptBase(n.expressions[0])&&/^\/(?!\/)[A-Za-z0-9_.-]+\//.test(n.quasis[1]?.value.cooked||'');
+  const datasetName=n=>n?.type==='MemberExpression'&&member(n.object)==='dataset'&&typeof member(n)==='string'?'data-'+member(n).replace(/[A-Z]/g,c=>'-'+c.toLowerCase()):null;
   const urlSinks=active.filter(n=>n.type==='AssignmentExpression'&&['src','srcset','poster','href','data','xlink:href'].includes(member(n.left)));
+  function sourceList(input,key){
+    if(key!=='srcset')return [input];
+    const candidates=input.split(',').map(part=>part.trim().match(/^(\S+)(?:\s+(?:[1-9]\d*w|(?:\d+(?:\.\d+)?|\.\d+)x))?$/));
+    return candidates.every(Boolean)?candidates.map(match=>match[1]):null;
+  }
   // A DOM-source family is finite only when every active write to its URL
   // attributes is a known literal or a bounded dataset value.
   const mediaTargets=new Set(context.mediaPaths);let mediaClosed=closed&&!!context.document&&context.mediaComplete&&!active.some(n=>n.type==='CallExpression'&&globalMember(n.callee,'document','createElement')&&(!literal(n.arguments[0])||['img','video','audio','source'].includes(literal(n.arguments[0]).toLowerCase())));
@@ -393,21 +399,56 @@ function analyzeScript(ast,file,context){
       }
     }
     const result={targets,init};
-    if(!context.derivedRelocation||!pairs.length||urlSinks.length)return result;
-    const read=init.arguments[0],fetchCall=parents.get(n);
-    const receiver=resolve(read.object);
-    const media=value(read.object);
-    const source=media?.kind==='dom'&&media.tags.length===1&&targetsFor([tagAttr(media.tags[0],'src')||'']);
-    const pair=source?.length===1&&pairs.find(candidate=>candidate.source===source[0]);
-    const canRelocate=pair&&
-      read.type==='MemberExpression'&&!read.computed&&member(read)==='currentSrc'&&receiver&&
-      b.refs.length===3&&fetchCall.arguments.length===1&&parents.get(fetchCall)?.type==='ExpressionStatement';
-    if(!canRelocate)return result;
+    if(!context.derivedRelocation||!pairs.length)return result;
+    const originalRead=init.arguments[0],alias=resolve(originalRead);
+    const read=alias?.kind==='const'&&!alias.written&&!externalUse(alias)&&alias.refs.length===1&&alias.refs[0]===originalRead?
+      alias.init:originalRead;
+    const fetchCall=parents.get(n);
+    const receiver=resolve(read?.object);
+    const media=value(read?.object);
+    if(read?.type!=='MemberExpression'||read.computed||member(read)!=='currentSrc'||!receiver||
+      media?.kind!=='dom'||media.tags.length!==1||b.refs.length!==3||fetchCall.arguments.length!==1||
+      parents.get(fetchCall)?.type!=='ExpressionStatement')return result;
+    const [tag]=media.tags;
+    if(tag.name!=='img'&&tagAttr(tag,'srcset'))return result;
+    if(tag.name==='img'&&context.tags.some(candidate=>candidate.name==='source'&&tagAttr(candidate,'srcset')))return result;
+    const transfers=[],urls=[];
+    for(const key of ['src','srcset']){
+      const input=tagAttr(tag,key);
+      if(input){
+        const values=sourceList(input,key);
+        if(!values)return result;
+        urls.push(...values);
+      }
+    }
+    for(const sink of urlSinks){
+      if(resolve(sink.left.object)!==receiver)continue;
+      const key=member(sink.left),attribute=datasetName(sink.right);
+      if(sink.operator!=='='||!['src','srcset'].includes(key)||!attribute||(key==='srcset')!==attribute.endsWith('srcset')||
+        resolve(sink.right.object.object)!==receiver||attrWrites.has(attribute))return result;
+      const input=value(sink.right);
+      if(input?.kind!=='strings')return result;
+      for(const entry of input.values){
+        const values=sourceList(entry,key);
+        if(!values)return result;
+        urls.push(...values);
+      }
+      transfers.push({sink,attribute});
+    }
+    const selected=new Set();
+    for(const url of urls){
+      if(!localOnly([url]))return result;
+      const source=targetsFor([url]),pair=source?.length===1&&pairs.find(candidate=>candidate.source===source[0]);
+      if(!pair)return result;
+      selected.add(pair);
+    }
+    if(!selected.size)return result;
     const replacement=rule.node.right.arguments[1];
-    result.relocation={receiver,read,allowed:new Set([
+    result.relocation={receiver,read,transfers,allowed:new Set([
       fetchCall,rule.node,rule.node.right,rule.node.right.callee,init,init.arguments[1],read,
-      ...b.refs.map(ref=>parents.get(ref))
-    ]),pair:{...pair,replacement:{start:replacement.start,end:replacement.end,value:literal(replacement)}}};
+      ...b.refs.map(ref=>parents.get(ref)),
+      ...transfers.flatMap(({sink})=>[sink,sink.left,sink.right,sink.right.object])
+    ]),pairs:[...selected].map(pair=>({...pair,replacement:{start:replacement.start,end:replacement.end,value:literal(replacement)}}))};
     return result;
   }
   function proveDerivedRelocations(consumers){
@@ -420,7 +461,7 @@ function analyzeScript(ast,file,context){
     }
     for(const [binding,reads] of receivers)if(binding.refs.some(ref=>{
       const owner=parents.get(ref),call=parents.get(owner);
-      return !reads.has(owner)&&!(member(owner)==='addEventListener'&&owner.object===ref&&
+      return !reads.has(owner)&&!allowed.has(owner)&&!(member(owner)==='addEventListener'&&owner.object===ref&&
         call?.type==='CallExpression'&&call.callee===owner&&literal(call.arguments[0])==='load');
     }))return false;
     return active.every(node=>{
@@ -436,7 +477,6 @@ function analyzeScript(ast,file,context){
   // A dataset URL can move when every read of its named attribute is an
   // identity transfer to the same DOM receiver and no path spelling escapes.
   const rewriteableDataset=new Set(),datasetReads=new Map();let pathObserved=false;
-  const datasetName=n=>n?.type==='MemberExpression'&&member(n.object)==='dataset'&&typeof member(n)==='string'?'data-'+member(n).replace(/[A-Z]/g,c=>'-'+c.toLowerCase()):null;
   for(const n of nodes){const k=member(n),p=parents.get(n);
     if(n.type==='MemberExpression'&&['currentSrc','attributes','outerHTML','innerHTML','getAttributeNames','getAttributeNode','getAttributeNS','setAttributeNS'].includes(k))pathObserved=true;
     if(n.type==='MemberExpression'&&['src','srcset','poster','href'].includes(k)&&!(p?.type==='AssignmentExpression'&&p.left===n&&p.operator==='='))pathObserved=true;
@@ -448,6 +488,7 @@ function analyzeScript(ast,file,context){
     if(!reads.every(n=>{const p=parents.get(n),a=n.object.object,b=p?.left?.object;return p?.type==='AssignmentExpression'&&p.operator==='='&&p.right===n&&['src','srcset','poster'].includes(member(p.left))&&a?.type==='Identifier'&&b?.type==='Identifier'&&resolve(a)&&resolve(a)===resolve(b)&&!resolve(a).ambiguous&&value(n)?.kind==='strings'&&value(b)?.kind==='dom';}))continue;
     rewriteableDataset.add(attr);
   }
+  const derivedDataset=new Set();
   let derivedRelocationClosed=false;
   if(closed){
     const derivedConsumers=[];
@@ -483,9 +524,17 @@ function analyzeScript(ast,file,context){
     }
     const canRelocate=proveDerivedRelocations(derivedConsumers);
     derivedRelocationClosed=canRelocate;
+    if(canRelocate&&urlSinks.length){
+      for(const [,proof] of derivedConsumers)for(const {attribute} of proof.relocation.transfers){
+        rewriteableDataset.add(attribute);
+        derivedDataset.add(attribute);
+      }
+      for(const proof of proofs.values())if(proof.kind==='finite-dom-url')proof.preserve=false;
+      for(const edge of edges)if(edge.kind==='finite-dom-url')edge.preserve=false;
+    }
     for(const [node,proof] of derivedConsumers){
-      const pair=canRelocate?proof.relocation.pair:null,targets=pair?[pair.source,pair.target]:proof.targets;
-      protect(node,targets,'derived-media-url',{derivedPairs:pair?[pair]:[]});
+      const pairs=canRelocate?proof.relocation.pairs:[],targets=canRelocate?pairs.flatMap(pair=>[pair.source,pair.target]):proof.targets;
+      protect(node,targets,'derived-media-url',{derivedPairs:pairs});
       protect(proof.init,targets,'derived-media-url');
     }
   }
@@ -533,6 +582,6 @@ function analyzeScript(ast,file,context){
     }
   }
   if(budget<0)return {proofs:new Map(),idDomains:new Map(),selectorDomains:new Map(),edges:[],protectedPaths:new Set(),dictionaryCandidates:[],closed:false,diagnostics:{budgetExceeded:true}};
-  return {proofs,idDomains,selectorDomains,edges,protectedPaths,dictionaryCandidates,rewriteableDataset,derivedRelocationClosed,closed,diagnostics:{dormant:dormant.size,mediaClosed,unknownAttrs,dynamicGlobal,dynamicMarkup,globalAlias,builtinAlias,unsafeBuiltinMutation,unsafeComputedWrite,unsafeObjectWrite,unsafeMutation,escapedApi}};
+  return {proofs,idDomains,selectorDomains,edges,protectedPaths,dictionaryCandidates,rewriteableDataset,derivedDataset,derivedRelocationClosed,closed,diagnostics:{dormant:dormant.size,mediaClosed,unknownAttrs,dynamicGlobal,dynamicMarkup,globalAlias,builtinAlias,unsafeBuiltinMutation,unsafeComputedWrite,unsafeObjectWrite,unsafeMutation,escapedApi}};
 }
 module.exports={analyzeScript,lexical,nodeKey,privateObjectKeys};

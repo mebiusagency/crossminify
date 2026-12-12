@@ -15,9 +15,10 @@ const projectFiles=[
   'extension/engines.cjs','extension/extension.cjs','extension/flow.cjs','extension/icon.png',
   'extension/integrity.cjs','extension/json.cjs','extension/markup.cjs','extension/package.json',
   'extension/php.cjs','extension/readme.md','extension/rename.cjs','extension/report.cjs',
-  'extension/script-mode.cjs','extension/settings.cjs','extension/static-paths.cjs','extension/svg.cjs'
+  'extension/script-mode.cjs','extension/settings.cjs','extension/static-paths.cjs','extension/svg.cjs',
+  'extension/third-party-notices.md'
 ];
-const allowed=new Set([...projectFiles,'extension/license','extension/license.md','extension/third-party-notices.md']);
+const allowed=new Set([...projectFiles,'extension/license','extension/license.md']);
 const required=new Set(projectFiles);
 
 function packageRoot(file){
@@ -26,16 +27,16 @@ function packageRoot(file){
   const segments=file.slice(packagePath.length).split('/');
   return packagePath+segments.slice(0,segments[0].startsWith('@')?2:1).join('/');
 }
-async function manifest(archive,entry){
-  assert(entry.uncompressedSize<=1024*1024,'Oversized package manifest');
+async function entryText(archive,entry){
+  assert(entry.uncompressedSize<=1024*1024,'Oversized package metadata: '+entry.fileName);
   const stream=await promisify(archive.openReadStream.bind(archive))(entry);
   const chunks=[];
   for await(const chunk of stream)chunks.push(chunk);
-  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  return Buffer.concat(chunks).toString('utf8');
 }
 async function verify(file){
   const archive=await openZip(file,{lazyEntries:true,strictFileNames:true});
-  const names=new Set(),manifests=new Set();
+  const names=new Set(),manifests=new Set(),licenses=new Set();
   await new Promise((resolve,reject)=>{
     archive.on('error',reject);
     archive.on('end',resolve);
@@ -47,7 +48,7 @@ async function verify(file){
         assert(allowed.has(name)||dependencies.has(root),'Unexpected package entry: '+entry.fileName);
         assert.notEqual((entry.externalFileAttributes>>>16)&0o170000,0o120000,'Symlink package entry: '+entry.fileName);
         if(name==='extension/package.json'){
-          const actual=await manifest(archive,entry),expected=packages[''];
+          const actual=JSON.parse(await entryText(archive,entry)),expected=packages[''];
           assert.equal(actual.name,expected.name);
           assert.equal(actual.version,expected.version);
           assert.deepEqual(actual.dependencies,expected.dependencies);
@@ -56,9 +57,23 @@ async function verify(file){
             assert.match(revision,/^[0-9a-f]{40}$/);
             assert.equal(actual.crossminifyRevision,revision);
           }
-        }else if(root&&entry.fileName===root+'/package.json'){
-          assert.equal((await manifest(archive,entry)).version,dependencies.get(root).version,'Locked version mismatch: '+root);
-          manifests.add(root);
+        }else if(name==='extension/third-party-notices.md'){
+          const notices=await entryText(archive,entry);
+          assert.match(notices,/The ISC License\s+Copyright \(c\) Contributors/);
+          assert.match(notices,/The ISC License\s+Copyright \(c\) Isaac Z\. Schlueter and Contributors/);
+          licenses.add('extension/node_modules/saxes');
+        }else if(root){
+          const relative=entry.fileName.slice(root.length+1);
+          if(relative==='package.json'){
+            assert.equal(JSON.parse(await entryText(archive,entry)).version,dependencies.get(root).version,'Locked version mismatch: '+root);
+            manifests.add(root);
+          }else if(/^(?:licen[cs]e|copying|notice)(?:[._-][^/]+)?$/i.test(relative)&&entry.uncompressedSize){
+            licenses.add(root);
+          }else if(root==='extension/node_modules/esrecurse'&&/^readme\.md$/i.test(relative)){
+            assert((await entryText(archive,entry)).includes('Redistribution and use in source and binary forms'),
+              'Missing BSD-2-Clause notice in '+entry.fileName);
+            licenses.add(root);
+          }
         }
       }
       inspect().then(()=>archive.readEntry(),error=>{archive.close();reject(error);});
@@ -69,7 +84,8 @@ async function verify(file){
   for(const [name,dependency] of dependencies)if(!dependency.optional){
     assert(manifests.has(name),'Missing production dependency: '+name);
   }
-  console.log('Verified '+names.size+' VSIX entries and '+manifests.size+' locked production package versions.');
+  for(const name of manifests)assert(licenses.has(name),'Missing production dependency notice: '+name);
+  console.log('Verified '+names.size+' VSIX entries and '+manifests.size+' locked production package versions and notices.');
 }
 
 verify(process.argv[2]).catch(error=>{console.error(error.message);process.exitCode=1;});
