@@ -43,7 +43,7 @@ test('public preservation is byte-exact and protects only dependencies of known 
     autoPrivateAssets:true,layout:'flat'
   }};
   const result=await build(root,out,passthrough,options);
-  assert.deepEqual(new Set(result.preserved),new Set(named.keys()));
+  assert.deepEqual(new Set(result.preserved.map(file=>file.replaceAll('\\','/'))),new Set(named.keys()));
   assert(!result.features.blockedByPreservedText);
   assert(result.map.independentPanel);
   assert(result.fileMap['images/unrelated.png']);
@@ -85,6 +85,14 @@ test('a preserved static stylesheet protects its own selectors and resources onl
   assert(!result.fileMap['referenced.png']);
   assert(result.fileMap['independent.png']);
   assert.equal(await fs.readFile(path.join(out,'fixed.css'),'utf8'),retained);
+});
+test('one build checksum buffer handles binary sizes and partial final reads',async t=>{
+  const {root,out}=await fixture(t);
+  const binaries=[Buffer.alloc(0),Buffer.alloc(128*1024+17,0xab),Buffer.from([1,2,3])];
+  await fs.writeFile(path.join(root,'index.html'),'<p>Local binary export</p>');
+  for(const [index,binary] of binaries.entries())await fs.writeFile(path.join(root,index+'.bin'),binary);
+  await build(root,out,passthrough,{css:{},js:{},html:{}});
+  for(const [index,binary] of binaries.entries())assert.deepEqual(await fs.readFile(path.join(out,index+'.bin')),binary);
 });
 test('a preserved HTML page protects entity-encoded references while independent paths move',async t=>{
   const {root,out}=await fixture(t);

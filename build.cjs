@@ -7,7 +7,7 @@ const {analyzeProject}=require('./analysis.cjs');
 const {privateObjectKeys}=require('./flow.cjs');
 const {phpKeys,minifyPHP,phpInstructionSpans,maskPhpInstructions,locationSensitivePHP,obfuscatePhpLocals,obfuscatePhpPrivateMethods,withPhpAnalysis}=require('./php.cjs'),{minifyJSON}=require('./json.cjs'),{minifyCss,whitespaceSelectors,changesWhitespace}=require('./css-fidelity.cjs'),{minifySVG}=require('./svg.cjs');
 const postcss=require('postcss'), valueParser=require('postcss-value-parser');
-const {snapshot,verifySnapshot,digest}=require('./integrity.cjs'),{summarizeFiles}=require('./report.cjs'),{requiresModule,withJavaScriptAnalysis}=require('./script-mode.cjs');
+const {snapshot,verifySnapshot,createDigest}=require('./integrity.cjs'),{summarizeFiles}=require('./report.cjs'),{requiresModule,withJavaScriptAnalysis}=require('./script-mode.cjs');
 function cssUrls(s){const out=[];const ast=postcss.parse(s,{map:false});const read=(value,isImport=false)=>{const v=valueParser(value);v.walk(n=>{if(n.type==='function'&&n.value.toLowerCase()==='url'){const a=n.nodes.filter(x=>x.type!=='space'&&x.type!=='comment');out.push(a.length===1?a[0].value:valueParser.stringify(a));return false;}});if(isImport){const n=v.nodes.find(x=>x.type!=='space'&&x.type!=='comment');if(n?.type==='string')out.push(n.value);}};ast.walkDecls(d=>read(d.value));ast.walkAtRules('import',n=>read(n.params,true));return new Set(out);}
 function canonicalCssUrl(value){
   // Clean-CSS can remove redundant leading ./ segments. Only normalize a
@@ -235,10 +235,12 @@ async function buildProject(root,out,engines,settings,log=()=>{},progress=()=>{}
   const keepPaths=files.filter(f=>keepPath(f.rel)||preservedSet.has(f.rel)).map(f=>f.rel),noMinify=files.filter(f=>skipMinify(f.rel)).map(f=>f.rel),noMinifySet=new Set(noMinify);
   const cross={...cfg,opaqueInputs,excludedPaths:[...excluded,...omitted],keepPaths,recordDependencies:true};const enabled=settings.enabled||{};
   const aliases=new Map(),text=new Map(),snapshots=new Map(),entries=[],opaquePreserved=[];
+  // Source and export checks within a build run sequentially.
+  const checksum=createDigest();
   const unique=new Set();for(const f of files){const n=f.rel.replaceAll('\\','/').toLowerCase();if(unique.has(n))throw Error('Case-insensitive path collision: '+f.rel);unique.add(n);}
   const crypto=require('node:crypto'), hash=b=>crypto.createHash('sha256').update(b).digest('hex');
   for(const f of files){
-    snapshots.set(f.rel,await snapshot(f.f,root));
+    snapshots.set(f.rel,await snapshot(f.f,root,checksum));
     const original=f.rel.replace(/\.min(?=\.(?:css|js|mjs|cjs|html|htm|php)$)/i,'');
     if(cfg.regenerateMinAliases&&!preservedSet.has(f.rel)&&!preservedSet.has(original)&&original!==f.rel&&byRel.has(original)){
       aliases.set(f.rel,original);
@@ -358,13 +360,13 @@ async function buildProject(root,out,engines,settings,log=()=>{},progress=()=>{}
   }
   progress('Checking source integrity');
   // Verify original sources still match what we analyzed before generating any output.
-  for(const f of files)await verifySnapshot(f.f,root,snapshots.get(f.rel));
+  for(const f of files)await verifySnapshot(f.f,root,snapshots.get(f.rel),{checksum});
   progress('Exporting and verifying files');
   await fs.mkdir(out,{recursive:false});
   try{
     for(const f of files){
       const target=asset.map.get(f.rel.replaceAll('\\','/'))||f.rel.replaceAll('\\','/'),dest=path.join(out,target);
-      await verifySnapshot(f.f,root,snapshots.get(f.rel),{full:false});
+      await verifySnapshot(f.f,root,snapshots.get(f.rel),{full:false,checksum});
       await fs.mkdir(path.dirname(dest),{recursive:true});
       const original=aliases.has(f.rel)?undefined:text.get(f.rel);
       const transformed=aliases.has(f.rel)?results.get(aliases.get(f.rel)):results.get(f.rel);
@@ -375,14 +377,14 @@ async function buildProject(root,out,engines,settings,log=()=>{},progress=()=>{}
       const baseline=snapshots.get(f.rel);
       // Verify copies against the original build snapshot, not against a
       // source that could have changed since analysis.
-      const contentChanged=aliases.has(f.rel)?baseline.sha256!==await digest(dest):write&&transformed!==original;
+      const contentChanged=aliases.has(f.rel)?baseline.sha256!==await checksum(dest):write&&transformed!==original;
       if(!write||preservedSet.has(f.rel)){
-        if(outputBytes!==sourceBytes||baseline.sha256!==await digest(dest))throw Error(f.rel+': Copied resource integrity check failed (SHA-256 or size mismatch).');
+        if(outputBytes!==sourceBytes||baseline.sha256!==await checksum(dest))throw Error(f.rel+': Copied resource integrity check failed (SHA-256 or size mismatch).');
       }
-      await verifySnapshot(f.f,root,baseline,{full:false});
+      await verifySnapshot(f.f,root,baseline,{full:false,checksum});
       entries.push({source:f.rel.replaceAll('\\','/'),target,type:f.e.slice(1)||'other',sourceBytes,outputBytes,contentChanged,pathChanged:target!==f.rel.replaceAll('\\','/')});
     }
-    for(const f of files)await verifySnapshot(f.f,root,snapshots.get(f.rel));
+    for(const f of files)await verifySnapshot(f.f,root,snapshots.get(f.rel),{checksum});
   }catch(e){await fs.rm(out,{recursive:true,force:true});throw e;}
 
   return {schemaVersion:1,features:{identifiers:cfg.enableIdentifiers!==false,fileRenaming:cfg.fileRenamingEnabled??Boolean(cfg.autoPrivateAssets||cfg.privateAssets?.length||cfg.privateDirectoryFamilies?.length),blockedByPreservedText:preservedText},layout:cfg.layout||'original',durationMs:Date.now()-started,summary:summarizeFiles(entries),fileDetails:entries,renamed:r.map.size+scopedIdentifiers.length,scopedIdentifiers,skipped:r.skipped,skippedDetails:r.skippedDetails,profile:r.profile,notes,excluded,preserved,omitted,noMinify,keepPaths,aliases:[...aliases],files:files.length,map:Object.fromEntries(r.map),renamedFiles:asset.map.size,fileMap:Object.fromEntries(asset.map),skippedFiles:asset.skipped,resourceDependencies:asset.dependencies||[],analysis:{...analysis.report,dictionaryApplied:autoDictionaryApplied&&!preservedText&&cfg.enableIdentifiers!==false}};
