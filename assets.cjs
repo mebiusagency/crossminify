@@ -90,32 +90,57 @@ function renameAssets(text,paths,options={}){
     familyPlans.set(dir,{target,members,automatic:automatic&&!(layout==='compact'&&configuredFamilies.has(dir))});
     for(const p of members){const next=path.join(target,path.basename(p));if(occupied.has(next.toLowerCase()))throw Error('Directory family path collision: '+next);occupied.add(next.toLowerCase());proposed.set(p,next);familyOf.set(p,dir);}
   }
-  const related=[];
-  if(!serverConfig)for(const pair of derivedPairs(analysis)){
-    const {source,target,consumer}=pair;
-    const members=[source,target],extension=path.extname(source),targetExtension=path.extname(target);
-    const sourceDir=path.dirname(source),targetDir=path.dirname(target),relativeDir=path.relative(sourceDir,targetDir);
-    if(source===target||!/\.(?:png|jpe?g|webp|avif|gif|mp4|webm|ogv|mp3|ogg|wav)$/i.test(extension)||
-      !(types.binary.has(targetExtension.toLowerCase())||custom.has(targetExtension.toLowerCase()))||
-      relativeDir.startsWith('..')||layout==='flat'&&extension.toLowerCase()===targetExtension.toLowerCase())continue;
-    if(members.some(file=>!selected.has(file)||familyOf.has(file)||keptPaths.has(file)||!enabledType(file)||
+  const related=[],relatedGroups=[],sourcesByFile=new Map(),pairGroups=new Map();
+  for(const pair of derivedPairs(analysis)){
+    if(!pairGroups.has(pair.source))pairGroups.set(pair.source,[]);
+    pairGroups.get(pair.source).push(pair);
+    for(const file of [pair.source,pair.target]){
+      if(!sourcesByFile.has(file))sourcesByFile.set(file,new Set());
+      sourcesByFile.get(file).add(pair.source);
+    }
+  }
+  if(!serverConfig)for(const [source,group] of pairGroups){
+    const targets=[...new Set(group.map(pair=>pair.target))],members=[source,...targets];
+    const consumers=new Set(group.map(pair=>pair.consumer)),sourceDir=path.dirname(source);
+    if(targets.includes(source)||!/\.(?:png|jpe?g|webp|avif|gif|mp4|webm|ogv|mp3|ogg|wav)$/i.test(path.extname(source)))continue;
+    if(targets.some(file=>{
+      const extension=path.extname(file).toLowerCase();
+      return !(types.binary.has(extension)||custom.has(extension))||path.relative(sourceDir,path.dirname(file)).startsWith('..');
+    }))continue;
+    const originalStem=path.basename(source,path.extname(source)),tails=new Map(),used=new Set();
+    for(const file of members){
+      const base=path.basename(file).slice(originalStem.length);
+      let suffix=base;
+      if(layout==='flat'){
+        let discriminator=1;
+        const extensionChain=base.replace(/^-[A-Za-z0-9]+/,'');
+        while(used.has(suffix.toLowerCase()))suffix='-'+(discriminator++).toString(36)+extensionChain;
+        used.add(suffix.toLowerCase());
+      }
+      tails.set(file,suffix);
+    }
+    if(members.some(file=>sourcesByFile.get(file).size!==1||!selected.has(file)||familyOf.has(file)||keptPaths.has(file)||!enabledType(file)||
       !file.split('/').every(part=>/^[A-Za-z0-9_][\w.-]*$/.test(part))||/\.min\./i.test(file)||
       ['.br','.gz'].some(suffix=>all.has(file.toLowerCase()+suffix))||
       all.has(file.replace(/(\.[^.]+)$/i,'.min$1').toLowerCase())||
       inferredEdges.some(edge=>edge.target===file&&edge.preserve!==false&&
-        !(edge.kind==='derived-media-url'&&edge.from===consumer))))continue;
+        !(edge.kind==='derived-media-url'&&consumers.has(edge.from)))))continue;
     const dir=layout==='flat'?'.':layout==='compact'?relocateDir(sourceDir):sourceDir;
     let destinations;
     do{
       const stem='f'+(count++).toString(36);
-      destinations=[path.join(dir,stem+extension),path.join(dir,layout==='flat'?'.':relativeDir,stem+targetExtension)];
+      destinations=members.map(file=>path.join(dir,layout==='flat'?'.':path.relative(sourceDir,path.dirname(file)),stem+tails.get(file)));
     }while(destinations.some(file=>occupied.has(file.toLowerCase())));
     for(const [i,file] of members.entries()){
       proposed.set(file,destinations[i]);
       occupied.add(destinations[i].toLowerCase());
       familyOf.set(file,source);
     }
-    related.push(pair);
+    for(const pair of group){
+      const value='/$1'+tails.get(pair.target);
+      related.push({...pair,flatReplacement:value===pair.replacement.value?null:{...pair.replacement,value}});
+    }
+    relatedGroups.push({source,members});
   }
   for(const p of selected){if(familyOf.has(p))continue;if(!enabledType(p)){skip[p]='Asset category path preserved by settings';continue;}if(keptPaths.has(p)||inferredProtected.has(p)){skip[p]=inferredProtected.has(p)?'Path protected by project dependency analysis':dynamicProtected.has(p)?'Path protected by explicit dynamic URL scope':'Path explicitly preserved';continue;}const e=path.extname(p).toLowerCase();if(!all.has(p.toLowerCase())||all.get(p.toLowerCase())!==p||!supported.has(e)||!p.split('/').every(x=>/^[\w.-]+$/.test(x)&&x!=='.'&&x!=='..')||p.split('/').some(x=>x.startsWith('.'))||/^(?:robots\.txt|sitemap\.xml|manifest\.json)$/i.test(path.basename(p))||/\.min\./i.test(p)||all.has(p.toLowerCase()+'.gz')||all.has(p.toLowerCase()+'.br')||all.has(p.replace(/(\.[^.]+)$/i,'.min$1').toLowerCase())){skip[p]='Unsupported, missing, public or paired file';continue;}
     if(layout!=='original'&&(!movable.has(e)&&!movableDictionaries.has(p)||serverConfig)){skip[p]='Relocation is limited to supported assets without local server configuration';continue;}
@@ -146,10 +171,14 @@ function renameAssets(text,paths,options={}){
     if(audit&&map.has(norm(p))&&layout!=='original')a.walkDecls(n=>{if(/(?:image-set|src|image)\s*\(/i.test(n.value))block(p+': unsupported CSS resource function');});
     a.walkDecls(n=>n.value=rewrite(n.value));a.walkAtRules('import',n=>n.params=rewrite(n.params,true));return a.toString();}
   function js(s,p,map,audit){const ast=parseJS(s),changes=[];
+    const rewrittenCompanions=new Set();
     if(layout==='flat')for(const {consumer,source,target,flatReplacement} of related){
       if(consumer===norm(p)&&flatReplacement&&map.has(source)&&map.has(target)){
         const {start,end,value}=flatReplacement;
-        changes.push([start,end,JSON.stringify(value)]);
+        if(!rewrittenCompanions.has(start)){
+          rewrittenCompanions.add(start);
+          changes.push([start,end,JSON.stringify(value)]);
+        }
       }
     }
     const relocating=audit&&layout!=='original'&&map.has(norm(p))&&['.js','.mjs'].includes(path.extname(p).toLowerCase());const bindings=singleUseLocalStrings(ast,walk);let fetchAmbiguous=false,urlAmbiguous=false,requireAmbiguous=false;const parents=new Map();walk(ast,(n,parent)=>{parents.set(n,parent);if(n.type==='Identifier'&&n.name==='fetch'&&!(parent?.type==='CallExpression'&&parent.callee===n))fetchAmbiguous=true;if(n.type==='Identifier'&&n.name==='URL'&&!(parent?.type==='NewExpression'&&parent.callee===n))urlAmbiguous=true;if(n.type==='Identifier'&&n.name==='require'&&!(parent?.type==='CallExpression'&&parent.callee===n))requireAmbiguous=true;});const familyExpression=(n,proof)=>{
@@ -247,8 +276,8 @@ function renameAssets(text,paths,options={}){
       for(const p of plan.members)skip[p]='Unresolved directory family reference';
     }else for(const p of plan.members)map.set(p,proposed.get(p));
   }
-  for(const {source,target} of related){
-    const members=[source,target],stem=path.basename(source,path.extname(source));
+  for(const {source,members} of relatedGroups){
+    const stem=path.basename(source,path.extname(source));
     const residual=new RegExp('(^|[^\\w-])'+esc(stem)+'(?=$|[^\\w-])','i');
     if(!hits.get(source)||globalBlocks.size||members.some(file=>localBlocks.has(file))||residualText.some(s=>residual.test(s))){
       for(const file of members)skip[file]='Unresolved derived media relationship';

@@ -119,6 +119,64 @@ test('a statically proven media companion keeps its relative location and shared
    assert.deepEqual(await fs.readFile(path.join(out,report.fileMap[target])),Buffer.from([1,2,3,4]));
  }
 });
+test('multiple media consumers relocate distinct companions atomically and preserve explicitly kept groups',async t=>{
+ const images=['gallery/north-card.png','gallery/south-card.png'];
+ const companions=['gallery/notes/north-card.bin','gallery/notes/south-card.bin'];
+ const alternate='gallery/alternate/north-card.bin';
+ const listener=(receiver,dir)=>receiver+'.addEventListener("load",()=>{const address=new URL('+receiver+
+   '.currentSrc,document.baseURI);address.pathname=address.pathname.replace(/\\/([^/]+)\\.(png)$/,"/'+dir+'/$1.bin");fetch(address);});';
+ for(const [layout,several,keep] of [
+   ['original',true,false],['compact',true,false],['flat',false,false],['flat',true,false],['flat',true,true]
+ ]){
+   const html='<!doctype html><img id="north" src="'+images[0]+'?preview=yes"><img id="south" src="'+images[1]+
+    '"><script src="logic/cards.js"></script>';
+   const script='const north=document.getElementById("north"),south=document.getElementById("south");'+
+    listener('north','notes')+listener('north',several?'alternate':'notes')+listener('south','notes');
+   const files=new Map([['index.html',html],['logic/cards.js',script]]);
+   const {root,out}=await fixture(t,files,[...images,...companions,alternate]);
+   const report=await build(root,out,require('../engines.cjs'),{...opts,cross:{
+    ...opts.cross,layout,enableIdentifiers:false,keepPaths:keep?[alternate]:[]
+   }});
+   const result=file=>report.fileMap[file]||file;
+   assert.equal(Boolean(report.fileMap[images[0]]),!keep,JSON.stringify(report.skippedFiles));
+   assert.equal(Boolean(report.fileMap[companions[0]]),!keep);
+   assert.equal(Boolean(report.fileMap[alternate]),several&&!keep);
+   assert.notEqual(result(companions[0]),result(alternate));
+   assert(report.fileMap[images[1]]);
+   assert(report.fileMap[companions[1]]);
+   const requests=[];
+   const preview=(source,suffix='')=>({
+    currentSrc:'https://fixture.test/'+result(source)+suffix,addEventListener:(_,run)=>run()
+   });
+   const nodes={north:preview(images[0],'?preview=yes'),south:preview(images[1])};
+   const output=await fs.readFile(path.join(out,result('logic/cards.js')),'utf8');
+   require('node:vm').runInNewContext(output,{
+    URL,document:{baseURI:'https://fixture.test/',getElementById:id=>nodes[id]},fetch:url=>requests.push(url.pathname+url.search)
+   });
+   assert.deepEqual(requests,['/'+result(companions[0])+'?preview=yes',
+    '/'+result(several?alternate:companions[0])+'?preview=yes','/'+result(companions[1])]);
+ }
+});
+test('media paths move only when every page that can observe them proves its consumers',async t=>{
+ const source='gallery/main-card.png',target='gallery/notes/main-card.bin';
+ const template=script=>'<!doctype html><img id="preview" src="/'+source+'"><script src="/'+script+'"></script>';
+ const scene='const preview=document.getElementById("preview");preview.addEventListener("load",()=>{'+
+  'const address=new URL(preview.currentSrc,document.baseURI);'+
+  'address.pathname=address.pathname.replace(/\\/([^/]+)\\.(png)$/,"/notes/$1.bin");fetch(address);});';
+ for(const observe of [false,true]){
+   const files=new Map([
+     ['index.html',template('logic/home.js')],['secondary/index.html',template('logic/secondary.js')],
+     ['logic/home.js',scene],['logic/secondary.js',scene+(observe?'console.log(preview.currentSrc);':'')]
+   ]);
+   const {root,out}=await fixture(t,files,[source,target]);
+   const report=await build(root,out,require('../engines.cjs'),{...opts,cross:{...opts.cross,enableIdentifiers:false}});
+   assert.equal(Boolean(report.fileMap[source]),!observe,JSON.stringify(report.skippedFiles));
+   assert.equal(Boolean(report.fileMap[target]),!observe);
+   if(!observe)for(const page of ['index.html','secondary/index.html']){
+     assert((await fs.readFile(path.join(out,page),'utf8')).includes('/'+report.fileMap[source]));
+   }
+ }
+});
 test('immutable URL prefixes propagate through local modules and named reexports',async t=>{
  const files=new Map([
    ['index.html','<!doctype html><script type="module" src="scripts/start.mjs"></script>'],
@@ -165,6 +223,51 @@ test('parser-ordered classic scripts share immutable URL prefixes across pages',
      const transformed=await fs.readFile(path.join(out,result.fileMap['logic/gallery.js']||'logic/gallery.js'),'utf8');
      assert(transformed.includes('/'+result.fileMap[source]));
      if(process.env.REQUIRE_BROWSER==='1')await browserFetchesFixture(root,out,'gallery.html',source,result.fileMap[source]);
+   }
+ }
+});
+test('modules coordinate immutable imports and bounded prefetch effects across the graph',async t=>{
+ const files=new Map([
+   ['index.html','<!doctype html><script type="module" src="scripts/start.mjs"></script>'],
+   ['scripts/start.mjs','import "./prefetch.mjs";import {root} from "./config.mjs";fetch(root+"first-card.png");'],
+   ['scripts/prefetch.mjs','import {root} from "./config.mjs";fetch(root+"second-card.png");'],
+   ['scripts/config.mjs','export const root="./illustrations/";']
+ ]);
+ const sources=['illustrations/first-card.png','illustrations/second-card.png'];
+ const {root,out}=await fixture(t,files,sources);
+ const report=await build(root,out,require('../engines.cjs'),opts);
+ for(const source of sources)assert(report.fileMap[source],JSON.stringify(report.skippedFiles));
+ const effects=report.analysis.flows.filter(flow=>flow.file!=='scripts/config.mjs');
+ assert.equal(effects.length,2);
+ assert(effects.every(flow=>flow.closed&&flow.provedUrls.some(proof=>proof.kind==='finite-fetch')));
+ if(process.env.REQUIRE_BROWSER==='1')for(const source of sources){
+   await browserFetchesFixture(root,out,'index.html',source,report.fileMap[source]);
+ }
+
+ files.set('scripts/start.mjs','import "./prefetch.mjs";window.fetch=()=>Promise.resolve();');
+ const unsafe=analyzeProject(files,[...files.keys(),...sources]);
+ assert(!unsafe.report.flows.find(flow=>flow.file==='scripts/prefetch.mjs').closed);
+});
+test('parser-ordered classic effects compose writes to a shared URL configuration',async t=>{
+ const element=file=>'<script src="/logic/'+file+'.js"></script>';
+ const ordered=element('defaults')+element('theme')+element('request');
+ const before=element('defaults')+element('request')+element('theme');
+ const image='illustrations/story-card.png',themed='illustrations/theme/story-card.png';
+ for(const [second,override,rename] of [[ordered,'galleryRoot+"theme/";',true],
+  [before,'galleryRoot+"theme/";',false],[ordered,'location.pathname;',false]]){
+   const files=new Map([
+     ['index.html','<!doctype html>'+ordered],
+     ['second.html','<!doctype html>'+second],
+     ['logic/defaults.js','let galleryRoot="/illustrations/";'],
+     ['logic/theme.js','galleryRoot='+override],
+     ['logic/request.js','fetch(galleryRoot+"story-card.png");']
+   ]);
+   const {root,out}=await fixture(t,files,[image,themed]);
+   const result=await build(root,out,require('../engines.cjs'),opts);
+   assert.equal(Boolean(result.fileMap[themed]),rename,JSON.stringify(result.skippedFiles));
+   assert(!result.fileMap[image]);
+   if(rename&&process.env.REQUIRE_BROWSER==='1'){
+     await browserFetchesFixture(root,out,'second.html',themed,result.fileMap[themed]);
    }
  }
 });
@@ -218,6 +321,47 @@ test('PHP partial resources use the requesting page base and keep relative URLs 
    assert(output.includes('href="../home.php"'));
    assert(output.includes('src="preview-card.png"'));
    assert(output.includes('src="/'+report.fileMap[absolute]+'"'));
+ }
+});
+test('bounded PHP include variants contribute nested markup and preserve all request-relative assets',async t=>{
+ const page='pages/index.php',outer='pages/partials/long.php',leaf='pages/partials/blocks/card.php';
+ const files=new Map([
+   [page,'<?php $request = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH);'+
+    '$variant = match ($request) {"/short" => "short", default => "long"}; ?>'+
+    '<!doctype html><body><main><?php require __DIR__ . "/partials/$variant.php"; ?></main>'+
+    '<script src="/logic/show.js"></script></body>'],
+   [outer,'<section><?php require __DIR__ . "/blocks/card.php"; ?></section>'],
+   ['pages/partials/short.php','<div id="briefPanel" data-caption="Brief">Short</div>'],
+   [leaf,'<div id="fullPanel" data-caption="Detail">Long<img src="cover-card.png" alt="Cover"></div>'],
+   ['logic/show.js','const panel=document.getElementById("briefPanel")??document.getElementById("fullPanel");panel.title=panel.dataset.caption;']
+ ]);
+ const resources=['pages/cover-card.png','pages/partials/cover-card.png','pages/partials/blocks/cover-card.png'];
+ const {root,out}=await fixture(t,files,resources);
+ const report=await build(root,out,require('../engines.cjs'),opts);
+ assert(report.map['data-caption'],JSON.stringify(report.analysis.unresolved));
+ assert(report.map.briefPanel);
+ assert(report.map.fullPanel);
+ assert(report.analysis.edges.some(edge=>edge.kind==='php-template-include'&&edge.from===outer&&edge.target===leaf));
+ for(const resource of resources){
+   assert(!report.fileMap[resource]);
+   assert(report.analysis.edges.some(edge=>edge.kind==='php-template-relative-url'&&edge.target===resource));
+ }
+ if(process.env.REQUIRE_PHP==='1')for(const [route,title,id] of [['/short','Short','briefPanel'],['/long','Long','fullPanel']]){
+   const run=cwd=>require('node:child_process').execFileSync('php',
+    ['-r','$_SERVER["REQUEST_URI"]=$argv[1];require $argv[2];',route,page],{cwd,encoding:'utf8'});
+   assert(run(root).includes('>'+title));
+   const result=run(out);
+   assert(result.includes('>'+title));
+   assert(result.includes(report.map[id]));
+ }
+ for(const [file,source] of [
+   [leaf,'<article><?php require $external; ?></article>'],
+   [outer,'<section><?php require __DIR__ . "/long.php"; ?></section>'],
+   [outer,'<section><button><?php require __DIR__ . "/blocks/card.php"; ?></button></section>']
+ ]){
+   const changed=new Map(files).set(file,source);
+   const unsafe=analyzeProject(changed,[...changed.keys(),...resources]);
+   assert(!unsafe.report.flows.find(flow=>flow.file==='logic/show.js').closed);
  }
 });
 test('previously rewritable root-relative literal fetch remains rewritable',async t=>{

@@ -24,11 +24,47 @@ function localPath(from,value){
   const p=path.normalize(bare.startsWith('/')?bare.slice(1):path.join(path.dirname(from),bare));
   return p==='..'||p.startsWith('../')||p==='.'?null:p;
 }
+function partialOperand(source){
+  const match=/^<\?php\s+(?:include|require)(?:_once)?\b\s*([\s\S]+?)\s*;\s*\?>$/i.exec(source);
+  if(!match)return null;
+  const expression=match[1].trim();
+  return expression.startsWith('(')&&expression.endsWith(')')?expression.slice(1,-1).trim():expression;
+}
+function partialSlot(node,root){
+  let container=node.parentNode;
+  while(partialContainers.has(container?.tagName)&&container.tagName!=='body')container=container.parentNode;
+  return Boolean(root&&container===root)||container?.tagName==='body';
+}
+function resolvePhpDisk(file,source,files,get=()=>undefined){
+  const match=/^__DIR__\s*\.\s*(["'])([^"'\\<>;]+)\1$/.exec(source);
+  if(!match||!match[2].startsWith('/'))return null;
+  let values=[match[2]];
+  if(match[1]==='"'){
+    const refs=[...match[2].matchAll(/\$([A-Za-z_][A-Za-z0-9_]*)/g)];
+    if(refs.length>1)return null;
+    if(refs.length){
+      const domain=get(refs[0][1]);
+      if(domain?.kind!=='strings'||!domain.values.every(v=>/^[A-Za-z0-9_-]+$/.test(v)))return null;
+      values=domain.values.map(v=>match[2].replace(refs[0][0],v));
+    }
+  }
+  if(values.some(v=>!/^\/[A-Za-z0-9_./-]+$/.test(v)||v.split('/').includes('..')))return null;
+  const targets=values.map(v=>path.normalize(path.join(path.dirname(file),v.slice(1))));
+  return targets.every(p=>files.has(p))?[...new Set(targets)]:null;
+}
 function staticPhpPartial(source){
-  if(typeof source!=='string'||source.length>256_000||/<\?|<!DOCTYPE/i.test(source))return null;
+  if(typeof source!=='string'||source.length>256_000||/<!DOCTYPE/i.test(source))return null;
+  const expected=new Map();
+  for(const match of source.matchAll(/<\?[\s\S]*?\?>/g)){
+    const operand=partialOperand(match[0]);
+    if(!operand)return null;
+    expected.set(match.index,{operand,end:match.index+match[0].length});
+  }
+  if((source.match(/<\?/g)||[]).length!==expected.size||expected.size>max)return null;
   const errors=[],fragment=require('parse5').parseFragment(source,{sourceCodeLocationInfo:true,onParseError:error=>errors.push(error)});
-  if(errors.length)return null;
-  const open=new Set(),close=new Set(),pending=[fragment];
+  if(errors.some(error=>error.code!=='unexpected-question-mark-instead-of-tag-name'||
+    !expected.has(error.startOffset-1)))return null;
+  const open=new Set(),close=new Set(),pending=[fragment],operands=[];
   while(pending.length){
     const node=pending.pop();
     if(node.tagName){
@@ -37,7 +73,15 @@ function staticPhpPartial(source){
       open.add(location.startTag.startOffset);
       if(location.endTag)close.add(location.endTag.startOffset);
     }
-    if(node.childNodes)pending.push(...node.childNodes);
+    if(node.nodeName==='#comment'){
+      const location=node.sourceCodeLocation,include=expected.get(location?.startOffset);
+      if(include){
+        if(include.end!==location.endOffset||!partialSlot(node,fragment))return null;
+        operands.push(include.operand);
+        expected.delete(location.startOffset);
+      }
+    }
+    if(node.childNodes)for(const child of node.childNodes)pending.push(child);
   }
   const tags=[];
   let valid=true;
@@ -51,7 +95,7 @@ function staticPhpPartial(source){
     tags.push(tag);
   });
   for(const match of source.matchAll(/<\/\s*[A-Za-z]/g))if(!close.delete(match.index))return null;
-  return valid&&!open.size&&!close.size?tags:null;
+  return valid&&!open.size&&!close.size&&!expected.size?{tags,operands}:null;
 }
 function phpProof(file,source,files,all=new Set(files.keys())){
   const vars=new Map(),edges=[],safeUrls=new Set(),tags=[],raw=[],top=new Set(),keyUses=[],partials=new Map(),blocks=[...source.matchAll(/<\?(?!xml\b)[\s\S]*?\?>/gi)];
@@ -61,18 +105,31 @@ function phpProof(file,source,files,all=new Set(files.keys())){
   if((source.match(/<\?(?!xml\b)/gi)||[]).length!==blocks.length)return null;
   scanMarkup(source,t=>tags.push(t),(kind,body,t,offset)=>{if(kind==='php'&&!t&&Number.isInteger(offset))top.add(offset);else if(t&&Number.isInteger(offset))raw.push({kind,body,t,start:offset,end:offset+body.length});});
   const get=n=>vars.get(n),addEdge=(target,kind)=>edges.push({from:file,target,kind});
-  const resolveDisk=s=>{
-    const m=/^__DIR__\s*\.\s*(["'])([^"'\\<>;]+)\1$/.exec(s);if(!m||!m[2].startsWith('/'))return null;
-    let values=[m[2]];
-    if(m[1]==='"'){
-      const refs=[...m[2].matchAll(/\$([A-Za-z_][A-Za-z0-9_]*)/g)];
-      if(refs.length>1)return null;
-      if(refs.length){const d=get(refs[0][1]);if(d?.kind!=='strings'||!d.values.every(v=>/^[A-Za-z0-9_-]+$/.test(v)))return null;values=d.values.map(v=>m[2].replace(refs[0][0],v));}
+  const resolveDisk=s=>resolvePhpDisk(file,s,files,get);
+  const executablePartials=new Set();
+  function collectPartial(target,ancestors){
+    if(target===file||ext(target)!=='.php'||partials.has(target)||partials.size>=max||ancestors.length>=16)return false;
+    const fragment=staticPhpPartial(files.get(target));
+    if(!fragment)return false;
+    partials.set(target,fragment.tags);
+    edges.push({from:ancestors.at(-1),target,kind:'php-template-include'});
+    const bases=[...ancestors,target];
+    // Included markup uses the URL of the requesting page. Every PHP file
+    // in the chain can also be requested directly.
+    for(const tag of fragment.tags)for(const attribute of tag.attrs){
+      if(!partialUrl(tag,attribute)||attribute.value.startsWith('/'))continue;
+      for(const base of bases){
+        const resource=localPath(base,attribute.value);
+        if(all.has(resource))edges.push({from:base,target:resource,kind:'php-template-relative-url'});
+      }
     }
-    if(values.some(v=>!/^\/[A-Za-z0-9_./-]+$/.test(v)||v.split('/').includes('..')))return null;
-    const targets=values.map(v=>path.normalize(path.join(path.dirname(file),v.slice(1))));
-    return targets.every(p=>files.has(p))?[...new Set(targets)]:null;
-  };
+    if(fragment.operands.length)executablePartials.add(target);
+    for(const operand of fragment.operands){
+      const children=resolvePhpDisk(target,operand,files);
+      if(children?.length!==1||!collectPartial(children[0],bases))return false;
+    }
+    return true;
+  }
   const table=s=>{
     const parts=s.split(',').map(x=>x.trim()).filter(Boolean);if(!parts.length||parts.length>max)return null;
     const out=new Map();for(const part of parts){const m=rx('('+atom+'|default)\\s*=>\\s*('+atom+')').exec(part);if(!m)return null;const k=m[1]==='default'?'default':literal(m[1]);if(out.has(k))return null;out.set(k,literal(m[2]));}return out;
@@ -117,11 +174,7 @@ function phpProof(file,source,files,all=new Set(files.keys())){
       const pending=[doc];
       while(pending.length){
         const node=pending.pop(),location=node.sourceCodeLocation;
-        if(node.nodeName==='#comment'&&location&&partialContainers.has(node.parentNode?.tagName)){
-          let container=node.parentNode;
-          while(partialContainers.has(container?.tagName)&&container.tagName!=='body')container=container.parentNode;
-          if(container?.tagName==='body')partialSlots.set(location.startOffset,location.endOffset);
-        }
+        if(node.nodeName==='#comment'&&location&&partialSlot(node))partialSlots.set(location.startOffset,location.endOffset);
         if(node.childNodes)pending.push(...node.childNodes);
       }
     }
@@ -130,25 +183,10 @@ function phpProof(file,source,files,all=new Set(files.keys())){
   for(const block of blocks){const body=block[0],start=block.index,end=start+body.length;
     const tag=tags.find(t=>t.start<=start&&end<=t.end),attr=tag?.attrs.find(a=>a.valueStart!==null&&a.valueStart<=start&&end<=a.valueEnd),rawContext=raw.find(r=>r.start<=start&&end<=r.end);
     if(!tag&&!rawContext&&!top.has(start))return null;
-    const partial=/^<\?php\s+(?:include|require)(?:_once)?\b\s*([\s\S]+?)\s*;\s*\?>$/i.exec(body);
+    const partial=partialOperand(body);
     if(partial&&!tag&&!rawContext){
-      const expression=partial[1].trim(),operand=expression.startsWith('(')&&expression.endsWith(')')?expression.slice(1,-1).trim():expression;
-      const paths=resolveDisk(operand),target=paths?.[0];
-      if(paths?.length!==1||target===file||ext(target)!=='.php'||partials.has(target)||!includesSlot(start,end))return null;
-      const fragment=staticPhpPartial(files.get(target));
-      if(!fragment)return null;
-      partials.set(target,fragment);
-      addEdge(target,'php-template-include');
-      // Relative references in emitted markup use the requesting page as
-      // their base. A partial can also be requested directly from its path.
-      // Preserve both targets until a shared rewrite has been proven.
-      for(const tag of fragment)for(const attribute of tag.attrs){
-        if(!partialUrl(tag,attribute)||attribute.value.startsWith('/'))continue;
-        for(const base of new Set([file,target])){
-          const resource=localPath(base,attribute.value);
-          if(all.has(resource))addEdge(resource,'php-template-relative-url');
-        }
-      }
+      const paths=resolveDisk(partial);
+      if(!paths?.length||!includesSlot(start,end)||!paths.every(target=>collectPartial(target,[file])))return null;
       continue;
     }
     if(start===blocks[0].index&&!source.slice(0,start).trim()&&!tag&&!rawContext&&/^<\?php\s/i.test(body)&&!/^<\?php\s+echo\b/i.test(body)){if(!setup(body))return null;continue;}
@@ -181,7 +219,7 @@ function phpProof(file,source,files,all=new Set(files.keys())){
     for(const v of vals){if(!v||v.startsWith('#'))continue;if(/^https?:\/\//i.test(v)){try{const u=new URL(v);if(/[%\\]/.test(u.pathname)){safe=false;break;}for(const p of all)if(u.pathname.endsWith('/'+p))addEdge(p,'php-url');continue;}catch{safe=false;break;}}const target=localPath(file,v);if(!target||!all.has(target)){safe=false;break;}addEdge(target,'php-url');}
     if(safe)safeUrls.add(a.value);else pathSafe=false;
   }
-  return {edges,keyUses,safeUrls,pathSafe,partials,dictionaryBindings:[...vars].filter(([,d])=>d.kind==='dict').map(([binding,d])=>({binding,files:d.targets,keys:Object.keys(d.values[0]).filter(k=>d.values.every(o=>Object.hasOwn(o,k)))})),uriContexts:uriContexts.length,variables:[...vars].map(([name,d])=>({name,kind:d.kind,values:d.kind==='strings'?d.values.length:d.kind==='dict'?d.values.length:null}))};
+  return {edges,keyUses,safeUrls,pathSafe,partials,executablePartials,dictionaryBindings:[...vars].filter(([,d])=>d.kind==='dict').map(([binding,d])=>({binding,files:d.targets,keys:Object.keys(d.values[0]).filter(k=>d.values.every(o=>Object.hasOwn(o,k)))})),uriContexts:uriContexts.length,variables:[...vars].map(([name,d])=>({name,kind:d.kind,values:d.kind==='strings'?d.values.length:d.kind==='dict'?d.values.length:null}))};
 }
 function visit(n,fn,parent=null){if(!n||typeof n!=='object')return;if(typeof n.type==='string')fn(n,parent);for(const v of Object.values(n)){if(Array.isArray(v))for(const x of v)visit(x,fn,n);else if(v&&typeof v==='object')visit(v,fn,n);}}
 const member=n=>n?.type==='MemberExpression'?(n.computed?n.property.value:n.property.name):undefined;
@@ -285,6 +323,64 @@ function earlierClassicStrings(script,contexts,scripts,helpers){
   }
   return common||new Map();
 }
+function orderedClassicEffects(page,context,scripts,paths){
+  if(context.classicSync.length!==context.scripts.length||context.scripts.length<2||
+    new Set(context.classicSync).size!==context.classicSync.length||!/\.html?$/i.test(page))return null;
+  const states=new Map(),values=new Map(),mutable=new Set();
+  let hasWrite=false,hasRequest=false;
+  const evaluate=node=>staticString(node,0,identifier=>values.get(identifier.name));
+  for(const file of context.classicSync){
+    const ast=scripts.get(file);
+    const before=new Map(values);
+    let writes=false,requests=false;
+    for(const node of ast.body){
+      if(node.type==='EmptyStatement'||node.type==='ExpressionStatement'&&node.directive)continue;
+      if(node.type==='VariableDeclaration'&&['const','let'].includes(node.kind)){
+        for(const entry of node.declarations){
+          const value=evaluate(entry.init);
+          if(!helperName(entry.id)||['undefined','Infinity','NaN'].includes(entry.id.name)||
+            values.has(entry.id.name)||value===undefined)return null;
+          values.set(entry.id.name,value);
+          if(node.kind==='let')mutable.add(entry.id.name);
+        }
+        writes=true;
+        continue;
+      }
+      if(node.type!=='ExpressionStatement')return null;
+      const effect=node.expression;
+      if(effect.type==='AssignmentExpression'&&effect.operator==='='&&effect.left.type==='Identifier'&&mutable.has(effect.left.name)){
+        const value=evaluate(effect.right);
+        if(value===undefined)return null;
+        values.set(effect.left.name,value);
+        writes=true;
+        hasWrite=true;
+        continue;
+      }
+      if(effect.type==='CallExpression'&&!effect.optional&&effect.callee.type==='Identifier'&&effect.callee.name==='fetch'&&
+        effect.arguments.length===1&&paths.has(localPath(page,evaluate(effect.arguments[0])))){
+        requests=true;
+        hasRequest=true;
+        continue;
+      }
+      return null;
+    }
+    // Keep requests separate from mutations so each request uses its entry
+    // state, and never extend that state to callbacks or asynchronous code.
+    if(writes&&requests)return null;
+    states.set(file,requests?before:new Map());
+  }
+  return hasWrite&&hasRequest?states:null;
+}
+function commonClassicState(file,contexts){
+  let common;
+  for(const [,context] of contexts){
+    const state=context.classicEffects?.get(file);
+    if(!state)return null;
+    if(!common)common=new Map(state);
+    else for(const [name,value] of common)if(state.get(name)!==value)common.delete(name);
+  }
+  return common||null;
+}
 function declarationModules(scripts){
   const proofs=new Map();
   function dependency(file,node,stack=new Set()){
@@ -302,24 +398,38 @@ function declarationModules(scripts){
       if(!proof.exports.has(key))return null;
       values.set(specifier.type==='ExportSpecifier'?specifier.exported.name:specifier.local,proof.exports.get(key));
     }
-    return {from:file,target,reference,values};
+    return {from:file,target,reference,values,node,requests:proof.requests};
   }
   function inspect(file,stack){
     if(proofs.has(file))return proofs.get(file);
     const ast=scripts.get(file);
     if(!ast||ast.sourceType!=='module'||stack.has(file)||stack.size>=32)return null;
     const next=new Set([...stack,file]),bindings=new Map(),exports=new Map(),links=[],aliases=[];
+    let requests=false;
+    const fetchShadowed=ast.body.some(node=>node.type==='ImportDeclaration'&&
+      node.specifiers.some(specifier=>specifier.local?.name==='fetch'));
     for(const node of ast.body){
       if(node.type!=='ImportDeclaration'&&!(node.type==='ExportNamedDeclaration'&&node.source))continue;
       const link=dependency(file,node,next);
       if(!link){proofs.set(file,null);return null;}
       links.push(link);
+      requests||=link.requests;
       for(const [name,value] of link.values)(node.type==='ImportDeclaration'?bindings:exports).set(name.name??name,value);
     }
     const stringValue=node=>staticString(node,0,identifier=>bindings.get(identifier.name));
     for(const node of ast.body){
       if(node.type==='ImportDeclaration'||node.type==='ExportNamedDeclaration'&&node.source)continue;
       if(node.type==='ExportNamedDeclaration'&&!node.declaration){aliases.push(...node.specifiers);continue;}
+      const call=node.type==='ExpressionStatement'&&node.expression;
+      if(!fetchShadowed&&call?.type==='CallExpression'&&!call.optional&&call.callee.type==='Identifier'&&
+        call.callee.name==='fetch'&&call.arguments.length===1){
+        const url=stringValue(call.arguments[0]);
+        if(typeof url==='string'&&url&&!/^(?:[a-z][\w+.-]*:|\/\/|[?#])/i.test(url)&&
+          !/[\\%&{}<>\s'"]/.test(url)){
+          requests=true;
+          continue;
+        }
+      }
       const declaration=node.type==='ExportNamedDeclaration'||node.type==='ExportDefaultDeclaration'?node.declaration:node;
       if(declaration.type==='VariableDeclaration'&&declaration.kind==='const'){
         for(const entry of declaration.declarations){
@@ -339,7 +449,7 @@ function declarationModules(scripts){
       if(!bindings.has(alias.local.name)){proofs.set(file,null);return null;}
       exports.set(alias.exported.name,bindings.get(alias.local.name));
     }
-    const result={exports,links};
+    const result={exports,links,requests};
     proofs.set(file,result);
     return result;
   }
@@ -357,11 +467,16 @@ function analyzeProject(text,paths,options={}){
   // Preserve those paths until all consumers can be proven and rewritten.
   const protectedPaths=new Set(edges.map(e=>e.target));
   const includedPartials=new Set([...php.values()].flatMap(proof=>[...proof.partials.keys()]));
+  const executablePartials=new Set([...php.values()].flatMap(proof=>[...proof.executablePartials]));
+  for(const file of executablePartials)if(!php.has(file)){
+    php.set(file,{pathSafe:true,safeUrls:new Set(),partials:new Map(),dictionaryBindings:[],keyUses:[],uriContexts:0,variables:[]});
+  }
+  for(let i=issues.length-1;i>=0;i--)if(issues[i].kind==='unresolved-php'&&executablePartials.has(issues[i].file))issues.splice(i,1);
   const isDocument=p=>['.html','.htm','.php'].includes(ext(p))&&!includedPartials.has(p);
   // Each page gets its own DOM and media domain. A script may be shared by
   // pages in the same directory, but never by pages with incompatible URL bases.
   for(const [p,s] of files)if(isDocument(p)){
-    documents.push(p);documentContexts.set(p,{tags:[],mediaPaths:new Set(),mediaComplete:true,scripts:[],moduleRoots:[],classicSync:[]});
+    documents.push(p);documentContexts.set(p,{tags:[],mediaPaths:new Set(),mediaComplete:true,scripts:[],moduleRoots:[],moduleMembers:new Set(),classicSync:[]});
     if(ext(p)==='.php'&&s.includes('<?')&&!php.get(p)?.pathSafe)closed=false;
     if(ext(p)!=='.php'){
       // An HTML5 tree independently validates source positions, duplicate
@@ -385,7 +500,7 @@ function analyzeProject(text,paths,options={}){
             const type=t.attrs.find(a=>a.name==='type')?.value?.trim().toLowerCase();
             const isModule=type==='module';
             ctx.scripts.push(target);
-            if(isModule)ctx.moduleRoots.push(target);
+            if(isModule){ctx.moduleRoots.push(target);ctx.moduleMembers.add(target);}
             else if(scripts.get(target).body.some(node=>node.type==='ImportDeclaration'||node.type.startsWith('Export')))closed=false;
             else if((!type||['text/javascript','application/javascript'].includes(type))&&
               !t.attrs.some(a=>['async','defer','nomodule','language','blocking','for','event'].includes(a.name))){
@@ -413,25 +528,33 @@ function analyzeProject(text,paths,options={}){
     }
   }
   const modules=declarationModules(scripts);
-  const helperScripts=new Set([...scripts].filter(([file,ast])=>declarationOnlyScript(ast)||modules.inspect(file)).map(([file])=>file));
+  const helperScripts=new Set(),requestModules=new Set();
+  for(const [file,ast] of scripts){
+    if(declarationOnlyScript(ast)){helperScripts.add(file);continue;}
+    const proof=modules.inspect(file);
+    if(proof?.requests)requestModules.add(file);
+    else if(proof)helperScripts.add(file);
+  }
   const safeImports=new Map(),importedStrings=new Map();
   for(const ctx of documentContexts.values())for(const root of ctx.moduleRoots){
-    const proven=safeImports.get(root)||new Set();
-    const strings=importedStrings.get(root)||new Map();
     const visited=new Set([root]);
     function record(link){
       const pending=[link];
       while(pending.length){
-        const {from,target,reference}=pending.pop();
+        const {from,target,reference,node,values}=pending.pop();
         edges.push({from,target,reference,kind:'module-import',preserve:false});
+        if(node.type==='ImportDeclaration'){
+          if(!safeImports.has(from))safeImports.set(from,new Set());
+          safeImports.get(from).add(node);
+          if(!importedStrings.has(from))importedStrings.set(from,new Map());
+          const strings=importedStrings.get(from);
+          for(const [token,value] of values)if(typeof value==='string')strings.set(token,value);
+        }
         if(visited.has(target))continue;
         visited.add(target);
+        ctx.moduleMembers.add(target);
         if(!ctx.scripts.includes(target))ctx.scripts.push(target);
         const proof=modules.inspect(target);
-        for(const node of scripts.get(target).body)if(node.type==='ImportDeclaration'){
-          if(!safeImports.has(target))safeImports.set(target,new Set());
-          safeImports.get(target).add(node);
-        }
         for(const child of proof.links)pending.push(child);
       }
     }
@@ -440,28 +563,35 @@ function analyzeProject(text,paths,options={}){
       const link=modules.dependency(root,node,visited);
       if(!link)continue;
       record(link);
-      proven.add(node);
-      for(const [token,value] of link.values)if(typeof value==='string')strings.set(token,value);
     }
-    safeImports.set(root,proven);
-    importedStrings.set(root,strings);
   }
   const assigned=new Set([...documentContexts.values()].flatMap(d=>d.scripts));
   const unexpectedScripts=[...documentContexts.values()].some(d=>scripts.size&&!d.scripts.length||
     new Set(d.scripts).size!==d.scripts.length);
   if(!documents.length||assigned.size!==scripts.size||unexpectedScripts||tags.length>10000||all.size>10000)closed=false;
-  const derivedRelocation=scripts.size===1&&documents.length===1&&/\.html?$/i.test(documents[0])&&
-    !tags.some(tag=>tag.name==='style'||tag.attrs.some(attribute=>attribute.name==='style'||attribute.name==='srcset')||
-      tag.name==='link'&&tag.attrs.some(attribute=>attribute.name==='rel'&&/\bstylesheet\b/i.test(attribute.value||''))&&
-      !tag.attrs.some(attribute=>attribute.name==='href'&&files.has(localPath(documents[0],attribute.value))))&&
+  if(closed)for(const [file,ctx] of documentContexts)ctx.classicEffects=orderedClassicEffects(file,ctx,scripts,all);
+  const derivedPages=documents.length>0&&[...documentContexts].every(([file,ctx])=>
+    /\.html?$/i.test(file)&&ctx.scripts.length===1&&!ctx.tags.some(tag=>tag.name==='link'&&
+      tag.attrs.some(attribute=>attribute.name==='rel'&&/\bstylesheet\b/i.test(attribute.value||''))&&
+      !tag.attrs.some(attribute=>attribute.name==='href'&&files.has(localPath(file,attribute.value)))))&&
+    !tags.some(tag=>tag.name==='style'||tag.attrs.some(attribute=>attribute.name==='style'||attribute.name==='srcset'))&&
     ![...files].some(([file,source])=>ext(file)==='.css'&&/\[|\\|@import\b/i.test(source));
   for(const [p,ast] of scripts){
     const contexts=[...documentContexts].filter(([,d])=>d.scripts.includes(p)),bases=new Set(contexts.map(([name])=>path.dirname(name)));
     const document=bases.size===1?contexts[0][0]:null,localTags=contexts.flatMap(([,d])=>d.tags).concat(svgTags),mediaPaths=new Set(contexts.flatMap(([,d])=>[...d.mediaPaths]));
     const siblings=[...new Set(contexts.flatMap(([,d])=>d.scripts))].filter(other=>other!==p);
-    const compatible=helperScripts.has(p)||siblings.every(other=>helperScripts.has(other));
-    const classicStrings=closed&&compatible?earlierClassicStrings(p,contexts,scripts,helperScripts):null;
+    const classicState=commonClassicState(p,contexts);
+    const compatible=classicState!==null||helperScripts.has(p)||siblings.every(other=>helperScripts.has(other)||
+      requestModules.has(p)&&requestModules.has(other)&&contexts.every(([,ctx])=>
+        ctx.moduleMembers.has(p)&&(!ctx.scripts.includes(other)||ctx.moduleMembers.has(other))));
+    const classicStrings=classicState||(closed&&compatible?earlierClassicStrings(p,contexts,scripts,helperScripts):null);
+    const derivedRelocation=derivedPages&&contexts.length===1;
     let f;try{f=analyzeScript(ast,p,{closed:closed&&compatible,document,tags:localTags,paths:all,mediaPaths,mediaComplete:contexts.every(([,d])=>d.mediaComplete),otherText:siblings.map(other=>files.get(other)),safeImports:safeImports.get(p),importedStrings:importedStrings.get(p),classicStrings,derivedRelocation});}catch{issues.push({file:p,kind:'flow-analysis-fallback'});continue;}flows.set(p,f);edges.push(...f.edges);for(const target of f.protectedPaths)protectedPaths.add(target);
+  }
+  // Every script loaded by the pages must prove its references to media
+  // paths before a pair can move, including consumers on another page.
+  if(flows.size!==scripts.size||[...flows.values()].some(flow=>!flow.derivedRelocationClosed)){
+    for(const flow of flows.values())for(const proof of flow.proofs.values())if(proof.derivedPairs?.length)proof.derivedPairs=[];
   }
   const rewriteableAssetAttributes=new Set();
   // For now require one closed consumer. A multi-script project may share

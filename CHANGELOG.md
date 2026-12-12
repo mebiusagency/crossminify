@@ -34,6 +34,10 @@
 - Index JavaScript binding and observable name lookups to reduce repeated flow analysis work.
 - Preserve significant HTML whitespace when the analyzer detects computed CSSOM writes that can change its rendering.
 - Relocate a proven media companion when the page also has unrelated images.
+- Analyze finite PHP include variants and nested local markup partials while preserving request-relative resources.
+- Relocate groups of media companions with multiple compatible consumers across HTML pages.
+- Coordinate bounded top-level fetch calls in compatible local module graphs.
+- Resolve shared string updates in parser-ordered classic scripts before bounded top-level fetches.
 
 - Isolate lexical cross-script checks to scripts sharing a document context; retain conservative handling of shared scripts and ambiguous markup. Update the SVG export regression to assert the exact new path spelling and equivalent path tokens.
 

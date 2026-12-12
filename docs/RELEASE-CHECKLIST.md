@@ -25,7 +25,7 @@
 
 ## Remaining analysis work
 
-- Propagate values and side-effect evidence through general local module graphs and interacting classic scripts. Declaration-only module chains, named reexports, and bounded immutable strings shared by parser-ordered classic scripts have coverage.
-- Extend atomic relocation to related runtime basenames across multiple media sources and consumers. Finite conditional URLs, complete finite fetch directories and a bounded one-media-and-companion relationship have coverage in all layouts.
-- Extend automatic dictionary analysis across interacting readers and PHP templates. Static markup partials with bounded links and images, independent readers of matching JSON files and scoped PHP arrays have coverage. Public, observable and unresolved boundaries remain preserved.
+- Extend side-effect analysis to callbacks, asynchronous mutations, and mutable module exports. Local graphs with bounded top-level fetches, named reexports, and ordered classic scripts that share bounded string configuration have coverage.
+- Extend atomic media relocation to interacting scripts. Multiple consumers and distinct companions per source have coverage across HTML pages with independently proven scripts.
+- Extend automatic dictionary analysis across interacting readers and PHP templates. Finite root include variants, nested literal includes, independent readers of matching JSON files and scoped PHP arrays have coverage. Public, observable and unresolved boundaries remain preserved.
 - Expand fidelity coverage for dynamically assigned text styles, numeric and layout combinations, and authored SVG commands outside the exact compactor's grammar. Repeat the CPU, memory and compression measurements against the baseline using the same profile.

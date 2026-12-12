@@ -6,11 +6,16 @@ const os = require('node:os');
 const path = require('node:path');
 const {performance} = require('node:perf_hooks');
 const {brotliCompressSync, gzipSync} = require('node:zlib');
+const {createReadStream} = require('node:fs');
 
 const webText = /^(html?|php|css|[mc]?js|json|svg)$/;
 const empty = () => ({raw: 0, gzip: 0, brotli: 0});
 const median = values => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
-const hash = data => createHash('sha256').update(data).digest('hex');
+async function digest(file) {
+  const hash = createHash('sha256');
+  for await (const chunk of createReadStream(file)) hash.update(chunk);
+  return hash.digest('hex');
+}
 
 function measureBytes(total, data) {
   total.raw += data.length;
@@ -42,11 +47,11 @@ async function main() {
       runs.push({elapsedMs, cpuMs: (cpu.user + cpu.system) / 1000, peakRssKiB: process.resourceUsage().maxRSS});
       const manifest = [], sources = [];
       for (const entry of report.fileDetails) {
-        const [before, after] = await Promise.all([
-          fs.readFile(path.join(source, entry.source)),
-          fs.readFile(path.join(output, entry.target))
+        // Stream large binaries so integrity checks do not inflate subsequent RSS samples.
+        const [beforeHash, afterHash] = await Promise.all([
+          digest(path.join(source, entry.source)),
+          digest(path.join(output, entry.target))
         ]);
-        const beforeHash = hash(before), afterHash = hash(after);
         sources.push([entry.source, beforeHash]);
         manifest.push([entry.target, afterHash]);
         if (!webText.test(entry.type)) {
