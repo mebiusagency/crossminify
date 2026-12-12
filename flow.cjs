@@ -365,6 +365,23 @@ function analyzeScript(ast,file,context){
   const mediaTargets=new Set(context.mediaPaths);let mediaClosed=closed&&!!context.document&&context.mediaComplete&&!active.some(n=>n.type==='CallExpression'&&globalMember(n.callee,'document','createElement')&&(!literal(n.arguments[0])||['img','video','audio','source'].includes(literal(n.arguments[0]).toLowerCase())));
   for(const n of urlSinks){const k=member(n.left);if(k==='href'||k==='data'||k==='xlink:href')continue;const receiver=value(n.left.object),v=value(n.right);if(receiver?.kind!=='dom'||v?.kind!=='strings'){mediaClosed=false;continue;}const t=targetsFor(v.values.flatMap(x=>k==='srcset'?x.split(',').map(p=>p.trim().split(/\s+/,1)[0]):[x]));if(!t){mediaClosed=false;continue;}for(const p of t)mediaTargets.add(p);}
   if(allWrites.some(w=>['src','srcset','poster'].includes(w.k)&&!urlSinks.includes(w.n)))mediaClosed=false;
+  function unobservedFetch(call,receiver){
+    const statement=parents.get(call);
+    if(statement?.type==='ExpressionStatement')return true;
+    if(statement?.type!=='ReturnStatement')return false;
+    // The browser ignores a load listener's return value. A function that
+    // escapes or has another caller can expose Response.url and must keep it.
+    const handler=L.nearest(statement,node=>functions.has(node.type));
+    let callback=handler;
+    if(handler?.type==='FunctionDeclaration'){
+      const binding=functionBinding(handler);
+      if(binding?.refs.length!==1||externalUse(binding)||namedAccess(binding)||exported(handler))return false;
+      callback=binding.refs[0];
+    }else if(!functions.has(handler?.type))return false;
+    const registration=parents.get(callback),callee=registration?.callee;
+    return registration?.type==='CallExpression'&&!registration.optional&&registration.arguments[1]===callback&&
+      member(callee)==='addEventListener'&&!callee.optional&&resolve(callee.object)===receiver&&literal(registration.arguments[0])==='load';
+  }
   function derivedURL(n){
     const b=resolve(n);if(b?.kind!=='const'||b.written||externalUse(b)||!mediaClosed)return null;
     const init=b.init;if(init?.type!=='NewExpression'||!builtin(init.callee,'URL')||value(init.arguments[0])?.kind!=='media-url'||!globalMember(init.arguments[1],'document','baseURI'))return null;
@@ -408,19 +425,15 @@ function analyzeScript(ast,file,context){
     const media=value(read?.object);
     if(read?.type!=='MemberExpression'||read.computed||member(read)!=='currentSrc'||!receiver||
       media?.kind!=='dom'||media.tags.length!==1||b.refs.length!==3||fetchCall.arguments.length!==1||
-      parents.get(fetchCall)?.type!=='ExpressionStatement')return result;
+      !unobservedFetch(fetchCall,receiver))return result;
     const [tag]=media.tags;
     if(tag.name!=='img'&&tagAttr(tag,'srcset'))return result;
     const transfers=[],urls=[];
-    const pictureSources=tag.name==='img'?context.pictureSources?.get(tag.start):undefined;
+    const pictureSources=context.pictureSources?.get(tag);
     if(pictureSources===null)return result;
-    for(const srcset of pictureSources||[]){
-      const values=sourceList(srcset,'srcset');
-      if(!values)return result;
-      urls.push(...values);
-    }
-    for(const key of ['src','srcset']){
-      const input=tagAttr(tag,key);
+    const sourceTags=new Set(pictureSources||[]);
+    for(const element of [tag,...sourceTags])for(const key of element===tag?['src','srcset']:['srcset']){
+      const input=tagAttr(element,key);
       if(input){
         const values=sourceList(input,key);
         if(!values)return result;
@@ -428,10 +441,13 @@ function analyzeScript(ast,file,context){
       }
     }
     for(const sink of urlSinks){
-      if(resolve(sink.left.object)!==receiver)continue;
+      const binding=resolve(sink.left.object),domain=value(sink.left.object);
+      const sources=domain?.kind==='dom'?domain.tags.filter(element=>sourceTags.has(element)):[];
+      if(binding!==receiver&&!sources.length)continue;
       const key=member(sink.left),attribute=datasetName(sink.right);
-      if(sink.operator!=='='||!['src','srcset'].includes(key)||!attribute||(key==='srcset')!==attribute.endsWith('srcset')||
-        resolve(sink.right.object.object)!==receiver||attrWrites.has(attribute))return result;
+      if(!binding||sources.length>0&&(domain.tags.length!==1||key!=='srcset')||
+        sink.operator!=='='||!['src','srcset'].includes(key)||!attribute||(key==='srcset')!==attribute.endsWith('srcset')||
+        resolve(sink.right.object.object)!==binding||attrWrites.has(attribute))return result;
       const input=value(sink.right);
       if(input?.kind!=='strings')return result;
       for(const entry of input.values){
@@ -439,7 +455,7 @@ function analyzeScript(ast,file,context){
         if(!values)return result;
         urls.push(...values);
       }
-      transfers.push({sink,attribute});
+      transfers.push({sink,attribute,binding});
     }
     const selected=new Set();
     for(const url of urls){
@@ -464,6 +480,7 @@ function analyzeScript(ast,file,context){
       for(const node of relocation.allowed)allowed.add(node);
       if(!receivers.has(relocation.receiver))receivers.set(relocation.receiver,new Set());
       receivers.get(relocation.receiver).add(relocation.read);
+      for(const {binding} of relocation.transfers)if(!receivers.has(binding))receivers.set(binding,new Set());
     }
     for(const [binding,reads] of receivers)if(binding.refs.some(ref=>{
       const owner=parents.get(ref),call=parents.get(owner);

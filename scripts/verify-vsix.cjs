@@ -2,6 +2,8 @@
 const {createRequire}=require('node:module');
 const {promisify}=require('node:util');
 const assert=require('node:assert/strict');
+const {readFile}=require('node:fs/promises');
+const {join}=require('node:path');
 const {SaxesParser}=require('saxes');
 // VSCE already uses this ZIP reader. The development lock pins its version.
 const zipReader=createRequire(require.resolve('@vscode/vsce/package.json'))('yauzl');
@@ -20,7 +22,8 @@ const projectFiles=[
   'extension/script-mode.cjs','extension/settings.cjs','extension/static-paths.cjs','extension/svg.cjs',
   'extension/third-party-notices.md'
 ];
-const allowed=new Set([...projectFiles,'extension/license','extension/license.md']);
+const distributionLicenses=['extension/license','extension/license.md','extension/license.txt'];
+const allowed=new Set([...projectFiles,...distributionLicenses]);
 const required=new Set(projectFiles);
 
 function packageRoot(file){
@@ -36,9 +39,16 @@ async function entryText(archive,entry){
   for await(const chunk of stream)chunks.push(chunk);
   return Buffer.concat(chunks).toString('utf8');
 }
-async function verify(file){
+async function verify(file,target,mode){
+  let releaseLicense;
+  if(mode==='--release'){
+    assert(extension.license&&extension.license!=='UNLICENSED','Distribution license has not been set');
+    assert.match(extension.crossminifyRevision,/^[0-9a-f]{40}$/);
+    releaseLicense=await readFile(join(__dirname,'..','LICENSE'),'utf8');
+    assert(releaseLicense.trim(),'Distribution license is empty');
+  }else assert.equal(mode,undefined,'Unrecognized VSIX check mode');
   const archive=await openZip(file,{lazyEntries:true,strictFileNames:true});
-  const names=new Set(),manifests=new Set(),licenses=new Set();
+  const names=new Set(),manifests=new Set(),licenses=new Set();let matchedReleaseLicense=false;
   await new Promise((resolve,reject)=>{
     archive.on('error',reject);
     archive.on('end',resolve);
@@ -60,18 +70,22 @@ async function verify(file){
           assert.equal(identity.Id,extension.name);
           assert.equal(identity.Publisher,extension.publisher);
           assert.equal(identity.Version,extension.version);
+          if(target)assert.equal(identity.TargetPlatform,target);
         }else if(name==='extension/package.json'){
           const actual=JSON.parse(await entryText(archive,entry)),expected=packages[''];
           assert.equal(actual.name,expected.name);
           assert.equal(actual.version,expected.version);
           assert.equal(actual.publisher,extension.publisher);
           assert.deepEqual(actual.author,extension.author);
+          assert.equal(actual.license,extension.license);
           assert.deepEqual(actual.dependencies,expected.dependencies);
           const revision=extension.crossminifyRevision;
           if(revision){
             assert.match(revision,/^[0-9a-f]{40}$/);
             assert.equal(actual.crossminifyRevision,revision);
           }
+        }else if(releaseLicense&&distributionLicenses.includes(name)){
+          matchedReleaseLicense||=(await entryText(archive,entry))===releaseLicense;
         }else if(name==='extension/third-party-notices.md'){
           const notices=await entryText(archive,entry);
           assert.match(notices,/The ISC License\s+Copyright \(c\) Contributors/);
@@ -95,6 +109,7 @@ async function verify(file){
     });
     archive.readEntry();
   });
+  if(releaseLicense)assert(matchedReleaseLicense,'VSIX must include the approved distribution license');
   for(const name of required)assert(names.has(name),'Missing extension file: '+name);
   for(const [name,dependency] of dependencies)if(!dependency.optional){
     assert(manifests.has(name),'Missing production dependency: '+name);
@@ -103,4 +118,4 @@ async function verify(file){
   console.log('Verified '+names.size+' VSIX entries and '+manifests.size+' locked production package versions and notices.');
 }
 
-verify(process.argv[2]).catch(error=>{console.error(error.message);process.exitCode=1;});
+verify(...process.argv.slice(2)).catch(error=>{console.error(error.message);process.exitCode=1;});

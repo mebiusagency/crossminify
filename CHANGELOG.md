@@ -40,6 +40,8 @@
 - Assemble non-overlapping source edits in one pass to reduce repeated copying during project analysis.
 - Relocate static responsive picture sources and their fallback together with proven binary companions.
 - Verify the MEBIUS Agency publisher identity in the VSIX manifest and extension metadata.
+- Relocate picture sources loaded from the source element's own `data-srcset` with their proven binary companions.
+- Use the installed VSIX tests to qualify all four exact platform packages for an approved Marketplace release.
 - Coordinate bounded top-level fetch calls in compatible local module graphs.
 - Resolve shared string updates in parser-ordered classic scripts before bounded top-level fetches.
 - Obfuscate proven private object keys and eligible lexical constants in an isolated external script.

@@ -6,6 +6,11 @@ on:
     branches: [main, autonomous-engine, release-preparation, 'release/**']
   pull_request:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      release:
+        type: boolean
+        default: false
 permissions:
   contents: read
 # Superseded commits must not occupy scarce runners for the same PR/branch.
@@ -116,11 +121,27 @@ jobs:
           echo "target=$target" >> "$GITHUB_OUTPUT"
       - name: Package native platform dependencies
         shell: bash
+        env:
+          RELEASE: ${{ inputs.release }}
         run: |
+          license_options=(--skip-license)
+          if [[ "$RELEASE" == 'true' ]]; then
+            test -s LICENSE
+            license_options=()
+          fi
           npm pkg set "crossminifyRevision=$(git rev-parse HEAD)"
-          npm run package -- --skip-license --target ${{ steps.platform.outputs.target }} --out crossminify-test-${{ steps.platform.outputs.target }}.vsix
+          npm run package -- "${license_options[@]}" --target ${{ steps.platform.outputs.target }} --out crossminify-test-${{ steps.platform.outputs.target }}.vsix
       - name: Verify packaged files and dependency versions
-        run: node scripts/verify-vsix.cjs crossminify-test-${{ steps.platform.outputs.target }}.vsix
+        shell: bash
+        env:
+          RELEASE: ${{ inputs.release }}
+        run: |
+          target=${{ steps.platform.outputs.target }}
+          args=("crossminify-test-$target.vsix" "$target")
+          if [[ "$RELEASE" == 'true' ]]; then
+            args+=(--release)
+          fi
+          node scripts/verify-vsix.cjs "${args[@]}"
       - name: Smoke test installed standalone VSIX (Linux)
         if: runner.os == 'Linux'
         run: xvfb-run -a node scripts/vscode-smoke.cjs crossminify-test-${{ steps.platform.outputs.target }}.vsix

@@ -496,7 +496,7 @@ function analyzeProject(text,paths,options={}){
               if(child.tagName==='img')images.push(offset);
               if(!images.length&&child.tagName==='source'){
                 const srcset=child.attrs.find(a=>a.name==='srcset');
-                if(srcset)sources.push([offset,srcset.value]);
+                sources.push([offset,srcset?.value]);
               }
             }
             for(const image of images)ctx.pictureSources.set(image,images.length===1?sources:null);
@@ -508,7 +508,7 @@ function analyzeProject(text,paths,options={}){
           if(t.name==='source')sourceSets.set(t.start,t.attrs.find(a=>a.name==='srcset')?.value);
         });
         for(const [image,sources] of ctx.pictureSources){
-          ctx.pictureSources.set(image,sources?.every(([start,value])=>sourceSets.get(start)===value)?sources.map(([,value])=>value):null);
+          ctx.pictureSources.set(image,sources?.every(([start,value])=>sourceSets.has(start)&&sourceSets.get(start)===value)?sources.map(([start])=>start):null);
         }
         if(unsafe){closed=false;issues.push({file:p,kind:'html-tree-uncertainty'});}
       }catch{closed=false;issues.push({file:p,kind:'html-tree-fallback'});}
@@ -516,8 +516,10 @@ function analyzeProject(text,paths,options={}){
   }
   for(const [p,s] of files)if(isDocument(p)||ext(p)==='.svg'){
     const ctx=documentContexts.get(p);
+    const pictureTags=ctx?.pictureSources.size?new Map():null;
     scanMarkup(s,t=>{
       tags.push(t);if(ctx)ctx.tags.push(t);else svgTags.push(t);
+      if(pictureTags&&['img','source'].includes(t.name))pictureTags.set(t.start,t);
       if(['base','iframe','object','embed','template','noscript'].includes(t.name)||t.dynamicOther||t.dynamic&&!php.has(p)||t.attrs.some(a=>/^on/i.test(a.name)||/^(?:javascript|vbscript):/i.test((a.value||'').trim())))closed=false;
       if(t.name==='script'){
         const src=t.attrs.find(a=>a.name==='src');if(src){
@@ -541,6 +543,9 @@ function analyzeProject(text,paths,options={}){
         if(!assetAttributes.has(a.name)||!a.value||a.value.includes('<?'))continue;const values=a.name.endsWith('srcset')?a.value.split(',').map(x=>x.trim().split(/\s+/,1)[0]):[a.value];for(const v of values){const target=localPath(p,v);if(target&&all.has(target)){protectedPaths.add(target);edges.push({from:p,target,kind:'dataset-url',attribute:a.name});}}
       }
     },(kind,body,t)=>{if(kind==='script'&&body.trim()&&!t.attrs.some(a=>a.name==='src')&&!t.attrs.some(a=>a.name==='type'&&/^(?:application\/(?:ld\+)?json)$/i.test(a.value||'')))closed=false;});
+    if(pictureTags)ctx.pictureSources=new Map([...ctx.pictureSources].map(([image,sources])=>[
+      pictureTags.get(image),sources?.map(start=>pictureTags.get(start))??null
+    ]));
   }
   for(const [p,context] of documentContexts)for(const fragment of php.get(p)?.partials.values()||[]){
     context.tags.push(...fragment);
@@ -629,8 +634,10 @@ function analyzeProject(text,paths,options={}){
   const rewriteableAssetAttributes=new Set();
   // For now require one closed consumer. A multi-script project may share
   // data attribute names with a different value contract on another page.
-  if(closed&&scripts.size===1&&flows.size===1){const [consumer,flow]=flows.entries().next().value;
+  const assetConsumers=[...flows].filter(([file])=>!isolatedModuleHelpers.has(file));
+  if(closed&&flows.size===scripts.size&&assetConsumers.length===1){const [consumer,flow]=assetConsumers[0];
     for(const attr of flow.rewriteableDataset||[]){
+      if(scripts.size!==1&&!flow.derivedDataset?.has(attr))continue;
       // Attribute-value selectors and unknown occurrences can observe the
       // original path spelling; presence-only selectors do not.
       const selectorPattern=new RegExp('\\[\\s*'+attr+'\\s*[~|^$*]?=','i');
