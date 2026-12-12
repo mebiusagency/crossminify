@@ -16,13 +16,18 @@ async function main(vsix){
   let app,browser;
   try{
     const user=path.join(root,'user'),extensions=path.join(root,'extensions'),workspace=path.join(root,'workspace');
-    await fs.mkdir(workspace);
+    const harness=path.join(root,'harness'),request=path.join(root,'setting-request');
+    await Promise.all([fs.mkdir(workspace),fs.mkdir(harness)]);
+    await fs.writeFile(path.join(harness,'package.json'),JSON.stringify({name:'crossminify-settings-test',publisher:'local-test',version:'0.0.1',engines:{vscode:'^1.101.0'}}));
     const executablePath=await downloadAndUnzipVSCode(process.env.CROSSMINIFY_VSCODE_VERSION||'stable');
     const [cli,...args]=resolveCliArgsFromVSCodeExecutablePath(executablePath);
     const install=spawnSync(cli,[...args,'--user-data-dir',user,'--extensions-dir',extensions,'--install-extension',path.resolve(vsix),'--force'],{stdio:'inherit',shell:process.platform==='win32'});
     assert.equal(install.status,0,'Native extension installation failed');
     app=spawn(executablePath,[workspace,'--user-data-dir',user,'--extensions-dir',extensions,'--remote-debugging-port=0',
-      '--disable-workspace-trust','--disable-gpu','--no-sandbox','--skip-welcome','--skip-release-notes'],{stdio:['ignore','ignore','pipe']});
+      '--extensionDevelopmentPath='+harness,'--extensionTestsPath='+__filename,
+      '--disable-workspace-trust','--disable-gpu','--no-sandbox','--skip-welcome','--skip-release-notes'],{
+      stdio:['ignore','ignore','pipe'],env:{...process.env,CROSSMINIFY_SETTINGS_TEST_REQUEST:request}
+    });
     const endpoint=await new Promise((resolve,reject)=>{
       const finish=(error,address)=>{
         clearTimeout(timer);clearInterval(poll);
@@ -56,22 +61,11 @@ async function main(vsix){
       }
     }
     await window.locator('.monaco-workbench').waitFor({timeout:15000});
-    await window.keyboard.press('Control+,');
-    const search=window.locator('.settings-editor .settings-header .search-container').first();
-    const searchEditor=search.locator('.monaco-editor').first();
     async function findSetting(id){
-      await searchEditor.click({position:{x:8,y:8},timeout:15000});
-      // Recent Monaco editors use EditContext with a read-only IME textarea.
-      await window.keyboard.press('Escape');
-      await window.keyboard.press('Control+a');
-      await window.keyboard.press('Backspace');
-      await window.keyboard.insertText('@id:'+id);
+      await fs.writeFile(request+'.tmp',id);
+      await fs.rename(request+'.tmp',request);
       const setting=window.locator('.settings-editor [data-key="'+id+'"]').first();
-      try{await setting.waitFor({timeout:15000});}
-      catch(error){
-        const query=await searchEditor.locator('.view-lines').innerText();
-        throw new Error(`Setting ${id} did not render for query ${JSON.stringify(query.trim())}`,{cause:error});
-      }
+      await setting.waitFor({timeout:20000});
       return setting;
     }
     for(const group of configuration)for(const [id,schema] of Object.entries(group.properties)){
@@ -124,4 +118,21 @@ async function main(vsix){
     await fs.rm(root,{recursive:true,force:true,maxRetries:5,retryDelay:200});
   }
 }
-main(process.argv[2]).catch(error=>{console.error(error);process.exitCode=1;});
+
+// Navigate via VS Code commands in the extension test host. The renderer probe
+// still reads and edits the real controls of the separately installed VSIX.
+async function run(){
+  const vscode=require('vscode'),request=process.env.CROSSMINIFY_SETTINGS_TEST_REQUEST;
+  assert(request,'Missing native settings test request path');
+  for(;;){
+    const id=await fs.readFile(request,'utf8').catch(error=>{
+      if(error.code==='ENOENT')return null;
+      throw error;
+    });
+    if(id===null){await delay(40);continue;}
+    await fs.rm(request);
+    await vscode.commands.executeCommand('workbench.action.openSettings','@id:'+id);
+  }
+}
+module.exports={run};
+if(require.main===module)main(process.argv[2]).catch(error=>{console.error(error);process.exitCode=1;});
