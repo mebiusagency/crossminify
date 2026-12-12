@@ -69,17 +69,17 @@ async function main(vsix){
       return setting;
     }
     for(const group of configuration)for(const [id,schema] of Object.entries(group.properties)){
-      const setting=await findSetting(id),control=setting.locator('.setting-item-control');
-      await control.waitFor({timeout:15000});
-      const options={state:'attached',timeout:15000};
+      const setting=await findSetting(id),options={timeout:15000};
       if(schema.type==='boolean'){
-        await control.locator('input[type="checkbox"], [role="checkbox"], .monaco-checkbox').first().waitFor(options);
+        const checkbox=setting.locator('.setting-item-bool-control .setting-value-checkbox');
+        await checkbox.waitFor(options);
+        assert.equal(await checkbox.getAttribute('aria-checked'),String(schema.default),id+' default');
       }else if(schema.enum){
-        await control.locator('select, .monaco-select-box').first().waitFor(options);
+        await setting.locator('.setting-item-control :is(select, .monaco-select-box)').first().waitFor({...options,state:'attached'});
       }else if(schema.type==='array'){
-        await setting.getByRole('button',{name:'Add Item',exact:true}).waitFor();
+        await setting.getByRole('button',{name:'Add Item',exact:true}).waitFor(options);
       }else if(schema.type==='object'){
-        await setting.getByText('Edit in settings.json',{exact:true}).first().waitFor();
+        await setting.getByText('Edit in settings.json',{exact:true}).first().waitFor(options);
       }
       const description=setting.locator('.setting-item-description').first();
       assert((await description.innerText()).trim(),id+' needs a visible description');
