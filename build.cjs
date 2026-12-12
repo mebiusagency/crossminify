@@ -9,7 +9,7 @@ const {compileEmbeddedConstants,projectGlobals,withCompileConstants}=require('./
 const {phpKeys,minifyPHP,phpInstructionSpans,maskPhpInstructions,locationSensitivePHP,obfuscatePhpLocals,obfuscatePhpPrivateMethods,withPhpAnalysis}=require('./php.cjs'),{minifyJSON,rewriteStructuredData}=require('./json.cjs'),{minifyCss,whitespaceSelectors,changesWhitespace}=require('./css-fidelity.cjs'),{minifySVG}=require('./svg.cjs');
 const postcss=require('postcss'), valueParser=require('postcss-value-parser');
 const {snapshot,verifySnapshot,createDigest}=require('./integrity.cjs'),{describeFile,summarizeFiles}=require('./report.cjs'),{requiresModule,withJavaScriptAnalysis,releaseJavaScriptAnalysis}=require('./script-mode.cjs');
-function cssUrls(s){const out=[];const ast=postcss.parse(s,{map:false});const read=(value,isImport=false)=>{const v=valueParser(value);v.walk(n=>{if(n.type==='function'&&n.value.toLowerCase()==='url'){const a=n.nodes.filter(x=>x.type!=='space'&&x.type!=='comment');out.push(a.length===1?a[0].value:valueParser.stringify(a));return false;}});if(isImport){const n=v.nodes.find(x=>x.type!=='space'&&x.type!=='comment');if(n?.type==='string')out.push(n.value);}};ast.walkDecls(d=>read(d.value));ast.walkAtRules('import',n=>read(n.params,true));return new Set(out);}
+function cssUrls(source){const out=[];const ast=typeof source==='string'?postcss.parse(source,{map:false}):source;const read=(value,isImport=false)=>{const v=valueParser(value);v.walk(n=>{if(n.type==='function'&&n.value.toLowerCase()==='url'){const a=n.nodes.filter(x=>x.type!=='space'&&x.type!=='comment');out.push(a.length===1?a[0].value:valueParser.stringify(a));return false;}});if(isImport){const n=v.nodes.find(x=>x.type!=='space'&&x.type!=='comment');if(n?.type==='string')out.push(n.value);}};ast.walkDecls(d=>read(d.value));ast.walkAtRules('import',n=>read(n.params,true));return new Set(out);}
 function canonicalCssUrl(value){
   // Clean-CSS can remove redundant leading ./ segments. Only normalize a
   // simple local path; schemes, escaped paths, queries and fragments must
@@ -27,6 +27,11 @@ const sensitiveName=/^(?:(?:secrets?|credentials?|private[-_]?key|service[-_]?ac
 const sensitiveExtension=/\.(?:key|pem|pfx|p12|jks|keystore|kdbx)$/i;
 const serverFile=/^(?:\.htaccess|web\.config)$/i;
 const suffix=p=>path.extname(p).toLowerCase();
+const incompleteExport='.crossminify-incomplete';
+const inside=(root,file)=>{
+  const relative=path.relative(root,file);
+  return relative!==''&&relative!=='..'&&!relative.startsWith('..'+path.sep)&&!path.isAbsolute(relative);
+};
 const copy=v=>JSON.parse(JSON.stringify(v??{}));
 function substitute(v,root){if(typeof v==='string')return v.replaceAll('${workspaceRoot}',root).replaceAll('${workspaceFolder}',root);if(Array.isArray(v))return v.map(x=>substitute(x,root));if(v&&typeof v==='object')return Object.fromEntries(Object.entries(v).map(([k,x])=>[k,substitute(x,root)]));return v;}
 const phpBlocks=s=>phpInstructionSpans(s).map(span=>s.slice(span.start,span.consumedEnd));
@@ -238,9 +243,9 @@ function build(root,out,engines,settings,log,progress){
 }
 async function buildProject(root,out,engines,settings,log=()=>{},progress=()=>{}){
   const started=Date.now();progress('Scanning source files');
-  root=path.resolve(root);out=path.resolve(out);const outputRelative=path.relative(root,out);if(!outputRelative||(!outputRelative.startsWith('..'+path.sep)&&outputRelative!=='..'&&!path.isAbsolute(outputRelative)))throw Error('Output must be outside the source directory.');
+  root=path.resolve(root);out=path.resolve(out);if(out===root||inside(root,out))throw Error('Output must be outside the source directory.');
   // Resolve the output parent to prevent a symlink from bypassing the source boundary.
-  const realRoot=await fs.realpath(root),realParent=await fs.realpath(path.dirname(out));const physicalOut=path.join(realParent,path.basename(out)),physicalRelative=path.relative(realRoot,physicalOut);if(!physicalRelative||(!physicalRelative.startsWith('..'+path.sep)&&physicalRelative!=='..'&&!path.isAbsolute(physicalRelative)))throw Error('Output must be outside the source directory.');
+  const realRoot=await fs.realpath(root),realParent=await fs.realpath(path.dirname(out));const physicalOut=path.join(realParent,path.basename(out));if(physicalOut===realRoot||inside(realRoot,physicalOut))throw Error('Output must be outside the source directory.');
   root=realRoot;out=physicalOut;
   const cfg=settings.cross||{},matches=preserveMatcher(cfg.preserve??preserveDefaults);
   const collected=await collect(root,cfg.additionalBinaryExtensions,matches),excluded=collected.excluded;const omitMatcher=preserveMatcher(cfg.omit||[]),omitted=collected.files.filter(f=>omitMatcher(f.rel)).map(f=>f.rel),omittedSet=new Set(omitted);const files=collected.files.filter(f=>!omittedSet.has(f.rel)),byRel=new Map(files.map(f=>[f.rel,f]));
@@ -252,18 +257,28 @@ async function buildProject(root,out,engines,settings,log=()=>{},progress=()=>{}
   const aliases=new Map(),text=new Map(),snapshots=new Map(),entries=[],opaquePreserved=[];
   // Source and export checks within a build run sequentially.
   const checksum=createDigest();
-  const unique=new Set();for(const f of files){const n=f.rel.replaceAll('\\','/').toLowerCase();if(unique.has(n))throw Error('Case-insensitive path collision: '+f.rel);unique.add(n);}
+  const unique=new Set();
+  for(const f of files){
+    if(path.sep==='/'&&f.rel.includes('\\'))throw Error('Source path contains a literal backslash: '+f.rel);
+    const n=f.rel.replaceAll('\\','/').toLowerCase();
+    if(unique.has(n))throw Error('Case-insensitive path collision: '+f.rel);
+    unique.add(n);
+  }
   const crypto=require('node:crypto'), hash=b=>crypto.createHash('sha256').update(b).digest('hex');
   for(const f of files){
-    snapshots.set(f.rel,await snapshot(f.f,root,checksum));
     const original=f.rel.replace(/\.min(?=\.(?:css|js|mjs|cjs|html|htm|php)$)/i,'');
     if(cfg.regenerateMinAliases&&!preservedSet.has(f.rel)&&!preservedSet.has(original)&&original!==f.rel&&byRel.has(original)){
       aliases.set(f.rel,original);
-      continue;
     }
-    if(!(codeExt.has(f.e)||auditExt.has(f.e)||isServerConfig(f.rel)||!f.e&&preservedSet.has(f.rel)))continue;
-    const raw=await fs.readFile(f.f),source=raw.toString('utf8');
-    if(hash(raw)!==snapshots.get(f.rel).sha256)throw Error(`${f.rel}: Source changed during build (SHA-256 content mismatch); rerun the command.`);
+    const readText=!aliases.has(f.rel)&&(codeExt.has(f.e)||auditExt.has(f.e)||isServerConfig(f.rel)||!f.e&&preservedSet.has(f.rel));
+    let raw;
+    const read=readText?async file=>{
+      raw=await fs.readFile(file);
+      return hash(raw);
+    }:checksum;
+    snapshots.set(f.rel,await snapshot(f.f,root,read));
+    if(!readText)continue;
+    const source=raw.toString('utf8');
     if(!Buffer.from(source,'utf8').equals(raw)){
       if(!preservedSet.has(f.rel))throw Error(`${f.rel}: Non-UTF-8 encoding.`);
       opaquePreserved.push(f.rel);
@@ -409,10 +424,17 @@ async function buildProject(root,out,engines,settings,log=()=>{},progress=()=>{}
   progress('Exporting and verifying files');
   await fs.mkdir(out,{recursive:false});
   try{
+    const marker=path.join(out,incompleteExport),directories=new Set([out]);
+    await fs.writeFile(marker,'CrossMinify export validation is incomplete. Rebuild before deploying.\n',{flag:'wx'});
     for(const f of files){
-      const target=asset.map.get(f.rel.replaceAll('\\','/'))||f.rel.replaceAll('\\','/'),dest=path.join(out,target);
+      const source=f.rel.replaceAll('\\','/'),target=asset.map.get(source)||source,dest=path.resolve(out,target);
+      if(path.isAbsolute(target)||!inside(out,dest)||dest===marker)throw Error('Invalid export path: '+target);
       await verifySnapshot(f.f,root,snapshots.get(f.rel),{full:false,checksum});
-      await fs.mkdir(path.dirname(dest),{recursive:true});
+      const directory=path.dirname(dest);
+      if(!directories.has(directory)){
+        await fs.mkdir(directory,{recursive:true});
+        directories.add(directory);
+      }
       const original=aliases.has(f.rel)?undefined:text.get(f.rel);
       const transformed=aliases.has(f.rel)?results.get(aliases.get(f.rel)):results.get(f.rel);
       const write=!preservedSet.has(f.rel)&&(aliases.has(f.rel)||results.has(f.rel)&&(codeExt.has(f.e)||transformed!==original));
@@ -427,14 +449,18 @@ async function buildProject(root,out,engines,settings,log=()=>{},progress=()=>{}
         if(outputBytes!==sourceBytes||baseline.sha256!==await checksum(dest))throw Error(f.rel+': Copied resource integrity check failed (SHA-256 or size mismatch).');
       }
       await verifySnapshot(f.f,root,baseline,{full:false,checksum});
-      const source=f.rel.replaceAll('\\','/');
       entries.push({source,target,type:f.e.slice(1)||'other',sourceBytes,outputBytes,
         ...describeFile(source,target,contentChanged,preservedSet.has(f.rel))});
     }
     for(const f of files)await verifySnapshot(f.f,root,snapshots.get(f.rel),{checksum});
-  }catch(e){await fs.rm(out,{recursive:true,force:true});throw e;}
+    await fs.rm(marker);
+  }catch(error){
+    try{await fs.rm(out,{recursive:true,force:true});}
+    catch(cleanup){throw new AggregateError([error,cleanup],error.message+' Cleanup failed for the incomplete export at '+out+'.');}
+    throw error;
+  }
 
   const summary=summarizeFiles(entries);
-  return {schemaVersion:1,features:{identifiers:cfg.enableIdentifiers!==false,fileRenaming:cfg.fileRenamingEnabled??Boolean(cfg.autoPrivateAssets||cfg.privateAssets?.length||cfg.privateDirectoryFamilies?.length),blockedByPreservedText:preservedText},layout:cfg.layout||'original',durationMs:Date.now()-started,summary,fileDetails:entries,renamed:r.map.size+scopedIdentifiers.length,scopedIdentifiers,skipped:r.skipped,skippedDetails:r.skippedDetails,globalIdentifiersPreserved:globals.preserved,profile:r.profile,notes,excluded,preserved,omitted,noMinify,keepPaths,aliases:[...aliases],files:files.length,map:Object.fromEntries(r.map),renamedFiles:summary.renamedOnly+summary.renamedAndMoved,movedFiles:summary.movedOnly+summary.renamedAndMoved,changedPaths:summary.pathChanged,fileMap:Object.fromEntries(asset.map),signatureCollisions:asset.signatureCollisions||[],skippedFiles:asset.skipped,resourceDependencies:asset.dependencies||[],analysis:{...analysis.report,dictionaryApplied:autoDictionaryApplied&&!preservedText&&cfg.enableIdentifiers!==false}};
+  return {schemaVersion:1,features:{identifiers:cfg.enableIdentifiers!==false,fileRenaming:cfg.fileRenamingEnabled??Boolean(cfg.autoPrivateAssets||cfg.privateAssets?.length||cfg.privateDirectoryFamilies?.length),blockedByPreservedText:preservedText},layout:cfg.layout||'original',durationMs:Date.now()-started,summary,fileDetails:entries,renamed:r.map.size+scopedIdentifiers.length,scopedIdentifiers,skipped:r.skipped,skippedDetails:r.skippedDetails,globalIdentifiersPreserved:globals.preserved,profile:r.profile,notes,excluded,preserved,omitted,noMinify,keepPaths,aliases:[...aliases],files:files.length,map:Object.fromEntries(r.map),renamedFiles:summary.renamedOnly+summary.renamedAndMoved,movedFiles:summary.movedOnly+summary.renamedAndMoved,changedPaths:summary.pathChanged,fileMap:Object.fromEntries(asset.map),signatureCollisions:asset.signatureCollisions||[],skippedFiles:asset.skipped,resourceDependencies:asset.dependencies||[],dependencyIssues:asset.dependencyIssues||[],analysis:{...analysis.report,dictionaryApplied:autoDictionaryApplied&&!preservedText&&cfg.enableIdentifiers!==false}};
 }
 module.exports={build,collect,minifyOptions,verifyCssUrls};

@@ -81,7 +81,7 @@
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Reduce JavaScript size by simplifying expressions and removing unnecessary code. Also controls minification of embedded scripts and event handlers in HTML and PHP."
+            "markdownDescription": "Compress JavaScript files, embedded scripts and inline event handlers. Also enables `#crossminify.javascript.compileConstants#`. Cross-file obfuscation is controlled by `#crossminify.obfuscation.identifiers#`."
           },
           "crossminify.minification.json": {
             "type": "boolean",
@@ -166,7 +166,7 @@
             "items": { "type": "string" },
             "default": ["window.PRODUCTION = true"],
             "scope": "resource",
-            "markdownDescription": "Replace free JavaScript names or global object properties with constant values during minification. The default is `window.PRODUCTION = true`. Edit, remove or add `NAME = value` or `OBJECT.NAME = value` items. Values can be JSON strings, numbers, booleans or null. A custom list replaces the default."
+            "markdownDescription": "With `#crossminify.minification.javascript#` enabled, `window.PRODUCTION = true` removes code inside `if (!window.PRODUCTION)` by default. Use **Add Item** for `NAME = value` or `OBJECT.NAME = value`. Values can be JSON strings, numbers, booleans or null. A custom list replaces the default. Reset Setting restores it."
           }
         }
       },
@@ -246,7 +246,8 @@
             "type": "boolean",
             "default": false,
             "scope": "resource",
-            "markdownDescription": "Shorten eligible private filenames and update their recognized references across the project. Example: `images/banner.png` becomes `images/f0.png`. Choose the scope and layout below. Public and unresolved paths are preserved."
+            "order": 1,
+            "markdownDescription": "Shorten eligible private filenames and update their recognized references. Choose `#crossminify.obfuscation.fileRenamingScope#` and `#crossminify.obfuscation.layout#`. Public and unresolved paths are preserved."
           },
           "crossminify.obfuscation.fileRenamingScope": {
             "type": "string",
@@ -260,7 +261,8 @@
               "Rename only explicitly selected private files.",
               "Consider all supported referenced assets as candidates."
             ],
-            "markdownDescription": "Choose which assets to consider when File Renaming is enabled. Referenced automatically discovers supported candidates. Enable it only when these URLs are private to the project. Public routes, unresolved references, server configuration and external code may prevent renaming.",
+            "order": 2,
+            "markdownDescription": "When `#crossminify.obfuscation.fileRenaming#` is enabled, choose explicit `#crossminify.obfuscation.privateAssets#` or discover referenced assets. Only use Referenced for URLs whose names are private to this project.",
             "enumItemLabels": [
               "Selected files",
               "Referenced files"
@@ -273,7 +275,8 @@
             "items": {
               "type": "string"
             },
-            "markdownDescription": "List private files eligible for renaming. Example: `images/banner.png`. Enter project-relative paths with `/` separators. Used when File Renaming is enabled; Referenced scope can also discover candidates automatically."
+            "order": 4,
+            "markdownDescription": "List private files eligible for renaming, such as `images/banner.png`. Use paths relative to the project with `/` separators. Referenced scope can discover other candidates automatically."
           },
           "crossminify.obfuscation.layout": {
             "type": "string",
@@ -289,7 +292,8 @@
               "Shorten directory paths for eligible resources.",
               "Move eligible resources to the project root."
             ],
-            "markdownDescription": "Choose the layout for private asset candidates. Requires File Renaming. Compact and Flat support eligible media, stylesheets and JavaScript files with resolved references. PHP entry points, public paths and location-dependent scripts remain in place. Review the build report.",
+            "order": 3,
+            "markdownDescription": "Choose where eligible assets go when `#crossminify.obfuscation.fileRenaming#` is enabled. PHP entry points, public paths and scripts with observable locations stay in place.",
             "enumItemLabels": [
               "Original",
               "Compact",
@@ -303,7 +307,8 @@
             },
             "default": [],
             "scope": "resource",
-            "markdownDescription": "In Compact layout, move explicitly private leaf directories used by dynamically generated absolute fetch paths. Example: `media/tiles` in `fetch('/media/tiles/' + id + '.bin')`. Basenames stay unchanged. Only use when all suffixes stay within the directory and no external consumer depends on its original path."
+            "order": 5,
+            "markdownDescription": "Move a private leaf directory as a group when its dynamic URLs stay inside it, such as `media/tiles` used by `fetch('/media/tiles/' + id + '.bin')`. In Compact layout, member filenames stay the same. Use only for paths with no external consumers."
           }
         },
         "order": 7
@@ -377,7 +382,7 @@
             "items": {
               "type": "string"
             },
-            "markdownDescription": "Copy matching files with their original paths and bytes. Defaults: `.htaccess`, `web.config`, `robots.txt`, `sitemap*.xml`, `manifest.json`, `*.webmanifest`, and `.well-known/**`. A custom list replaces the defaults. Use Reset Setting to restore them. Recognized references protect affected targets. Use Omit for files to leave out of the export."
+            "markdownDescription": "Copy matching files unchanged, including their paths. A custom list replaces the defaults. Use Reset Setting to restore them. Recognized references protect affected targets. Use `#crossminify.exclusions.omit#` to leave files out of the export."
           },
           "crossminify.exclusions.skipMinification": {
             "type": "array",
@@ -386,7 +391,7 @@
             },
             "default": [],
             "scope": "resource",
-            "markdownDescription": "Skip minification of matching files. Their identifiers and recognized references may still be updated by cross-file mangling. Example: `scripts/vendor.js`."
+            "markdownDescription": "Skip minification for a path such as `scripts/vendor.js`. Cross-file renaming may still update its identifiers and references. Use `#crossminify.exclusions.preserve#` to keep its original bytes and path."
           },
           "crossminify.exclusions.keepPaths": {
             "type": "array",
@@ -395,7 +400,7 @@
             },
             "default": [],
             "scope": "resource",
-            "markdownDescription": "Keep the original file paths of matching resources while still allowing content transformations. Example: `images/public/**`."
+            "markdownDescription": "Keep paths such as `images/public/**` while allowing content transformations. Use `#crossminify.exclusions.preserve#` to keep both paths and bytes."
           },
           "crossminify.exclusions.omit": {
             "type": "array",
@@ -658,6 +663,9 @@
     "lightningcss": "1.33.0"
   },
   "overrides": {
+    "@vscode/vsce": {
+      "minimatch": "11.0.12"
+    },
     "html-minifier": {
       "svgo": {
         ".": "4.1.0",

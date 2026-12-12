@@ -54,10 +54,13 @@ async function verify(file,target,mode){
         assert(allowed.has(name)||dependencies.has(root),'Unexpected package entry: '+entry.fileName);
         assert.notEqual((entry.externalFileAttributes>>>16)&0o170000,0o120000,'Symlink package entry: '+entry.fileName);
         if(name==='extension.vsixmanifest'){
-          const identities=[];
+          const identities=[],assets=[];
           const parser=new SaxesParser();
           parser.on('doctype',()=>{throw Error('Unexpected DTD in VSIX manifest');});
-          parser.on('opentag',tag=>{if(tag.name==='Identity')identities.push(tag.attributes);});
+          parser.on('opentag',tag=>{
+            if(tag.name==='Identity')identities.push(tag.attributes);
+            if(tag.name==='Asset')assets.push(tag.attributes);
+          });
           parser.write(await entryText(archive,entry)).close();
           assert.equal(identities.length,1,'VSIX must declare one extension identity');
           const identity=identities[0];
@@ -65,6 +68,16 @@ async function verify(file,target,mode){
           assert.equal(identity.Publisher,extension.publisher);
           assert.equal(identity.Version,extension.version);
           if(target)assert.equal(identity.TargetPlatform,target);
+          for(const [type,assetPath] of [
+            ['Microsoft.VisualStudio.Code.Manifest','extension/package.json'],
+            ['Microsoft.VisualStudio.Services.Content.Details','extension/readme.md'],
+            ['Microsoft.VisualStudio.Services.Content.Changelog','extension/changelog.md']
+          ]){
+            const matching=assets.filter(asset=>asset.Type===type);
+            assert.equal(matching.length,1,'Missing or ambiguous VSIX asset: '+type);
+            assert.equal(matching[0].Path,assetPath);
+            assert.equal(matching[0].Addressable,'true');
+          }
         }else if(name==='extension/package.json'){
           const actual=JSON.parse(await entryText(archive,entry)),expected=packages[''];
           assert.equal(actual.name,expected.name);

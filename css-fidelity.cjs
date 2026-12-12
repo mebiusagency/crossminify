@@ -37,18 +37,23 @@ function valueTokens(value){
   return read(valueParser(value).nodes);
 }
 function selectors(s){try{const ast=selector().astSync(s,{lossless:false});ast.walkAttributes(n=>{if(n.operator&&typeof n.value==='string')n.setValue(n.value,{quoteMark:'\"'});});return ast.nodes.map(n=>n.toString()).sort();}catch{return [s];}}
-function contextOf(n){const result=[];for(let p=n.parent;p&&p.type!=='root';p=p.parent){
+function contextOf(n,contexts){
+  if(contexts.has(n.parent))return contexts.get(n.parent);
+  const result=[];for(let p=n.parent;p&&p.type!=='root';p=p.parent){
   if(p.type==='rule')result.unshift(['rule',selectors(p.selector)]);
   else if(p.type==='atrule')result.unshift(['at',p.name,valueTokens(p.params)]);
   else result.unshift([p.type]);
-}return result;}
+  }
+  contexts.set(n.parent,result);
+  return result;
+}
 function colorRecords(source){
-  const ast=postcss.parse(source,{map:false}),records=[];
+  const ast=postcss.parse(source,{map:false}),records=[],contexts=new WeakMap();
   ast.walk(n=>{
-    if(n.type==='atrule'&&/^(?:supports|property)$/i.test(n.name))records.push({key:[contextOf(n),'at',n.name],value:valueTokens(n.params),node:n});
+    if(n.type==='atrule'&&/^(?:supports|property)$/i.test(n.name))records.push({key:[contextOf(n,contexts),'at',n.name],value:valueTokens(n.params),node:n});
     if(n.type!=='decl'||(!sensitiveProperty.test(n.prop)&&!sensitiveValue.test(n.value)))return;
     const raw=n.raws.value?.raw??n.value;
-    records.push({key:[contextOf(n),n.prop,!!n.important],value:valueTokens(raw),node:n,raw});
+    records.push({key:[contextOf(n,contexts),n.prop,!!n.important],value:valueTokens(raw),node:n,raw});
   });
   return {ast,records};
 }
@@ -88,13 +93,14 @@ function minifyCss(source,options,Engine,verify,onNote=()=>{}){
     if(q.errors?.length)throw Error(q.errors.join('; '));
     if(q.warnings?.length)onNote(q.warnings.join('; '));
     const output=compactMathCustomProperties(q.styles,config);
-    verify(source,output);
     const after=colorRecords(output);
+    verify(before.ast,after.ast);
     if(signature(after.records)===baseline)return output;
     if(repair){const fixed=restoreValues(before,after);if(fixed){
       const restored=compactMathCustomProperties(fixed.css,config);
-      verify(source,restored);
-      if(colorSignature(restored)===baseline){onNote('CSS exact source values restored ('+fixed.count+' declarations).');return restored;}
+      const restoredRecords=colorRecords(restored);
+      verify(before.ast,restoredRecords.ast);
+      if(signature(restoredRecords.records)===baseline){onNote('CSS exact source values restored ('+fixed.count+' declarations).');return restored;}
     }}
     return null;
   }
@@ -109,9 +115,10 @@ function minifyCss(source,options,Engine,verify,onNote=()=>{}){
     if(output!==null){onNote('CSS structural optimization reduced to preserve exact color declarations.');return output;}
   }
   output=compactFormatting(source,cfg);
-  verify(source,output);
+  const formatted=colorRecords(output);
+  verify(before.ast,formatted.ast);
   onNote('CSS value optimization skipped to preserve exact color declarations.');
-  return colorSignature(output)===baseline?output:source;
+  return signature(formatted.records)===baseline?output:source;
 }
 // A selector's rightmost compound is enough to rule out elements that cannot
 // match. Discarding other selector conditions keeps the estimate conservative.

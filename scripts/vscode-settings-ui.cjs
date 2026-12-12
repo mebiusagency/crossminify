@@ -8,6 +8,7 @@ const {setTimeout:delay}=require('node:timers/promises');
 const {downloadAndUnzipVSCode,resolveCliArgsFromVSCodeExecutablePath}=require('@vscode/test-electron');
 const {chromium}=require('playwright');
 const {preserveDefaults}=require('../settings.cjs');
+const configuration=require('../package.json').contributes.configuration;
 
 async function main(vsix){
   assert(vsix,'An installed VSIX is required');
@@ -64,6 +65,23 @@ async function main(vsix){
       await window.keyboard.type('@id:'+id);
       return window.locator('.settings-editor [data-key="'+id+'"]').first();
     }
+    for(const group of configuration)for(const [id,schema] of Object.entries(group.properties)){
+      const setting=await findSetting(id),control=setting.locator('.setting-item-control');
+      await control.waitFor({timeout:15000});
+      const options={state:'attached',timeout:15000};
+      if(schema.type==='boolean'){
+        await control.locator('input[type="checkbox"], [role="checkbox"], .monaco-checkbox').first().waitFor(options);
+      }else if(schema.enum){
+        await control.locator('select, .monaco-select-box').first().waitFor(options);
+      }else if(schema.type==='array'){
+        await setting.getByRole('button',{name:'Add Item',exact:true}).waitFor();
+      }else if(schema.type==='object'){
+        await setting.getByText('Edit in settings.json',{exact:true}).first().waitFor();
+      }
+      const description=setting.locator('.setting-item-description').first();
+      assert((await description.innerText()).trim(),id+' needs a visible description');
+    }
+    console.log(`Verified ${configuration.flatMap(group=>Object.keys(group.properties)).length} setting controls in the installed Settings editor.`);
     const row=await findSetting('crossminify.exclusions.preserve');
     const control=row.locator('.setting-item-control');
     await control.waitFor({timeout:15000});
@@ -74,6 +92,7 @@ async function main(vsix){
     const compileKey='crossminify.javascript.compileConstants';
     const constants=await findSetting(compileKey);
     await constants.getByText('window.PRODUCTION = true',{exact:true}).first().waitFor({timeout:15000});
+    await constants.locator('.setting-item-description a').first().waitFor({timeout:15000});
     await constants.getByRole('button',{name:'Add Item',exact:true}).click({timeout:15000});
     const input=constants.locator('.setting-item-control input').first();
     await input.fill('EXTRA_FLAG = 7');

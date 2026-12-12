@@ -280,3 +280,55 @@ test('source integrity full verification detects same-size changes regardless of
   before.mtime=stat.mtimeNs;before.ctime=stat.ctimeNs;
   await assert.rejects(verifySnapshot(file,root,before),/SHA-256 content mismatch/);
 });
+
+test('a source snapshot requires stable bytes when metadata changes during a read',async t=>{
+  const {root}=await fixture(t),{snapshot,digest}=require('../integrity.cjs');
+  const file=path.join(root,'asset.bin');
+  await fs.writeFile(file,Buffer.from([1,2,3]));
+  let first=true;
+  await snapshot(file,root,async value=>{
+    const sum=await digest(value);
+    if(first){first=false;await fs.utimes(value,new Date(1000),new Date(1000));}
+    return sum;
+  });
+  first=true;
+  await assert.rejects(snapshot(file,root,async value=>{
+    const sum=await digest(value);
+    if(first){first=false;await fs.writeFile(value,Buffer.from([4,5,6]));}
+    return sum;
+  }),/Source changed during build/);
+});
+
+test('literal backslashes in POSIX source filenames are rejected before export',{skip:path.sep!=='/'},async t=>{
+  const {root,out}=await fixture(t);
+  await fs.writeFile(path.join(root,'figure\\caption.svg'),'<svg/>');
+  await assert.rejects(build(root,out,passthrough,{css:{},js:{},html:{}}),/literal backslash/);
+  await assert.rejects(fs.stat(out),/ENOENT/);
+});
+
+test('unavailable literal dependencies retain their origin and portable path evidence',async t=>{
+  const {root,out}=await fixture(t);
+  await fs.writeFile(path.join(root,'index.html'),'<img src="missing.png"><img src="PHOTO.png"><a href="credentials.json">Download</a><a href="/article">Article</a>');
+  await fs.writeFile(path.join(root,'photo.png'),Buffer.from([1]));
+  await fs.writeFile(path.join(root,'credentials.json'),'{}');
+  const report=await build(root,out,passthrough,{css:{},js:{},html:{}});
+  assert.deepEqual(report.dependencyIssues,[
+    {origin:'source',kind:'missing-input',from:'index.html',target:'missing.png',reference:'missing.png'},
+    {origin:'source',kind:'case-mismatch',from:'index.html',target:'PHOTO.png',reference:'PHOTO.png',actual:'photo.png'},
+    {origin:'source',kind:'excluded-input',from:'index.html',target:'credentials.json',reference:'credentials.json'}
+  ]);
+});
+
+test('a failed export write keeps the source and removes the marked partial directory',async t=>{
+  const {root,out}=await fixture(t);
+  const source='<p>Hello</p>';
+  await fs.writeFile(path.join(root,'index.html'),source);
+  await fs.writeFile(path.join(root,'asset.bin'),Buffer.from([1]));
+  t.mock.method(fs,'copyFile',async()=>{
+    assert.match(await fs.readFile(path.join(out,'.crossminify-incomplete'),'utf8'),/incomplete/);
+    throw Error('Simulated output write failure');
+  });
+  await assert.rejects(build(root,out,passthrough,{css:{},js:{},html:{}}),/Simulated output write failure/);
+  assert.equal(await fs.readFile(path.join(root,'index.html'),'utf8'),source);
+  await assert.rejects(fs.stat(out),/ENOENT/);
+});

@@ -69,6 +69,7 @@ function successLines(report){
 function notificationText(){return '✅ Successfully CrossMinified';}
 function summaryLines(report){
   const s=report.summary;
+  const issues=report.dependencyIssues||[];
   const size=(label,g)=>label+': '+n(g.sourceBytes)+' to '+n(g.outputBytes)+' bytes ('+sizeChange(g,2)+', '+n(g.files)+' files)';
   const lines=[
     'Build summary',
@@ -90,6 +91,7 @@ function summaryLines(report){
     'File candidates preserved: '+n(Object.keys(report.skippedFiles).length),
     'Explicitly omitted: '+n(report.omitted.length)+' | Other excluded inputs: '+n(report.excluded.length),
     'Recognized resource dependencies: '+n(report.resourceDependencies.length),
+    'Dependency diagnostics: '+n(issues.filter(issue=>issue.origin==='source').length)+' in source | '+n(issues.filter(issue=>issue.origin==='build').length)+' prevented during export',
     'Signature collisions resolved: '+n(report.signatureCollisions?.length||0),
     'Notes: '+n(report.notes.length),
     'Review preserved names, excluded inputs and notes before deploying. Static analysis does not prove complete behavioral equivalence.'

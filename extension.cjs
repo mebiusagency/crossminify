@@ -24,12 +24,20 @@ context.subscriptions.push(vscode.commands.registerCommand('crossminify.projectM
   channel.appendLine(`\nPreserve Files (${preservation.source}): ${preservation.patterns.join(', ')||'empty list'}\nMatching source files preserved: ${r.preserved.length}`);
   if(r.skipped.length)channel.appendLine('\nPreserved identifiers:\n'+r.skipped.join(', '));
   if(Object.keys(r.skippedFiles).length)channel.appendLine('\nPreserved file candidates:\n'+Object.entries(r.skippedFiles).map(([name,reason])=>name+': '+reason).join('\n'));
+  if(r.dependencyIssues.length){
+    const labels={'missing-input':'Local file absent from the source','excluded-input':'Referenced file excluded from export',
+      'case-mismatch':'Local path casing differs from the source','relocation-rejected':'Relocation rejected before export'};
+    const lines=r.dependencyIssues.slice(0,20).map(issue=>
+      labels[issue.kind]+': '+issue.from+' -> '+issue.target+(issue.actual?' (found '+issue.actual+')':''));
+    if(r.dependencyIssues.length>lines.length)lines.push('See the private report for all dependency diagnostics.');
+    channel.appendLine('\nDependency diagnostics:\n'+lines.join('\n'));
+  }
   if(r.notes.length)channel.appendLine('\nNotes:\n'+r.notes.join('\n'));
   if(r.excluded.length)channel.appendLine('\nOther excluded inputs:\n'+r.excluded.join('\n'));
   if(r.omitted.length)channel.appendLine('\nExplicit omissions:\n'+r.omitted.join('\n'));
 
   // Keep the mapping private: outside the output directory, never in the deployable folder.
-  const report=out+'.report.json';await fs.writeFile(report,JSON.stringify({version:context.extension.packageJSON.version,revision,optimizationProfile:settings.profile,...r,preservation},null,2),{flag:'wx'});
+  const report=out+'.report.json';await fs.writeFile(report,JSON.stringify({version:context.extension.packageJSON.version,revision,optimizationProfile:settings.profile,...r,preservation},null,2),{flag:'wx',mode:0o600});
   channel.appendLine('\n'+successLines(r).join('\n'));
   channel.show(true);
   // A notification must not keep the build command pending until user input.

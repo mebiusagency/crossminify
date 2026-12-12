@@ -101,6 +101,7 @@ function renameAssets(text,paths,options={}){
   if(options.autoPrivateAssets)for(const p of inventory)if(supported.has(path.extname(p).toLowerCase()))selected.add(p);
   const all=new Map(inventory.map(p=>[p.toLowerCase(),p]));
   const proposed=new Map(),skip=Object.create(null),notes=new Set(),hits=new Map(),edges=new Map();
+  const dependencyIssues=new Map(),excluded=new Set((options.excludedPaths||[]).map(norm));
   const layout=options.layout||'original';if(!['original','compact','flat'].includes(layout))throw Error('Invalid project layout.');
   // Reference-bearing assets also need their outgoing URLs rebased.
   const movable=new Set([...'.css .js .mjs .svg .png .jpg .jpeg .webp .avif .gif .ico .woff .woff2 .ttf .otf .mp4 .webm .ogv .mp3 .ogg .wav .bin'.split(' '),...custom]);
@@ -314,6 +315,11 @@ function renameAssets(text,paths,options={}){
   function url(v,p,map,audit,relativeOnly=false,document){if(typeof v!=='string'||!v||/^(?:[a-z][\w+.-]*:|\/\/|#)/i.test(v))return v;if(/[\s%&\\{}<>'"]/.test(v)){if(audit&&map.has(norm(p)))block(p+': unsupported outgoing URL syntax');return v;}if(relativeOnly&&!/^(?:\.\.?\/|\/)/.test(v)){if(audit&&map.has(norm(p)))block(p+': unsupported module specifier');return v;}
     const m=/^([^?#]*)([?#].*)?$/.exec(v);if(!m||!m[1])return v;const from=norm(p),base=document||from,root=m[1].startsWith('/');const full=root?path.normalize(m[1].slice(1)):path.normalize(path.join(path.dirname(base),m[1]));if(full.startsWith('../')){if(audit&&map.has(base)&&!root&&(serverConfig||path.dirname(map.get(base))!==path.dirname(base))){if(serverConfig)block(p+': relative path outside project');else blockMove(p,p+': relative path outside project');}return v;}
     if(audit&&pathsByName.has(full)){const key=JSON.stringify([from,full,v]);edges.set(key,{from,target:full,reference:v});}
+    else if(audit&&options.recordDependencies&&(relativeOnly||supported.has(path.extname(full).toLowerCase()))){
+      const actual=all.get(full.toLowerCase());
+      const kind=actual?'case-mismatch':excluded.has(full)?'excluded-input':'missing-input';
+      dependencyIssues.set(JSON.stringify([from,full,v]),{origin:'source',kind,from,target:full,reference:v,...(actual?{actual}:{})});
+    }
     if(audit&&map.has(base)&&!root&&!pathsByName.has(full)&&(serverConfig||path.dirname(map.get(base))!==path.dirname(base))){if(serverConfig)block(p+': unresolved outgoing relative path');else blockMove(p,p+': unresolved outgoing relative path');}
     const newFrom=map.get(base)||base;if(!map.has(full)&&path.dirname(newFrom)===path.dirname(base))return v;
     if(audit&&map.has(full))hits.set(full,(hits.get(full)||0)+1);const target=map.get(full)||full,r=root?'/'+target:path.relative(path.dirname(newFrom),target);return (!root&&(relativeOnly||v.startsWith('./'))&&!r.startsWith('.')?'./':'')+r+(m[2]||'');}
@@ -538,7 +544,7 @@ function renameAssets(text,paths,options={}){
   const trial=transform(proposed,true),map=new Map();
   // Audits without candidates need the dependency scan, but cannot reject or
   // rewrite a filename. This also applies to the verification rescan.
-  if(!proposed.size)return {files:trial,map,skipped:skip,notes:[...notes],dependencies:[...edges.values()]};
+  if(!proposed.size)return {files:trial,map,skipped:skip,notes:[...notes],dependencies:[...edges.values()],dependencyIssues:[...dependencyIssues.values()]};
   // Audit cooked JavaScript strings as well as raw text: escaped characters can
   // hide a reference from a lexical search (including template literals).
   const residualText=[...(options.preservedReferences||[])];
@@ -623,18 +629,35 @@ function renameAssets(text,paths,options={}){
     residualText.push(edits(s,changes));
   }
 
-  for(const [p,v] of proposed){if(familyOf.has(p))continue;const base=path.basename(p),stem=path.basename(p,path.extname(p));const re=new RegExp('(^|[^\\w-])(?:'+esc(base)+'|'+esc(stem)+')(?=$|[^\\w-])','i');if(localBlocks.has(p))skip[p]=[...localBlocks.get(p)].join('; ');else if(!hits.get(p))skip[p]='No recognized internal reference';else if(globalBlocks.size)skip[p]='Unresolved dynamic path or unsupported base URL: '+[...globalBlocks].join('; ');else if(scriptBlocks.size&&['.js','.mjs'].includes(path.extname(p).toLowerCase()))skip[p]='Script location may be observable';else if(changesIndexing(p,v))skip[p]='Path covered by preserved robots rules';else if(residualText.some(s=>re.test(s)))skip[p]='Unresolved filename or stem occurrence';else map.set(p,v);}
+  // A full basename match also matches its stem because a dot is a token
+  // boundary. Index ordinary stems once and retain the exact search for
+  // names containing punctuation, including names with more than one dot.
+  const simple=/^[\w-]+$/;
+  const stems=new Set([...proposed.keys()].map(file=>path.basename(file,path.extname(file)).toLowerCase()).filter(name=>simple.test(name)));
+  let observed;
+  function hasResidual(name){
+    const key=name.toLowerCase();
+    if(simple.test(name)&&stems.has(key)){
+      if(!observed){
+        observed=new Set();
+        for(const text of residualText)for(const match of text.matchAll(/[\w-]+/g)){
+          const token=match[0].toLowerCase();
+          if(stems.has(token))observed.add(token);
+        }
+      }
+      return observed.has(key);
+    }
+    const pattern=new RegExp('(^|[^\\w-])'+esc(name)+'(?=$|[^\\w-])','i');
+    return residualText.some(text=>pattern.test(text));
+  }
+  for(const [p,v] of proposed){if(familyOf.has(p))continue;const stem=path.basename(p,path.extname(p));if(localBlocks.has(p))skip[p]=[...localBlocks.get(p)].join('; ');else if(!hits.get(p))skip[p]='No recognized internal reference';else if(globalBlocks.size)skip[p]='Unresolved dynamic path or unsupported base URL: '+[...globalBlocks].join('; ');else if(scriptBlocks.size&&['.js','.mjs'].includes(path.extname(p).toLowerCase()))skip[p]='Script location may be observable';else if(changesIndexing(p,v))skip[p]='Path covered by preserved robots rules';else if(hasResidual(stem))skip[p]='Unresolved filename or stem occurrence';else map.set(p,v);}
   for(const [file,{markers}] of mediaFallbacks){
     if(map.has(file)&&[...markers].some(marker=>('/'+file).includes(marker)!==('/'+map.get(file)).includes(marker))){
       map.delete(file);skip[file]='Fallback source observes the original path marker';
     }
   }
   for(const [dir,plan] of familyPlans){
-    const base=path.basename(dir),re=new RegExp('(^|[^\\w-])'+esc(base)+'(?=$|[^\\w-])','i');
-    const unresolved=residualText.some(s=>re.test(s))||plan.renamable&&plan.members.some(file=>{
-      const basename=new RegExp('(^|[^\\w-])'+esc(path.basename(file))+'(?=$|[^\\w-])','i');
-      return residualText.some(s=>basename.test(s));
-    });
+    const unresolved=hasResidual(path.basename(dir))||plan.renamable&&plan.members.some(file=>hasResidual(path.basename(file)));
     if(!familyHits.has(dir)&&!plan.members.some(p=>hits.get(p))||globalBlocks.size||
       plan.members.some(p=>localBlocks.has(p)||changesIndexing(p,proposed.get(p)))||unresolved){
       for(const p of plan.members)skip[p]='Unresolved directory family reference';
@@ -642,8 +665,7 @@ function renameAssets(text,paths,options={}){
   }
   for(const {source,members} of relatedGroups){
     const stem=path.basename(source,path.extname(source));
-    const residual=new RegExp('(^|[^\\w-])'+esc(stem)+'(?=$|[^\\w-])','i');
-    if(!hits.get(source)||globalBlocks.size||members.some(file=>localBlocks.has(file)||changesIndexing(file,proposed.get(file)))||residualText.some(s=>residual.test(s))){
+    if(!hits.get(source)||globalBlocks.size||members.some(file=>localBlocks.has(file)||changesIndexing(file,proposed.get(file)))||hasResidual(stem)){
       for(const file of members)skip[file]='Unresolved derived media relationship';
     }else for(const file of members)map.set(file,proposed.get(file));
   }
@@ -714,7 +736,13 @@ function renameAssets(text,paths,options={}){
     for(const [file,{consumers}] of mediaFallbacks)if(map.has(file))for(const consumer of consumers){
       if(!pairsAfter.has(JSON.stringify([map.get(consumer)||consumer,map.get(file),map.get(file)])))missing.push({from:consumer,target:file});
     }
-    if(missing.length){for(const p of map.keys())skip[p]='Static reference verification rejected relocation';map.clear();output=new Map(text);notes.add('Relocation rolled back because recognized dependency edges were not preserved: '+missing.map(e=>e.from+' -> '+e.target).join('; '));}
+    if(missing.length){
+      for(const {from,target,reference} of missing)dependencyIssues.set(JSON.stringify(['build',from,target,reference]),
+        {origin:'build',kind:'relocation-rejected',from,target,...(reference?{reference}:{})});
+      for(const p of map.keys())skip[p]='Static reference verification rejected relocation';
+      map.clear();output=new Map(text);
+      notes.add('Relocation rolled back because recognized dependency edges were not preserved: '+missing.map(e=>e.from+' -> '+e.target).join('; '));
+    }
     else if(afterAnalysis){
       for(const [file,source] of output){
         const key=norm(file),flow=afterAnalysis.flows.get(map.get(key)||key);
@@ -730,6 +758,6 @@ function renameAssets(text,paths,options={}){
   const exported=new Set(map.values());
   const signatureCollisions=signatures.collisions.filter(item=>item.destinations.some(destination=>
     item.kind==='directory'?[...exported].some(file=>file.startsWith(destination+'/')):exported.has(destination)));
-  return {files:output,map,skipped:skip,notes:[...notes],dependencies:[...edges.values()],identifierEvidence,signatureCollisions};
+  return {files:output,map,skipped:skip,notes:[...notes],dependencies:[...edges.values()],dependencyIssues:[...dependencyIssues.values()],identifierEvidence,signatureCollisions};
 }
 module.exports={renameAssets,normalizeBinaryExtensions,isServerConfig,passiveServerConfig};

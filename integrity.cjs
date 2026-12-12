@@ -24,10 +24,20 @@ function createDigest(){
   };
 }
 const digest=file=>createDigest()(file);
-async function snapshot(file,root,checksum=digest){
-  const before=await inspect(file,root),sha256=await checksum(file),after=await inspect(file,root);
+async function stableSnapshot(file,root,before,checksum){
+  const sha256=await checksum(file),after=await inspect(file,root);
   if(!sameIdentity(before,after))throw changed(file,root,'file identity or size');
-  return {...after,sha256};
+  if(sameTimes(before,after))return {...after,sha256};
+  // Metadata can change independently of content. Accept one stable repeat
+  // with the same digest, rather than dating the first read with newer metadata.
+  const confirmed=await checksum(file),settled=await inspect(file,root);
+  if(!sameIdentity(after,settled)||!sameTimes(after,settled)||confirmed!==sha256){
+    throw changed(file,root,'unstable source read');
+  }
+  return {...settled,sha256};
+}
+async function snapshot(file,root,checksum=digest){
+  return stableSnapshot(file,root,await inspect(file,root),checksum);
 }
 async function verifySnapshot(file,root,before,{full=true,checksum=digest}={}){
   const now=await inspect(file,root);
@@ -35,9 +45,8 @@ async function verifySnapshot(file,root,before,{full=true,checksum=digest}={}){
   // Timestamps can change without content changes (filesystem, sync, metadata
   // updates). They are a fast-path hint, not proof of a modified source.
   if(!full&&sameTimes(before,now))return;
-  const sha256=await checksum(file),after=await inspect(file,root);
-  if(!sameIdentity(before,after))throw changed(file,root,'file identity or size');
-  if(before.sha256!==sha256)throw changed(file,root,'SHA-256 content mismatch');
+  const after=await stableSnapshot(file,root,now,checksum);
+  if(before.sha256!==after.sha256)throw changed(file,root,'SHA-256 content mismatch');
   // Refresh only the timestamp hint. The original content hash and identity
   // remain immutable for the entire build.
   before.mtime=after.mtime;before.ctime=after.ctime;

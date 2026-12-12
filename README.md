@@ -15,6 +15,8 @@ CrossMinify creates a separate production build of a local static or simple PHP 
 
 The generated directory is a sibling of the source directory. Use **Open folder** or **Open report** after the build. The private JSON report is written next to the generated directory, not inside it. Never deploy that report because it contains original-to-output name mappings.
 
+If VS Code closes during export, a directory containing `.crossminify-incomplete` still needs verification. Run a fresh build before deploying.
+
 ## What CrossMinify does
 
 | Feature | Behavior |
@@ -94,6 +96,8 @@ An isolated PHP source can shorten private instance methods on final classes whe
 File Renaming is disabled by default. Selected scope uses explicitly named private files. Referenced scope considers supported referenced assets automatically; this is a declaration that these assets have no outside consumers relying on their original names.
 
 Compact and Flat support eligible media, stylesheets and JavaScript with resolved references. PHP entry points, public routes, hidden files, paired assets, unresolved references and location-dependent scripts remain in place. Local server configuration and unknown consumers can block relocation. A proven relocation-only issue preserves the affected candidate instead of disabling independent paths. Finite root-relative DOM URL assignments on direct document lookups and static or conditional DOM selector strings can be rewritten without executing code. PHP output remains opaque unless supported bounded project analysis or a narrow finite plain-text or boolean-attribute expression establishes the relevant dependency. Finite PHP attribute values preserve only their possible identifier names and resource targets; the PHP instructions are not rewritten. Unbounded output remains protected.
+
+The private report lists missing, excluded or differently cased local inputs found during supported static reference scans. A separate diagnostic records relocation attempts rejected by the export verifier. Server routes, external URLs and runtime-generated references can fall outside these checks.
 
 Compact can also move explicitly private leaf directory families referenced by supported dynamic absolute fetch expressions while preserving basenames. Only declare a family if all possible suffixes remain within that directory and external consumers do not rely on its original path.
 

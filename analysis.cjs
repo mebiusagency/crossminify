@@ -804,8 +804,13 @@ function analyzeProject(text,paths,options={}){
     !stylesObserveAssetValues(styles,new Set([...assetAttributes,...(options.assetUrlAttributes||[])]));
   const derivedPages=scopeMedia&&[...documentContexts].every(([file,ctx])=>
     (/\.html?$/i.test(file)||ext(file)==='.php'&&ctx.imageAncestors)&&ctx.scripts.filter(script=>!isolatedModuleHelpers.has(script)).length===1);
+  const contextsByScript=new Map();
+  for(const entry of documentContexts)for(const script of new Set(entry[1].scripts)){
+    if(!contextsByScript.has(script))contextsByScript.set(script,[]);
+    contextsByScript.get(script).push(entry);
+  }
   for(const [p,ast] of scripts){
-    const contexts=[...documentContexts].filter(([,d])=>d.scripts.includes(p)),bases=new Set(contexts.map(([name])=>path.dirname(name)));
+    const contexts=contextsByScript.get(p)||[],bases=new Set(contexts.map(([name])=>path.dirname(name)));
     const document=bases.size===1?contexts[0][0]:null,localTags=contexts.flatMap(([,d])=>d.tags).concat(svgTags),mediaPaths=new Set(contexts.flatMap(([,d])=>[...d.mediaPaths]));
     const siblings=[...new Set(contexts.flatMap(([,d])=>d.scripts))].filter(other=>other!==p);
     const classicState=commonClassicState(p,contexts);

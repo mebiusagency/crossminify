@@ -2,6 +2,12 @@
 
 ## 1.0.0 release candidate
 
+- Reject ambiguous source paths and mark incomplete exports until file and source checks finish.
+- Report unavailable local dependencies separately from relocation attempts rejected by verification.
+- Reuse CSS parse trees and rule contexts during fidelity checks, and index common residual resource names and page dependencies.
+- Read and hash each text input together, and reuse created export directories.
+- Add native settings links and check all contributed controls and the VSIX documentation manifest.
+- Pin the development-only VSIX packager's glob dependency to a patched version.
 - Coordinate private global JavaScript functions and variables across classic scripts, local modules and embedded scripts. Preserve names shared with legacy block functions and global object writes.
 - Default the native JavaScript compile constants to `window.PRODUCTION = true` across profiles. Editable constants drive Terser dead-code elimination and respect local bindings and property writes.
 - Shorten generated dictionary pathname lookups while preserving same-origin matching and the original request fallback.
