@@ -10,6 +10,14 @@ const rx=s=>new RegExp('^'+s+'$'),literal=s=>rx(atom).test(s)?s.slice(1,-1):unde
 const variable=s=>rx('\\$'+ident).test(s)?s.slice(1):undefined;
 const attrBoolean=/^\s+(?:hidden|disabled|checked|selected|readonly|multiple|required|autofocus|open|inert|controls|muted|loop|autoplay|novalidate|formnovalidate|playsinline)\s*$/i;
 const standardUrls=new Set(['src','href','poster','data','xlink:href','srcset','imagesrcset']);
+const partialContainers=new Set(['body','header','main','footer','div','aside','section','article','nav']);
+const partialTags=new Set(['a','article','aside','b','blockquote','br','button','code','dd','div','dl','dt','em','figcaption',
+  'figure','footer','h1','h2','h3','h4','h5','h6','header','hr','i','img','li','main','nav','ol','p','pre','section',
+  'small','span','strong','ul']);
+const partialVoidTags=new Set(['br','hr','img']);
+function partialUrl(tag,attribute){
+  return tag.name==='a'&&attribute.name==='href'||tag.name==='img'&&attribute.name==='src';
+}
 function localPath(from,value){
   if(typeof value!=='string'||!value||/^(?:[a-z][\w+.-]*:|\/\/|#)/i.test(value)||/[\\%&{}<>\s'\"]/.test(value))return null;
   const bare=value.split(/[?#]/,1)[0];if(!bare)return null;
@@ -18,9 +26,6 @@ function localPath(from,value){
 }
 function staticPhpPartial(source){
   if(typeof source!=='string'||source.length>256_000||/<\?|<!DOCTYPE/i.test(source))return null;
-  const allowedTags=new Set(['article','aside','b','blockquote','br','button','code','dd','div','dl','dt','em','figcaption',
-    'figure','footer','h1','h2','h3','h4','h5','h6','header','hr','i','li','main','nav','ol','p','pre','section',
-    'small','span','strong','ul']);
   const errors=[],fragment=require('parse5').parseFragment(source,{sourceCodeLocationInfo:true,onParseError:error=>errors.push(error)});
   if(errors.length)return null;
   const open=new Set(),close=new Set(),pending=[fragment];
@@ -28,7 +33,7 @@ function staticPhpPartial(source){
     const node=pending.pop();
     if(node.tagName){
       const location=node.sourceCodeLocation;
-      if(!allowedTags.has(node.tagName)||!location?.startTag||!location.endTag&&!['br','hr'].includes(node.tagName))return null;
+      if(!partialTags.has(node.tagName)||!location?.startTag||!location.endTag&&!partialVoidTags.has(node.tagName))return null;
       open.add(location.startTag.startOffset);
       if(location.endTag)close.add(location.endTag.startOffset);
     }
@@ -39,6 +44,8 @@ function staticPhpPartial(source){
   scanMarkup(source,tag=>{
     if(!open.delete(tag.start)||tag.dynamic||tag.attrs.some(attribute=>{
       if(/^(?:class|id|role|title|lang|dir|hidden|aria-[\w-]+)$/.test(attribute.name))return false;
+      if(partialUrl(tag,attribute))return !attribute.quote||!/^(?:https?:\/\/|#|\/(?!\/)|\.\.?\/)?[\w./-]+(?:[?#][\w.?=/&-]*)?$/i.test(attribute.value);
+      if(tag.name==='img'&&/^(?:alt|width|height|loading|decoding)$/.test(attribute.name))return false;
       return !/^data-[\w-]+$/.test(attribute.name)||typeof attribute.value!=='string'||!/^[-\w ]*$/.test(attribute.value);
     }))valid=false;
     tags.push(tag);
@@ -107,12 +114,13 @@ function phpProof(file,source,files,all=new Set(files.keys())){
     if(!partialSlots){
       partialSlots=new Map();
       const doc=require('parse5').parse(source,{sourceCodeLocationInfo:true});
-      const parents=new Set(['body','header','main','footer','div','aside','section','article','nav']);
       const pending=[doc];
       while(pending.length){
         const node=pending.pop(),location=node.sourceCodeLocation;
-        if(node.nodeName==='#comment'&&location&&parents.has(node.parentNode?.tagName)){
-          partialSlots.set(location.startOffset,location.endOffset);
+        if(node.nodeName==='#comment'&&location&&partialContainers.has(node.parentNode?.tagName)){
+          let container=node.parentNode;
+          while(partialContainers.has(container?.tagName)&&container.tagName!=='body')container=container.parentNode;
+          if(container?.tagName==='body')partialSlots.set(location.startOffset,location.endOffset);
         }
         if(node.childNodes)pending.push(...node.childNodes);
       }
@@ -126,11 +134,21 @@ function phpProof(file,source,files,all=new Set(files.keys())){
     if(partial&&!tag&&!rawContext){
       const expression=partial[1].trim(),operand=expression.startsWith('(')&&expression.endsWith(')')?expression.slice(1,-1).trim():expression;
       const paths=resolveDisk(operand),target=paths?.[0];
-      if(paths?.length!==1||target===file||ext(target)!=='.php'||!includesSlot(start,end))return null;
+      if(paths?.length!==1||target===file||ext(target)!=='.php'||partials.has(target)||!includesSlot(start,end))return null;
       const fragment=staticPhpPartial(files.get(target));
       if(!fragment)return null;
       partials.set(target,fragment);
       addEdge(target,'php-template-include');
+      // Relative references in emitted markup use the requesting page as
+      // their base. A partial can also be requested directly from its path.
+      // Preserve both targets until a shared rewrite has been proven.
+      for(const tag of fragment)for(const attribute of tag.attrs){
+        if(!partialUrl(tag,attribute)||attribute.value.startsWith('/'))continue;
+        for(const base of new Set([file,target])){
+          const resource=localPath(base,attribute.value);
+          if(all.has(resource))addEdge(resource,'php-template-relative-url');
+        }
+      }
       continue;
     }
     if(start===blocks[0].index&&!source.slice(0,start).trim()&&!tag&&!rawContext&&/^<\?php\s/i.test(body)&&!/^<\?php\s+echo\b/i.test(body)){if(!setup(body))return null;continue;}
@@ -237,6 +255,36 @@ function declarationOnlyScript(ast){
   }
   return ast.body.every(declarationOnly);
 }
+function earlierClassicStrings(script,contexts,scripts,helpers){
+  let common;
+  for(const [,context] of contexts){
+    if(context.classicSync.length!==context.scripts.length)return new Map();
+    const position=context.classicSync.indexOf(script);
+    if(position<0)return new Map();
+    const strings=new Map(),seen=new Set();
+    for(let i=0;i<position;i++){
+      const file=context.classicSync[i];
+      if(!helpers.has(file))return new Map();
+      for(const node of scripts.get(file).body){
+        if(node.type==='VariableDeclaration'&&node.kind==='const')for(const entry of node.declarations){
+          const name=entry.id.name;
+          if(seen.has(name))return new Map();
+          seen.add(name);
+          const value=staticString(entry.init);
+          if(value!==undefined)strings.set(name,value);
+        }
+        if(node.type==='FunctionDeclaration'){
+          const name=node.id.name;
+          if(seen.has(name))return new Map();
+          seen.add(name);
+        }
+      }
+    }
+    if(!common)common=strings;
+    else for(const [name,value] of common)if(strings.get(name)!==value)common.delete(name);
+  }
+  return common||new Map();
+}
 function declarationModules(scripts){
   const proofs=new Map();
   function dependency(file,node,stack=new Set()){
@@ -313,7 +361,7 @@ function analyzeProject(text,paths,options={}){
   // Each page gets its own DOM and media domain. A script may be shared by
   // pages in the same directory, but never by pages with incompatible URL bases.
   for(const [p,s] of files)if(isDocument(p)){
-    documents.push(p);documentContexts.set(p,{tags:[],mediaPaths:new Set(),mediaComplete:true,scripts:[],moduleRoots:[]});
+    documents.push(p);documentContexts.set(p,{tags:[],mediaPaths:new Set(),mediaComplete:true,scripts:[],moduleRoots:[],classicSync:[]});
     if(ext(p)==='.php'&&s.includes('<?')&&!php.get(p)?.pathSafe)closed=false;
     if(ext(p)!=='.php'){
       // An HTML5 tree independently validates source positions, duplicate
@@ -334,10 +382,15 @@ function analyzeProject(text,paths,options={}){
           const target=localPath(p,src.value);
           if(!ctx||!target||!scripts.has(target))closed=false;
           else{
-            const isModule=t.attrs.some(a=>a.name==='type'&&a.value?.trim().toLowerCase()==='module');
+            const type=t.attrs.find(a=>a.name==='type')?.value?.trim().toLowerCase();
+            const isModule=type==='module';
             ctx.scripts.push(target);
             if(isModule)ctx.moduleRoots.push(target);
             else if(scripts.get(target).body.some(node=>node.type==='ImportDeclaration'||node.type.startsWith('Export')))closed=false;
+            else if((!type||['text/javascript','application/javascript'].includes(type))&&
+              !t.attrs.some(a=>['async','defer','nomodule','language','blocking','for','event'].includes(a.name))){
+              ctx.classicSync.push(target);
+            }
           }
         }
       }
@@ -350,6 +403,14 @@ function analyzeProject(text,paths,options={}){
   for(const [p,context] of documentContexts)for(const fragment of php.get(p)?.partials.values()||[]){
     context.tags.push(...fragment);
     tags.push(...fragment);
+    for(const tag of fragment)if(tag.name==='img'){
+      const source=tag.attrs.find(attribute=>attribute.name==='src');
+      if(source){
+        const target=localPath(p,source.value);
+        if(all.has(target))context.mediaPaths.add(target);
+        else context.mediaComplete=false;
+      }
+    }
   }
   const modules=declarationModules(scripts);
   const helperScripts=new Set([...scripts].filter(([file,ast])=>declarationOnlyScript(ast)||modules.inspect(file)).map(([file])=>file));
@@ -399,7 +460,8 @@ function analyzeProject(text,paths,options={}){
     const document=bases.size===1?contexts[0][0]:null,localTags=contexts.flatMap(([,d])=>d.tags).concat(svgTags),mediaPaths=new Set(contexts.flatMap(([,d])=>[...d.mediaPaths]));
     const siblings=[...new Set(contexts.flatMap(([,d])=>d.scripts))].filter(other=>other!==p);
     const compatible=helperScripts.has(p)||siblings.every(other=>helperScripts.has(other));
-    let f;try{f=analyzeScript(ast,p,{closed:closed&&compatible,document,tags:localTags,paths:all,mediaPaths,mediaComplete:contexts.every(([,d])=>d.mediaComplete),otherText:siblings.map(other=>files.get(other)),safeImports:safeImports.get(p),importedStrings:importedStrings.get(p),derivedRelocation});}catch{issues.push({file:p,kind:'flow-analysis-fallback'});continue;}flows.set(p,f);edges.push(...f.edges);for(const target of f.protectedPaths)protectedPaths.add(target);
+    const classicStrings=closed&&compatible?earlierClassicStrings(p,contexts,scripts,helperScripts):null;
+    let f;try{f=analyzeScript(ast,p,{closed:closed&&compatible,document,tags:localTags,paths:all,mediaPaths,mediaComplete:contexts.every(([,d])=>d.mediaComplete),otherText:siblings.map(other=>files.get(other)),safeImports:safeImports.get(p),importedStrings:importedStrings.get(p),classicStrings,derivedRelocation});}catch{issues.push({file:p,kind:'flow-analysis-fallback'});continue;}flows.set(p,f);edges.push(...f.edges);for(const target of f.protectedPaths)protectedPaths.add(target);
   }
   const rewriteableAssetAttributes=new Set();
   // For now require one closed consumer. A multi-script project may share

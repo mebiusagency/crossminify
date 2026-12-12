@@ -101,14 +101,45 @@ function privateObjectKeys(ast,keepNames,keepBindings){
   return {edits,mappings};
 }
 function analyzeScript(ast,file,context){
-  const L=lexical(ast),{parents,nodes,bindings,resolve}=L,proofs=new Map(),idDomains=new Map(),selectorDomains=new Map(),edges=[],protectedPaths=new Set();
-  if(!context.closed||nodes.length>100000)return {proofs,idDomains,selectorDomains,edges,protectedPaths,dictionaryCandidates:[],closed:false,diagnostics:{boundedScope:false}};
+  const proofs=new Map(),idDomains=new Map(),selectorDomains=new Map(),edges=[],protectedPaths=new Set();
+  const open={proofs,idDomains,selectorDomains,edges,protectedPaths,dictionaryCandidates:[],closed:false,diagnostics:{boundedScope:false}};
+  if(!context.closed)return open;
+  const L=lexical(ast),{parents,nodes,bindings,resolve}=L;
+  if(nodes.length>100000)return open;
   let budget=100000;
   const builtin=(n,name)=>id(n)===name&&!resolve(n,name),globalMember=(n,base,k)=>member(n)===k&&builtin(n.object,base);
-  const functionBinding=n=>bindings.find(b=>b.kind==='function'&&b.node===n&&!b.ambiguous&&!b.written);
+  const functionBindings=new Map(),bindingCounts=new Map(),namedAccesses=new Set(),externalUses=new Map();
+  for(const binding of bindings){
+    const name=binding.token.name;
+    bindingCounts.set(name,(bindingCounts.get(name)||0)+1);
+    if(binding.kind==='function'&&!binding.ambiguous&&!binding.written&&!functionBindings.has(binding.node)){
+      functionBindings.set(binding.node,binding);
+    }
+  }
+  for(const node of nodes){
+    const name=literal(node);
+    if(name!==undefined)namedAccesses.add(name);
+    if(node.type==='MemberExpression'&&['window','globalThis','self'].includes(id(node.object))){
+      namedAccesses.add(member(node));
+    }
+  }
+  const functionBinding=n=>functionBindings.get(n);
+  function externalString(node,binding){
+    if(!binding)return context.classicStrings?.get(id(node));
+    if(!binding.ambiguous&&!binding.written)return context.importedStrings?.get(binding.token);
+    return undefined;
+  }
   const directCall=(ref,b)=>{const p=parents.get(ref);return p?.type==='CallExpression'&&p.callee===ref&&!p.optional?p:null;};
   const rootScope=b=>b?.scope?.type==='Program';
-  const externalUse=b=>rootScope(b)&&context.otherText.some(s=>new RegExp('(^|[^\\w$])'+b.token.name.replace(/[$]/g,'\\$&')+'(?=$|[^\\w$])').test(s));
+  function externalUse(binding){
+    if(!rootScope(binding)||!context.otherText.length)return false;
+    const name=binding.token.name;
+    if(!externalUses.has(name)){
+      const reference=new RegExp('(^|[^\\w$])'+name.replace(/[$]/g,'\\$&')+'(?=$|[^\\w$])');
+      externalUses.set(name,context.otherText.some(source=>reference.test(source)));
+    }
+    return externalUses.get(name);
+  }
   // Only an isolated script with no unknown executable markup gets project
   // reachability proofs. Public callers outside the scanned project are not
   // part of this model; exported or escaped functions remain opaque.
@@ -117,7 +148,7 @@ function analyzeScript(ast,file,context){
   const builtinAlias=nodes.some(n=>n.type==='Identifier'&&['fetch','URL','document','Object','Array','String'].includes(n.name)&&!resolve(n)&&!((parents.get(n)?.type==='MemberExpression'&&parents.get(n).object===n)||(['CallExpression','NewExpression'].includes(parents.get(n)?.type)&&parents.get(n).callee===n)||parents.get(n)?.type==='MemberExpression'&&parents.get(n).property===n&&!parents.get(n).computed));
   const escapedApi=nodes.some(n=>n.type==='MemberExpression'&&['fetch','URL','querySelector','querySelectorAll','getElementById','getAttribute','setAttribute','createElement','insertAdjacentHTML'].includes(member(n))&&!(parents.get(n)?.type==='CallExpression'&&parents.get(n).callee===n||parents.get(n)?.type==='NewExpression'&&parents.get(n).callee===n));
   const globalAlias=nodes.some(n=>n.type==='Identifier'&&['window','globalThis','self'].includes(n.name)&&!(parents.get(n)?.type==='MemberExpression'&&parents.get(n).object===n));
-  const namedAccess=b=>nodes.some(n=>n.type==='MemberExpression'&&member(n)===b.token.name&&['window','globalThis','self'].includes(id(n.object))||literal(n)===b.token.name);
+  const namedAccess=b=>namedAccesses.has(b.token.name);
   const exported=n=>['ExportNamedDeclaration','ExportDefaultDeclaration'].includes(parents.get(n)?.type);
   const dormant=new Set();
   if(context.closed&&!dynamicGlobal&&!unsafeBuiltinMutation&&!globalAlias&&!builtinAlias&&!escapedApi)for(const b of bindings)if(b.kind==='function'&&b.node.type==='FunctionDeclaration'&&!b.ambiguous&&!b.written&&!b.refs.length&&!externalUse(b)&&!namedAccess(b)&&!exported(b.node))dormant.add(b.node);
@@ -200,9 +231,9 @@ function analyzeScript(ast,file,context){
     if(--budget<0||!n||depth>24||seen.has(n))return null;const next=new Set(seen);next.add(n);
     const s=staticString(n);if(s!==undefined)return finite([s]);
     if(n.type==='Identifier'){
-      const b=resolve(n);if(!b||b.written||b.ambiguous)return null;
-      const imported=context.importedStrings?.get(b.token);
-      if(imported!==undefined)return finite([imported]);
+      const b=resolve(n),external=externalString(n,b);
+      if(external!==undefined)return finite([external]);
+      if(!b||b.written||b.ambiguous)return null;
       if(externalUse(b))return null;
       if(b.kind==='const'&&b.init&&b.node.end<=n.start)return value(b.init,depth+1,next);
       if(['parameter','entry-key'].includes(b.kind))return parameter(b,depth,next);
@@ -377,21 +408,19 @@ function analyzeScript(ast,file,context){
         if(d?.kind==='strings'){
           const targets=targetsFor(d.values);
           if(targets){
-            let readsImport=false;
-            const imported=context.importedStrings?.size&&staticString(arg,0,identifier=>{
-              const binding=resolve(identifier);
-              if(!binding||binding.ambiguous||binding.written)return undefined;
-              const value=context.importedStrings.get(binding.token);
-              if(value!==undefined)readsImport=true;
+            let readsExternal=false;
+            const external=(context.importedStrings?.size||context.classicStrings?.size)&&staticString(arg,0,identifier=>{
+              const value=externalString(identifier,resolve(identifier));
+              if(value!==undefined)readsExternal=true;
               return value;
             });
-            const importedArgument=readsImport&&typeof imported==='string'&&d.values.length===1&&d.values[0]===imported&&localOnly([imported]);
-            const absolute=existingAbsolute(arg)||importedArgument&&imported.startsWith('/');
-            const document=!absolute&&stableFetchBase&&(existingLocal(arg,false)||importedArgument)?context.document:null;
+            const externalArgument=readsExternal&&typeof external==='string'&&d.values.length===1&&d.values[0]===external&&localOnly([external]);
+            const absolute=existingAbsolute(arg)||externalArgument&&external.startsWith('/');
+            const document=!absolute&&stableFetchBase&&(existingLocal(arg,false)||externalArgument)?context.document:null;
             const familyDirectory=!absolute&&!document?finiteDirectoryFamily(arg,d.values,targets):null;
             protect(n,targets,'finite-fetch',{localOnly:localOnly(d.values),preserve:!absolute&&!document,
               ...(document&&{document}),...(familyDirectory&&{familyDirectory}),
-              ...(importedArgument&&(absolute||document)&&{staticArgument:imported})});
+              ...(externalArgument&&(absolute||document)&&{staticArgument:external})});
           }
         }
         else if(d?.kind==='path'){const end=suffix(arg),m=end&&/\.([A-Za-z0-9]+)$/.exec(end);if(m)protect(n,[...context.paths].filter(p=>path.extname(p).toLowerCase()==='.'+m[1].toLowerCase()),'path-suffix-fetch',{localOnly:localPathPattern(arg)});}
@@ -404,7 +433,7 @@ function analyzeScript(ast,file,context){
   }
   const dictionaryCandidates=[];
   if(closed)for(const b of bindings){
-    if(b.kind!=='const'||b.written||b.ambiguous||externalUse(b)||namedAccess(b)||!b.refs.length||bindings.filter(x=>x.token.name===b.token.name).length!==1)continue;
+    if(b.kind!=='const'||b.written||b.ambiguous||externalUse(b)||namedAccess(b)||!b.refs.length||bindingCounts.get(b.token.name)!==1)continue;
     const awaited=b.init?.type==='AwaitExpression'?b.init.argument:null;
     if(awaited?.type!=='CallExpression'||member(awaited.callee)!=='then'||awaited.arguments.length!==1)continue;
     const fetchCall=awaited.callee.object,fn=awaited.arguments[0];

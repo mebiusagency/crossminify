@@ -21,11 +21,11 @@
 - [ ] Configure Marketplace Trusted Publishing for the exact repository and publish workflow.
 - [ ] Explicit approval for the actual publication. No automatic release on ordinary pushes.
 
-- [ ] Verify the installed package against VS Code 1.101.0 and the current stable host on all four targets. Check packaged top-level entries against an explicit allowlist and associate artifacts with the exact tested commit.
+- [ ] Record the four VSIX artifacts from the exact release candidate. CI checks the package allowlist and locked production versions, then installs and exercises each artifact on VS Code 1.101.0 and the current stable host.
 
 ## Remaining analysis work
 
-- Propagate values and side-effect evidence through general local module graphs and interacting classic scripts. Declaration-only module chains, named reexports and independent companion scripts have coverage.
+- Propagate values and side-effect evidence through general local module graphs and interacting classic scripts. Declaration-only module chains, named reexports, and bounded immutable strings shared by parser-ordered classic scripts have coverage.
 - Extend atomic relocation to related runtime basenames across multiple media sources and consumers. Finite conditional URLs, complete finite fetch directories and a bounded one-media-and-companion relationship have coverage in all layouts.
-- Extend automatic dictionary analysis across interacting readers and PHP templates. Static markup partials, independent readers of matching JSON files and scoped PHP arrays have coverage. Public, observable and unresolved boundaries remain preserved.
+- Extend automatic dictionary analysis across interacting readers and PHP templates. Static markup partials with bounded links and images, independent readers of matching JSON files and scoped PHP arrays have coverage. Public, observable and unresolved boundaries remain preserved.
 - Expand fidelity coverage for dynamically assigned text styles, numeric and layout combinations, and authored SVG commands outside the exact compactor's grammar. Repeat the CPU, memory and compression measurements against the baseline using the same profile.

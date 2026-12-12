@@ -28,6 +28,31 @@ const resources=['assets/view.jpg','assets/aux/view.bin','fonts/display.woff2','
 const analyze=f=>analyzeProject(f,[...f.keys(),...resources]);
 async function fixture(t,f=project(),extra=resources){const root=await fs.mkdtemp(path.join(os.tmpdir(),'crossminify-analysis-')),out=root+'-out';t.after(async()=>{await fs.rm(root,{recursive:true,force:true});await fs.rm(out,{recursive:true,force:true});});for(const [p,s] of [...f,...extra.map(p=>[p,Buffer.from([1,2,3,4])])]){const dest=path.join(root,p);await fs.mkdir(path.dirname(dest),{recursive:true});await fs.writeFile(dest,s);}return{root,out};}
 const opts=config({'profile':'advanced','obfuscation.fileRenaming':true,'obfuscation.fileRenamingScope':'referenced','obfuscation.layout':'flat'});
+async function browserFetchesFixture(root,out,document,source,target){
+ const browser=await require('playwright').chromium.launch();
+ try{
+   for(const [directory,asset] of [[root,source],[out,target]]){
+     const page=await browser.newPage();
+     const origin='https://fixture.test';
+     const errors=[];
+     page.on('pageerror',error=>errors.push(String(error)));
+     page.on('requestfailed',request=>errors.push(request.url()));
+     try{
+       await page.route(origin+'/**',async route=>{
+         const file=new URL(route.request().url()).pathname.slice(1);
+         const contentType={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript'}[path.extname(file)]||
+          'application/octet-stream';
+         try{await route.fulfill({contentType,body:await fs.readFile(path.join(directory,file))});}
+         catch{await route.fulfill({status:404});}
+       });
+       const [response]=await Promise.all([page.waitForResponse(origin+'/'+asset),page.goto(origin+'/'+document)]);
+       assert.equal(response.status(),200);
+       assert.deepEqual(await response.body(),Buffer.from([1,2,3,4]));
+       assert.deepEqual(errors,[]);
+     }finally{await page.close();}
+   }
+ }finally{await browser.close();}
+}
 test('project graph derives PHP dictionaries, DOM lookup values and related binary resources without configuration',()=>{
  const a=analyze(project()),f=a.report.flows[0];assert.equal(a.report.files,9);assert.equal(a.php.size,1);assert(f.closed,JSON.stringify(f.diagnostics));
  assert(f.selectorLookups.some(x=>x.values.includes('tileAlpha')));assert(f.idLookups.some(x=>x.values.includes('tileBeta')));
@@ -109,10 +134,36 @@ test('immutable URL prefixes propagate through local modules and named reexports
  assert.deepEqual(await fs.readFile(path.join(out,target)),Buffer.from([1,2,3,4]));
  assert(report.analysis.edges.some(edge=>edge.kind==='module-import'&&edge.target==='shared/directories.mjs'));
  assert(report.analysis.flows.some(flow=>flow.file==='scripts/start.mjs'&&flow.closed));
+ if(process.env.REQUIRE_BROWSER==='1')await browserFetchesFixture(root,out,'index.html',source,target);
 
  files.set('shared/directories.mjs','import {assetRoot} from "./paths.mjs";export const collection=assetRoot;');
  const cyclical=analyzeProject(files,[...files.keys(),source]);
  assert(!cyclical.report.flows.find(flow=>flow.file==='scripts/start.mjs').closed);
+});
+test('parser-ordered classic scripts share immutable URL prefixes across pages',async t=>{
+ const configuration='<script src="logic/config.js"></script>';
+ const entry='<script src="logic/gallery.js"></script>';
+ const source='images/gallery-card.png';
+ for(const [second,rename] of [
+   [configuration+entry,true],
+   [entry+configuration,false],
+   [configuration.replace('<script ','<script async ')+entry,false]
+ ]){
+   const files=new Map([
+     ['index.html','<!doctype html>'+configuration+entry],
+     ['gallery.html','<!doctype html>'+second],
+     ['logic/config.js','const galleryRoot="/images/";'],
+     ['logic/gallery.js','fetch(galleryRoot+"gallery-card.png");']
+   ]);
+   const {root,out}=await fixture(t,files,[source]);
+   const result=await build(root,out,require('../engines.cjs'),opts);
+   assert.equal(Boolean(result.fileMap[source]),rename,JSON.stringify(result.skippedFiles));
+   if(rename){
+     const transformed=await fs.readFile(path.join(out,result.fileMap['logic/gallery.js']||'logic/gallery.js'),'utf8');
+     assert(transformed.includes('/'+result.fileMap[source]));
+     if(process.env.REQUIRE_BROWSER==='1')await browserFetchesFixture(root,out,'gallery.html',source,result.fileMap[source]);
+   }
+ }
 });
 test('static PHP partials contribute DOM identifiers without changing include paths',async t=>{
  for(const [htmlFragment,supported] of [
@@ -140,6 +191,30 @@ test('static PHP partials contribute DOM identifiers without changing include pa
      assert(output.includes('>Wait</section>'));
      assert(output.includes(result.map.includedCard));
    }
+ }
+});
+test('PHP partial resources use the requesting page base and keep relative URLs intact',async t=>{
+ const page='pages/index.php',partial='pages/partials/navigation.php';
+ const relative='pages/preview-card.png',direct='pages/partials/preview-card.png',absolute='images/header-icon.png';
+ const files=new Map([
+   [page,'<!doctype html><body><main><?php require __DIR__ . "/partials/navigation.php"; ?></main></body>'],
+   [partial,'<nav class="siteNavigation"><a href="../home.php">Home</a><img src="preview-card.png" alt="Preview">'+
+    '<img src="/images/header-icon.png" alt="Header"></nav>'],
+   ['home.php','<!doctype html><body>Home</body>']
+ ]);
+ const {root,out}=await fixture(t,files,[relative,direct,absolute]);
+ const report=await build(root,out,require('../engines.cjs'),opts);
+ assert(!report.fileMap[relative]);
+ assert(!report.fileMap[direct]);
+ assert(report.fileMap[absolute]);
+ for(const resource of [relative,direct])assert(report.analysis.edges.some(edge=>
+  edge.kind==='php-template-relative-url'&&edge.target===resource));
+ if(process.env.REQUIRE_PHP==='1'){
+   const run=cwd=>require('node:child_process').execFileSync('php',[page],{cwd,encoding:'utf8'});
+   const output=run(out);
+   assert(output.includes('href="../home.php"'));
+   assert(output.includes('src="preview-card.png"'));
+   assert(output.includes('src="/'+report.fileMap[absolute]+'"'));
  }
 });
 test('previously rewritable root-relative literal fetch remains rewritable',async t=>{
