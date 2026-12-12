@@ -297,7 +297,8 @@ async function buildProject(root,out,engines,settings,log=()=>{},progress=()=>{}
   });
   if(omitted.length){const audit=renameAssets(text,collected.files.map(f=>f.rel),{auditOnly:true});const targets=new Set(omitted.map(p=>p.replaceAll('\\','/')));const refs=[...(audit.dependencies||[]),...metadataEdges].filter(e=>targets.has(e.target));if(refs.length)throw Error('Cannot omit referenced resources: '+refs.map(e=>e.from+' -> '+e.target).join('; '));}
   progress('Analyzing project dependencies');
-  const analysis=analyzeProject(text,files.map(f=>f.rel),{incomplete:opaqueInputs.length>0||omitted.length>0||aliases.size>0});cross.analysis=analysis;
+  const analysis=analyzeProject(text,files.map(f=>f.rel),{incomplete:opaqueInputs.length>0||omitted.length>0||aliases.size>0,
+    assetUrlAttributes:cross.assetUrlAttributes});cross.analysis=analysis;
   cross.metadataEdges=metadataEdges;
   const autoDictionary=analysis.dictionaryOptions;
   const autoDictionaryApplied=cfg.enableIdentifiers!==false&&!opaquePreserved.length&&!!autoDictionary&&!['privateJsonFiles','privateJsonKeys','privateJsonBindings','privatePhpJsonBindings','jsonKeyAttributes','privateNestedJsonKeys'].some(k=>Object.hasOwn(cfg,k));

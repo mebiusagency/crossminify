@@ -293,6 +293,29 @@ function declarationOnlyScript(ast){
   }
   return ast.body.every(declarationOnly);
 }
+function stylesObserveAssetValues(styles,assetAttributes){
+  for(const source of styles){
+    // Imported or escaped syntax and attr() can observe the original value.
+    if(/\\|@import\b|\battr\s*\(/i.test(source))return true;
+    if(!source.includes('['))continue;
+    try{
+      const ast=require('postcss').parse(source,{map:false}),selectors=require('postcss-selector-parser')();
+      let observes=false;
+      ast.walkAtRules(rule=>{if(rule.params.includes('[')){observes=true;return false;}});
+      if(observes)return true;
+      ast.walkRules(rule=>{
+        if(!rule.selector.includes('['))return;
+        selectors.astSync(rule.selector).walkAttributes(attribute=>{
+          const name=attribute.attribute.toLowerCase();
+          if(attribute.operator&&(standardUrls.has(name)||assetAttributes.has(name)))observes=true;
+        });
+        if(observes)return false;
+      });
+      if(observes)return true;
+    }catch{return true;}
+  }
+  return false;
+}
 function earlierClassicStrings(script,contexts,scripts,helpers){
   let common;
   for(const [,context] of contexts){
@@ -473,6 +496,8 @@ function analyzeProject(text,paths,options={}){
   }
   for(let i=issues.length-1;i>=0;i--)if(issues[i].kind==='unresolved-php'&&executablePartials.has(issues[i].file))issues.splice(i,1);
   const isDocument=p=>['.html','.htm','.php'].includes(ext(p))&&!includedPartials.has(p);
+  const styles=[];
+  for(const [file,source] of files)if(ext(file)==='.css')styles.push(source);
   // Each page gets its own DOM and media domain. A script may be shared by
   // pages in the same directory, but never by pages with incompatible URL bases.
   for(const [p,s] of files)if(isDocument(p)){
@@ -542,7 +567,10 @@ function analyzeProject(text,paths,options={}){
         if(ctx&&media&&a.value){if(a.value.includes('<?'))ctx.mediaComplete=false;else for(const v of a.name.endsWith('srcset')?a.value.split(',').map(x=>x.trim().split(/\s+/,1)[0]):[a.value]){const target=localPath(p,v);if(target&&all.has(target))ctx.mediaPaths.add(target);else if(v&&!/^data:/i.test(v))ctx.mediaComplete=false;}}
         if(!assetAttributes.has(a.name)||!a.value||a.value.includes('<?'))continue;const values=a.name.endsWith('srcset')?a.value.split(',').map(x=>x.trim().split(/\s+/,1)[0]):[a.value];for(const v of values){const target=localPath(p,v);if(target&&all.has(target)){protectedPaths.add(target);edges.push({from:p,target,kind:'dataset-url',attribute:a.name});}}
       }
-    },(kind,body,t)=>{if(kind==='script'&&body.trim()&&!t.attrs.some(a=>a.name==='src')&&!t.attrs.some(a=>a.name==='type'&&/^(?:application\/(?:ld\+)?json)$/i.test(a.value||'')))closed=false;});
+    },(kind,body,t)=>{
+      if(kind==='style')styles.push(body);
+      if(kind==='script'&&body.trim()&&!t.attrs.some(a=>a.name==='src')&&!t.attrs.some(a=>a.name==='type'&&/^(?:application\/(?:ld\+)?json)$/i.test(a.value||'')))closed=false;
+    });
     if(pictureTags)ctx.pictureSources=new Map([...ctx.pictureSources].map(([image,sources])=>[
       pictureTags.get(image),sources?.map(start=>pictureTags.get(start))??null
     ]));
@@ -608,12 +636,12 @@ function analyzeProject(text,paths,options={}){
   for(const ctx of documentContexts.values())for(const script of ctx.scripts){
     if(!ctx.moduleMembers.has(script))isolatedModuleHelpers.delete(script);
   }
-  const derivedPages=documents.length>0&&[...documentContexts].every(([file,ctx])=>
+  const derivedPages=closed&&documents.length>0&&[...documentContexts].every(([file,ctx])=>
     /\.html?$/i.test(file)&&ctx.scripts.filter(script=>!isolatedModuleHelpers.has(script)).length===1&&!ctx.tags.some(tag=>tag.name==='link'&&
       tag.attrs.some(attribute=>attribute.name==='rel'&&/\bstylesheet\b/i.test(attribute.value||''))&&
       !tag.attrs.some(attribute=>attribute.name==='href'&&files.has(localPath(file,attribute.value)))))&&
-    !tags.some(tag=>tag.name==='style'||tag.attrs.some(attribute=>attribute.name==='style'))&&
-    ![...files].some(([file,source])=>ext(file)==='.css'&&/\[|\\|@import\b/i.test(source));
+    !tags.some(tag=>tag.attrs.some(attribute=>attribute.name==='style'))&&
+    !stylesObserveAssetValues(styles,new Set([...assetAttributes,...(options.assetUrlAttributes||[])]));
   for(const [p,ast] of scripts){
     const contexts=[...documentContexts].filter(([,d])=>d.scripts.includes(p)),bases=new Set(contexts.map(([name])=>path.dirname(name)));
     const document=bases.size===1?contexts[0][0]:null,localTags=contexts.flatMap(([,d])=>d.tags).concat(svgTags),mediaPaths=new Set(contexts.flatMap(([,d])=>[...d.mediaPaths]));

@@ -25,6 +25,7 @@ const projectFiles=[
 const distributionLicenses=['extension/license','extension/license.md','extension/license.txt'];
 const allowed=new Set([...projectFiles,...distributionLicenses]);
 const required=new Set(projectFiles);
+const licenseText=text=>text.replace(/\r\n/g,'\n');
 
 function packageRoot(file){
   if(!file.startsWith('extension/node_modules/'))return null;
@@ -44,7 +45,7 @@ async function verify(file,target,mode){
   if(mode==='--release'){
     assert(extension.license&&extension.license!=='UNLICENSED','Distribution license has not been set');
     assert.match(extension.crossminifyRevision,/^[0-9a-f]{40}$/);
-    releaseLicense=await readFile(join(__dirname,'..','LICENSE'),'utf8');
+    releaseLicense=licenseText(await readFile(join(__dirname,'..','LICENSE'),'utf8'));
     assert(releaseLicense.trim(),'Distribution license is empty');
   }else assert.equal(mode,undefined,'Unrecognized VSIX check mode');
   const archive=await openZip(file,{lazyEntries:true,strictFileNames:true});
@@ -85,7 +86,7 @@ async function verify(file,target,mode){
             assert.equal(actual.crossminifyRevision,revision);
           }
         }else if(releaseLicense&&distributionLicenses.includes(name)){
-          matchedReleaseLicense||=(await entryText(archive,entry))===releaseLicense;
+          matchedReleaseLicense||=licenseText(await entryText(archive,entry))===releaseLicense;
         }else if(name==='extension/third-party-notices.md'){
           const notices=await entryText(archive,entry);
           assert.match(notices,/The ISC License\s+Copyright \(c\) Contributors/);

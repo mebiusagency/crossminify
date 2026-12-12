@@ -47,7 +47,7 @@ async function browserFetchesFixture(root,out,document,source,target,viewport,ca
          const file=new URL(route.request().url()).pathname.slice(1);
          const extension=path.extname(file);
          if(extension==='.png')await parsed;
-         const contentType={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.png':'image/png'}[extension]||
+         const contentType={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.png':'image/png','.css':'text/css'}[extension]||
           'application/octet-stream';
          try{await route.fulfill({contentType,body:await fs.readFile(path.join(directory,file))});}
          catch{await route.fulfill({status:404});}
@@ -155,21 +155,23 @@ test('picture sources and their fallback retain a shared derived pathname',async
  const image='photos/leaf.png',fallback='photos/fallback.png';
  const companion='photos/data/leaf.bin',fallbackCompanion='photos/data/fallback.bin';
  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0c0AAAAASUVORK5CYII=','base64');
- const html='<!doctype html><picture><source id="wide" media="(min-width: 700px)" srcset="'+image+'"><img id="hero" src="'+fallback+'"></picture><script type="module" src="logic/entry.mjs"></script>';
+ const html='<!doctype html><link rel="stylesheet" href="layout.css"><style>source[srcset]{width:1px}</style><picture><source id="wide" media="(min-width: 700px)" srcset="'+image+'"><img id="hero" src="'+fallback+'"></picture><script type="module" src="logic/entry.mjs"></script>';
  const script='import "./metadata.mjs";const image=document.getElementById("hero");image.addEventListener("load",()=>{'+
    'const url=new URL(image.currentSrc,document.baseURI);'+
    'url.pathname=url.pathname.replace(/\\/([^/]+)\\.(png)$/,"/data/$1.bin");fetch(url);});';
- for(const [complete,observed,lazy,exposed] of [[true,false,false,false],[false,false,false,false],[true,true,false,false],[true,false,true,false],[true,true,true,false],[true,false,true,true]]){
+ for(const [complete,observed,lazy,exposed,styleObserver] of [[true,false,false,false],[false,false,false,false],[true,true,false,false],[true,false,true,false],[true,true,true,false],[true,false,true,true],[true,false,true,false,true]]){
    const helper='export const expectedFormat = "image/png";'+(observed?'console.log(document.querySelector("img").currentSrc);':'');
    const page=lazy?html.replace(' srcset=', ' data-srcset='):html;
    let entry=lazy?script.replace('image.addEventListener("load",()=>{','function loadCompanion(){')
      .replace('fetch(url);});','return fetch(url);}image.addEventListener("load",loadCompanion);')+
      'const wide=document.getElementById("wide");wide.srcset=wide.dataset.srcset;':script;
    if(exposed)entry+='globalThis.loadAsset=loadCompanion;';
-   const files=new Map([['index.html',page],['logic/entry.mjs',entry],['logic/metadata.mjs',helper],[image,png],[fallback,png]]);
+   const style='img[aria-label^="example"]{display:block}'+
+     (styleObserver?'picture:has(source[data-srcset*="photos/"]) img{display:block}':'');
+   const files=new Map([['index.html',page],['layout.css',style],['logic/entry.mjs',entry],['logic/metadata.mjs',helper],[image,png],[fallback,png]]);
    const {root,out}=await fixture(t,files,complete?[companion,fallbackCompanion]:[fallbackCompanion]);
    const report=await build(root,out,require('../engines.cjs'),opts);
-   const move=complete&&!observed&&!exposed;
+   const move=complete&&!observed&&!exposed&&!styleObserver;
    for(const file of [image,fallback,fallbackCompanion])assert.equal(Boolean(report.fileMap[file]),move,JSON.stringify(report.skippedFiles));
    if(move&&process.env.REQUIRE_BROWSER==='1'){
      await browserFetchesFixture(root,out,'index.html',companion,report.fileMap[companion],{width:900,height:600},lazy?[fallback,report.fileMap[fallback]]:[]);
