@@ -164,9 +164,9 @@
           "crossminify.javascript.compileConstants": {
             "type": "array",
             "items": { "type": "string" },
-            "default": [],
+            "default": ["window.PRODUCTION = true"],
             "scope": "resource",
-            "markdownDescription": "Replace free JavaScript names with constant values during minification. Add one `NAME = value` per item, for example `__DEV__ = false`. Values can be JSON strings, numbers, booleans or null. Code made unreachable by these values is removed. An empty list leaves development flags unchanged."
+            "markdownDescription": "Replace free JavaScript names or global object properties with constant values during minification. The default is `window.PRODUCTION = true`. Edit, remove or add `NAME = value` or `OBJECT.NAME = value` items. Values can be JSON strings, numbers, booleans or null. A custom list replaces the default."
           }
         }
       },
@@ -634,7 +634,7 @@
     "test": "node --test tests/*.test.cjs",
     "test:integration": "node --test tests/integration.test.cjs tests/reference-sites.test.cjs tests/analysis.test.cjs tests/css-fidelity.test.cjs tests/foundation.test.cjs",
     "package": "vsce package",
-    "test:unit": "node --test tests/rename.test.cjs tests/build.test.cjs tests/settings.test.cjs tests/analysis.test.cjs tests/css-fidelity.test.cjs tests/foundation.test.cjs",
+    "test:unit": "node --test tests/rename.test.cjs tests/build.test.cjs tests/settings.test.cjs tests/analysis.test.cjs tests/css-fidelity.test.cjs tests/foundation.test.cjs tests/globals.test.cjs",
     "test:vscode": "node scripts/vscode-smoke.cjs"
   },
   "dependencies": {

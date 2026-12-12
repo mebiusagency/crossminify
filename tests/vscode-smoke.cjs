@@ -1,5 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),vscode=require('vscode'),path=require('node:path'),fs=require('node:fs/promises');
+const vm=require('node:vm');
 exports.run=async()=>{
   const extension=vscode.extensions.getExtension('mebiusagency.crossminify');assert(extension);assert.equal(extension.packageJSON.version,require('../package.json').version,'Unexpected extension version loaded');await extension.activate();
   const commands=await vscode.commands.getCommands(true);assert(commands.includes('crossminify.projectMinify'));assert(commands.includes('crossminify.openSettings'));assert(!vscode.extensions.getExtension('emapco.nu-minify'));
@@ -22,20 +23,70 @@ exports.run=async()=>{
   const nativeSettings=vscode.workspace.getConfiguration('crossminify',vscode.Uri.file(root));
   assert.deepEqual(nativeSettings.inspect('exclusions.preserve').defaultValue,
     ['.htaccess','web.config','robots.txt','sitemap*.xml','manifest.json','*.webmanifest','.well-known/**']);
-  const source='<!doctype html><html><body><div class="testPanel">Hello</div></body></html>';
+  const compileKey='javascript.compileConstants';
+  const compileSetting=nativeSettings.inspect(compileKey);
+  assert.deepEqual(compileSetting.defaultValue,['window.PRODUCTION = true']);
+  assert.equal(compileSetting.globalValue,undefined);
+  assert.equal(compileSetting.workspaceValue,undefined);
+  assert.equal(compileSetting.workspaceFolderValue,undefined);
+  assert.equal(nativeSettings.get('minification.javascript'),true);
+  const script="if(!window.PRODUCTION) globalThis.developmentOnly=true; globalThis.localResult=(function(window){return !window.PRODUCTION})({PRODUCTION:false});"+
+    "if(typeof EXTRA_FLAG!=='undefined')globalThis.extraResult=EXTRA_FLAG;";
+  const source='<!doctype html><html><body><div class="testPanel">Hello</div><script src="app.js"></script></body></html>';
   await fs.writeFile(path.join(root,'index.html'),source);await fs.writeFile(path.join(root,'style.css'),'.testPanel{color:red}');
+  await fs.writeFile(path.join(root,'app.js'),script);
   await fs.writeFile(path.join(root,'robots.txt'),'User-agent: *\n');
   await fs.writeFile(path.join(root,'.env'),'TEST_FIXTURE=1\n');
+  async function checkCompileResult(directory,devExpected,runtimeFlag,extraExpected){
+    const js=await fs.readFile(path.join(directory,'app.js'),'utf8');
+    const context={window:runtimeFlag===undefined?{}:{PRODUCTION:runtimeFlag}};
+    vm.runInNewContext(js,context);
+    assert.equal(context.developmentOnly,devExpected?true:undefined);
+    assert.equal(context.localResult,true,'A lexical shadow must keep its own value');
+    assert.equal(context.extraResult,extraExpected);
+  }
   const result=await vscode.commands.executeCommand('crossminify.projectMinify');assert(result,'Build command returned no result');
   const out=result.outputDirectory,report=result.reportPath;
   try{
     assert.equal(path.dirname(out),path.dirname(root));assert.equal(report,out+'.report.json');
-    const r=JSON.parse(await fs.readFile(report,'utf8'));assert(r.map.testPanel);assert.equal(r.summary.files,3);assert.equal(r.schemaVersion,1);
+    const r=JSON.parse(await fs.readFile(report,'utf8'));assert(r.map.testPanel);assert.equal(r.summary.files,4);assert.equal(r.schemaVersion,1);
+    assert.equal(r.optimizationProfile,'balanced');
+    await checkCompileResult(out,false);
     assert.deepEqual(r.preserved,['robots.txt']);assert(r.excluded.includes('.env'));
     assert.deepEqual(r.preservation,{source:'default',patterns:nativeSettings.inspect('exclusions.preserve').defaultValue});
     assert.equal(r.revision,require('../package.json').crossminifyRevision??null);
     assert((await fs.readFile(path.join(out,'index.html'),'utf8')).includes(r.map.testPanel));
     assert.equal(await fs.readFile(path.join(root,'index.html'),'utf8'),source);
+    assert.equal(await fs.readFile(path.join(root,'app.js'),'utf8'),script);
     assert(!(await fs.readdir(out)).some(name=>name.endsWith('.report.json')));
   }finally{await fs.rm(out,{recursive:true,force:true});await fs.rm(report,{force:true});}
+  async function exportProfile(profile,devExpected,runtimeFlag,extraExpected){
+    const build=await vscode.commands.executeCommand('crossminify.projectMinify');
+    assert(build,'Build command returned no result');
+    try{
+      const report=JSON.parse(await fs.readFile(build.reportPath,'utf8'));
+      assert.equal(report.optimizationProfile,profile);
+      await checkCompileResult(build.outputDirectory,devExpected,runtimeFlag,extraExpected);
+    }finally{
+      await fs.rm(build.outputDirectory,{recursive:true,force:true});
+      await fs.rm(build.reportPath,{force:true});
+    }
+  }
+  const target=vscode.ConfigurationTarget.Workspace;
+  try{
+    for(const profile of ['safe','advanced']){
+      await nativeSettings.update('profile',profile,target);
+      await exportProfile(profile,false);
+    }
+    await nativeSettings.update(compileKey,['window.PRODUCTION = false','EXTRA_FLAG = 7'],target);
+    await exportProfile('advanced',true,undefined,7);
+    await nativeSettings.update(compileKey,[],target);
+    await exportProfile('advanced',true,false);
+    await nativeSettings.update(compileKey,undefined,target);
+    await exportProfile('advanced',false);
+  }finally{
+    await nativeSettings.update(compileKey,undefined,target);
+    await nativeSettings.update('profile',undefined,target);
+  }
+  console.log('The default compile constant passed on a fresh extension profile for all three optimization profiles.');
 };

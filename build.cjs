@@ -333,16 +333,24 @@ async function buildProject(root,out,engines,settings,log=()=>{},progress=()=>{}
     if(expected!==actual&&JSON.stringify(phpBlocks(expected))!==JSON.stringify(phpBlocks(actual)))throw Error(`${p}: PHP block changed; build cancelled.`);
   }
   const scopedIdentifiers=cfg.enableIdentifiers===false||preservedText?[]:rewriteScopedIdentifiers(r.files,cross,r.map);
-  const definitions=enabled.javascript===false?{}:settings.compileConstants;
+  const configuredDefinitions=enabled.javascript===false?{}:settings.compileConstants;
   const javascriptOptions=[settings.js,settings.html?.minifyJS];
   const reservedNames=javascriptOptions.flatMap(options=>[...(options?.mangle?.reserved||[]),
     ...Object.keys(options?.compress?.global_defs||{}).map(name=>name.replace(/^@/,'').split('.')[0])]);
-  const globals=projectGlobals(r.files,asset.map,cross,{enabled:cfg.enableIdentifiers!==false&&!preservedText&&
-    !opaqueInputs.length&&!omitted.length&&!aliases.size,definitions,immutable:preservedSet,reservedNames,
+  const incomplete=preservedText||opaqueInputs.length>0||omitted.length>0||aliases.size>0;
+  const globals=projectGlobals(r.files,asset.map,cross,{enabled:cfg.enableIdentifiers!==false&&!incomplete,incomplete,
+    definitions:configuredDefinitions,immutable:preservedSet,reservedNames,
     keepFunctions:javascriptOptions.some(options=>options?.keep_fnames||options?.mangle?.keep_fnames||options?.compress?.keep_fnames)});
+  const conflicts=[...(globals.definitionConflicts||[])].sort();
+  if(conflicts.length&&!settings.compileConstantsInherited){
+    throw Error('JavaScript compile constants collide with project globals, writes or unresolved access: '+conflicts.join(', ')+'.');
+  }
+  const definitions=conflicts.length?Object.fromEntries(Object.entries(configuredDefinitions)
+    .filter(([name])=>!globals.definitionConflicts.has(name))):configuredDefinitions;
   const sharedGlobalFiles=new Set(globals.renamed.flatMap(item=>item.files));
   scopedIdentifiers.push(...globals.renamed);
   const notes=[...r.notes,...asset.notes];if(preservedText)notes.push('Cross-file renaming disabled because preserved files have unresolved references: '+opaquePreserved.join(', ')+'.');if(omitted.length)notes.push('Explicitly omitted files passed recognized static reference checks; external or unresolved dynamic consumers are not covered.');
+  if(conflicts.length)notes.push('Default JavaScript compile constants skipped for project globals, writes or unresolved access: '+conflicts.join(', ')+'.');
   const opts=minifyOptions(settings,root);
   const whitespaceRules=[];
   if(opts.html.collapseWhitespace)for(const [p,s] of r.files){

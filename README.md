@@ -51,15 +51,17 @@ Advanced JSON engine options override visual engine settings, except project int
 
 ### JavaScript compile constants
 
-In **CrossMinify › JavaScript › Compile Constants**, use **Add Item** and enter `__DEV__ = false`. Names are configurable. Each item takes one identifier and one JSON string, finite number, boolean or `null` value. An empty list leaves the program's flags untouched. JavaScript minification must be enabled.
+Wrap development code in `if (!window.PRODUCTION)`. The browser runs the block during development while the property is unset. When JavaScript minification is enabled, CrossMinify compiles `window.PRODUCTION` as `true` and removes the block in all three optimization profiles.
 
 ```js
-if (typeof __DEV__ === 'undefined' || __DEV__) {
+if (!window.PRODUCTION) {
   showDevelopmentTools();
 }
 ```
 
-Terser substitutes the configured value and removes the unreachable branch in external scripts and statically readable embedded scripts. Local bindings still take precedence over a compile constant. A known classic global declaration or attempted write to the configured name is reported as a configuration conflict. Preserved files and JavaScript interleaved with PHP instructions are protected. Expert Terser `compress.global_defs` entries take precedence over a native entry with the same key. Console removal is controlled separately.
+Edit, remove or add entries in **CrossMinify › JavaScript › Compile Constants**. Use `NAME = value` or `OBJECT.NAME = value` with a JSON string, finite number, boolean or `null`. A custom list replaces the default. Add `__DEV__ = false` explicitly to keep using that convention. Clearing the list disables these constants, and resetting it restores `window.PRODUCTION = true`.
+
+Terser substitutes constants in classic scripts, modules and statically readable scripts embedded in HTML or PHP. Local bindings keep their own values. A project declaration, write or unresolved access that could change the flag suppresses the default for that name. CrossMinify reports a conflict if you set a conflicting constant explicitly. Preserved files and JavaScript interleaved with PHP instructions are protected. Expert Terser `compress.global_defs` entries take precedence over a native entry with the same key. Console removal is controlled separately.
 
 ### Automatic project analysis
 

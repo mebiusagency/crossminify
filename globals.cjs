@@ -49,11 +49,29 @@ function targetOf(file,specifier,module){
   const target=path.normalize(bare.startsWith('/')?bare.slice(1):path.join(path.dirname(file),bare));
   return target.startsWith('../')||target==='..'?null:target;
 }
-function written(node,parent){
-  return parent?.type==='AssignmentExpression'&&parent.left===node||
-    parent?.type==='UpdateExpression'||
-    parent?.type==='UnaryExpression'&&parent.operator==='delete'||
-    ['ForInStatement','ForOfStatement'].includes(parent?.type)&&parent.left===node;
+function written(node,parents){
+  for(let parent=parents.get(node);parent;node=parent,parent=parents.get(parent)){
+    switch(parent.type){
+      case 'AssignmentExpression':
+      case 'ForInStatement':
+      case 'ForOfStatement': return parent.left===node;
+      case 'UpdateExpression': return true;
+      case 'UnaryExpression': return parent.operator==='delete';
+      case 'AssignmentPattern': if(parent.left!==node)return false; break;
+      case 'Property': if(parent.value!==node||parents.get(parent)?.type!=='ObjectPattern')return false; break;
+      case 'ArrayPattern':
+      case 'ObjectPattern':
+      case 'RestElement':
+      case 'ChainExpression': break;
+      default: return false;
+    }
+  }
+  return false;
+}
+
+function memberReference(token,parents){
+  const member=parents.get(token);
+  return member?.type==='MemberExpression'&&member.object===token?member:undefined;
 }
 
 function inspect(text,mode,handler=false){
@@ -62,17 +80,26 @@ function inspect(text,mode,handler=false){
   const manager=scopeIndex(ast),scope=manager.globalScope;
   const {nodes,parents}=syntaxIndex(ast);
   const free=new Map(),declarations=new Map(),freeNodes=new Map(),properties=new Map(),links=[],uncertain=[];
-  const occupants=new Set(),protectedNames=new Set();
+  const occupants=new Set(),protectedNames=new Set(),legacyBlockFunctions=new Set(),thisWrites=new Set();
   for(const reference of scope.through){
     const token=reference.identifier;
     if(!free.has(token.name))free.set(token.name,[]);
     free.get(token.name).push(reference);
     freeNodes.set(token,reference);
   }
-  if(mode==='script'&&!handler)for(const binding of scope.variables){
-    const types=binding.defs.map(def=>def.type==='FunctionName'&&parents.get(def.node)===ast?'function':
-      def.type==='Variable'?def.parent.kind:undefined);
-    declarations.set(binding.name,{binding,types});
+  if(mode==='script'&&!handler){
+    for(const binding of scope.variables){
+      const types=binding.defs.map(def=>def.type==='FunctionName'&&parents.get(def.node)===ast?'function':
+        def.type==='Variable'?def.parent.kind:undefined);
+      declarations.set(binding.name,{binding,types});
+    }
+    // Annex B can expose a sloppy block function through the global var
+    // environment even when the scope analyzer sees only a block binding.
+    for(const lexical of manager.scopes){
+      if(lexical.isStrict||lexical.variableScope!==scope)continue;
+      for(const binding of lexical.variables)if(binding.defs.some(def=>
+        def.type==='FunctionName'&&parents.get(def.node)!==ast))legacyBlockFunctions.add(binding.name);
+    }
   }
   let boundReferences;
   function callableTimer(argument){
@@ -114,12 +141,15 @@ function inspect(text,mode,handler=false){
         if(key===undefined||dynamicCode.has(key)||globalObjects.has(key))uncertain.push(node);
         else{
           if(!properties.has(key))properties.set(key,[]);
-          properties.get(key).push({node,write:written(node,parent),own:!['parent','top','frames'].includes(receiver.name)});
+          properties.get(key).push({node,write:written(node,parents),own:!['parent','top','frames'].includes(receiver.name)});
         }
       }
       if(receiver.type==='ThisExpression'){
         if(key===undefined)uncertain.push(node);
-        else protectedNames.add(key);
+        else{
+          protectedNames.add(key);
+          if(written(node,parents))thisWrites.add(key);
+        }
       }
       // An indirect reference through a second window or a realm alias can
       // observe global properties without a statically identifiable owner.
@@ -146,14 +176,36 @@ function inspect(text,mode,handler=false){
   const reflection=nodes.some(node=>['name','toString'].includes(property(node))||
     node.type==='Property'&&['name','toString'].includes(node.key.name)||
     node.type==='Literal'&&['name','toString'].includes(node.value));
-  return {ast,parents,free,declarations,properties,links,uncertain,occupants,protectedNames,reflection,prefix:prefix.length};
+  return {ast,parents,free,declarations,properties,links,uncertain,occupants,protectedNames,legacyBlockFunctions,thisWrites,reflection,prefix:prefix.length};
 }
 
-function projectGlobals(files,fileMap,cross,{enabled,definitions,immutable,reservedNames=[],keepFunctions=false}){
+function definesGlobal(script,name){
+  return script.declarations.has(name)||script.legacyBlockFunctions.has(name)||
+    script.free.get(name)?.some(ref=>ref.isWrite())||script.properties.get(name)?.some(access=>access.write);
+}
+
+function changesProperty(script,root,key){
+  if(definesGlobal(script,root))return true;
+  if(globalObjects.has(root)){
+    const declaration=script.declarations.get(key);
+    if(declaration?.types.some(type=>type==='var'||type==='function')||script.legacyBlockFunctions.has(key)||
+      !declaration&&script.free.get(key)?.some(ref=>ref.isWrite())||
+      script.properties.get(key)?.some(access=>access.write)||script.thisWrites.has(key))return true;
+  }
+  return script.free.get(root)?.some(ref=>{
+    const member=memberReference(ref.identifier,script.parents);
+    if(!member)return true;
+    const name=property(member);
+    return (name===key||name===undefined)&&written(member,script.parents);
+  });
+}
+
+function projectGlobals(files,fileMap,cross,{enabled,definitions,immutable,reservedNames=[],keepFunctions=false,incomplete=false}){
   const names=new Set(Object.keys(definitions||{}));
+  const propertyDefinitions=[...names].filter(name=>name.includes('.'));
   if(!enabled&&!names.size)return {renamed:[],preserved:[],moduleFiles:new Set()};
   const assets=new Map([...files].map(([file,text])=>[fileMap?.get(relative(file))||relative(file),{file,text}]));
-  const protectedNames=new Set([...platformNames,...(cross.keepIdentifiers||[]),...reservedNames,...names]);
+  const protectedNames=new Set([...platformNames,...(cross.keepIdentifiers||[]),...reservedNames,...[...names].flatMap(name=>name.split('.'))]);
   const units=new Map(),realms=[],pending=[],occupied=new Set([...reserved,...protectedNames]);
   const owned=new Set(),domNames=new Set(),definitionConflicts=new Set();
   const byPage=new Map();
@@ -164,8 +216,7 @@ function projectGlobals(files,fileMap,cross,{enabled,definitions,immutable,reser
     try{
       result={...inspect(text,mode,handler),file,text,mode,offset,handler,realms:new Set()};
       for(const token of result.occupants)occupied.add(token);
-      for(const name of names)if(result.declarations.has(name)||result.free.get(name)?.some(r=>r.isWrite())||
-        result.properties.get(name)?.some(a=>a.write))definitionConflicts.add(name);
+      for(const name of names)if(definesGlobal(result,name))definitionConflicts.add(name);
     }catch{}
     units.set(key,result);
     return result;
@@ -236,8 +287,7 @@ function projectGlobals(files,fileMap,cross,{enabled,definitions,immutable,reser
   if(names.size)for(const [file,text] of files)if(scriptFile.test(file)){
     if(!scriptModes.has(file))unit(file,text,/\.mjs$/i.test(file)||requiresModule(text)?'module':'script');
   }
-  if(definitionConflicts.size)throw Error('JavaScript compile constants collide with project globals or writes: '+[...definitionConflicts].sort().join(', ')+'.');
-  if(!enabled)return {renamed:[],preserved:[],moduleFiles};
+  if(!enabled&&!propertyDefinitions.length)return {renamed:[],preserved:[],moduleFiles,definitionConflicts};
 
   for(const name of domNames){protectedNames.add(name);occupied.add(name);}
   for(const script of units.values())if(script?.realms.size&&scriptModes.get(script.file)?.size>1){
@@ -279,6 +329,19 @@ function projectGlobals(files,fileMap,cross,{enabled,definitions,immutable,reser
       break;
     }
   }
+  if(propertyDefinitions.length){
+    const scripts=[...units.values()].filter(Boolean);
+    const unresolved=incomplete||realms.some(realm=>realm.open)||scripts.length!==units.size||
+      scripts.some(script=>!script.realms.size&&(script.uncertain.length||immutable.has(script.file)));
+    for(const name of propertyDefinitions){
+      const [root,key]=name.split('.');
+      if(!scripts.some(script=>script.free.get(root)?.some(ref=>
+        property(memberReference(ref.identifier,script.parents))===key)))continue;
+      if(unresolved||domNames.has(root)||globalObjects.has(root)&&domNames.has(key)||
+        scripts.some(script=>changesProperty(script,root,key)))definitionConflicts.add(name);
+    }
+  }
+  if(!enabled)return {renamed:[],preserved:[],moduleFiles,definitionConflicts};
   function record(script,name,node,kind='identifier'){
     if(node.start<script.prefix)return;
     const key=JSON.stringify([script.file,script.offset+node.start-script.prefix,script.offset+node.end-script.prefix]);
@@ -288,6 +351,7 @@ function projectGlobals(files,fileMap,cross,{enabled,definitions,immutable,reser
   for(const script of units.values())if(script?.realms.size){
     const active=[...script.realms];
     for(const name of script.protectedNames)if(owned.has(name))protect(name,'observed property or function name');
+    for(const name of script.legacyBlockFunctions)if(owned.has(name))protect(name,'legacy block function binding');
     for(const [name,{binding,types}] of script.declarations){
       if(!owned.has(name))continue;
       if(types.some(type=>!type))protect(name,'unsupported global declaration');
@@ -355,25 +419,35 @@ function projectGlobals(files,fileMap,cross,{enabled,definitions,immutable,reser
     renamed.push({original:name,replacement:next,kind:declarationTypes.has('function')?'global-function':'global-variable',files:[...new Set(tokens.map(t=>t.script.file))]});
   }
   for(const [file,change] of changes)files.set(file,edits(files.get(file),change));
-  return {renamed,preserved,moduleFiles};
+  return {renamed,preserved,moduleFiles,definitionConflicts};
 }
 
 function withCompileConstants(options,definitions,source){
-  if(!Object.keys(definitions||{}).length)return options;
-  if(options.module&&source){
-    // Terser also substitutes module-level declarations marked as global in
-    // its AST. Native constants are free names and must respect those shadows.
-    let names;
+  let entries=Object.entries(definitions||{});
+  if(!entries.length)return options;
+  if(source!==undefined){
+    const escaped=/\\u(?:[\da-f]{4}|\{[\da-f]+\})/i.test(source);
+    if(!escaped)entries=entries.filter(([name])=>source.includes(name.split('.').at(-1)));
+    if(!entries.length)return options;
     try{
-      const scope=scopeIndex(parseAs(source,'module')).scopes.find(scope=>scope.type==='module');
-      names=new Set(scope?.variables.map(binding=>binding.name));
+      // Terser can consider a module's own top-level names global. Pass only
+      // definitions for bindings that are free in the entire lexical scope.
+      const text=options.parse?.bare_returns?'function handler(event){'+source+'\n}':source;
+      const ast=parseAs(text,options.module?'module':'script');
+      const scope=scopeIndex(ast).globalScope;
+      const {parents}=syntaxIndex(ast),freeNames=new Set();
+      for(const {identifier} of scope.through){
+        freeNames.add(identifier.name);
+        const key=property(memberReference(identifier,parents));
+        if(key!==undefined)freeNames.add(identifier.name+'.'+key);
+      }
+      entries=entries.filter(([name])=>freeNames.has(name));
     }catch{return options;}
-    definitions=Object.fromEntries(Object.entries(definitions).filter(([name])=>!names.has(name)));
-    if(!Object.keys(definitions).length)return options;
   }
+  if(!entries.length)return options;
   const compress=options.compress===false?{defaults:false,side_effects:true}:options.compress===true?{}:options.compress||{};
   return {...options,compress:{...compress,dead_code:true,conditionals:true,evaluate:true,
-    global_defs:{...definitions,...compress.global_defs}}};
+    global_defs:{...Object.fromEntries(entries),...compress.global_defs}}};
 }
 
 async function compileEmbeddedConstants(source,definitions,terser){
@@ -385,9 +459,9 @@ async function compileEmbeddedConstants(source,definitions,terser){
   const changes=[];
   for(const {body,tag,offset} of blocks){
     if(!/^(?:script|module)$/.test(scriptType(tag))||/<\?/.test(body))continue;
-    if(![...Object.keys(definitions)].some(name=>body.includes(name)))continue;
-    const options=withCompileConstants({module:scriptType(tag)==='module',mangle:false,compress:false,
-      format:{comments:'some',inline_script:true}},definitions,body);
+    const defaults={module:scriptType(tag)==='module',mangle:false,compress:false,format:{comments:'some',inline_script:true}};
+    const options=withCompileConstants(defaults,definitions,body);
+    if(options===defaults)continue;
     const result=await terser.minify(body,options);
     if(typeof result.code!=='string')throw Error('Embedded JavaScript conditional compilation failed.');
     changes.push([offset,offset+body.length,result.code]);

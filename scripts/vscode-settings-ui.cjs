@@ -73,11 +73,12 @@ async function main(vsix){
     console.log(`The installed VS Code Settings editor on ${process.platform} displays all ${preserveDefaults.length} Preserve Files defaults.`);
     const compileKey='crossminify.javascript.compileConstants';
     const constants=await findSetting(compileKey);
+    await constants.getByText('window.PRODUCTION = true',{exact:true}).first().waitFor({timeout:15000});
     await constants.getByRole('button',{name:'Add Item',exact:true}).click({timeout:15000});
     const input=constants.locator('.setting-item-control input').first();
-    await input.fill('__DEV__ = false');
+    await input.fill('EXTRA_FLAG = 7');
     await input.press('Enter');
-    await constants.getByText('__DEV__ = false',{exact:true}).first().waitFor({timeout:15000});
+    await constants.getByText('EXTRA_FLAG = 7',{exact:true}).first().waitFor({timeout:15000});
     // VS Code renders the edited row before its asynchronous settings write.
     const settingsFile=path.join(user,'User','settings.json');
     let saved;
@@ -87,8 +88,8 @@ async function main(vsix){
       if(saved)break;
       await delay(125);
     }
-    assert.deepEqual(saved,['__DEV__ = false']);
-    console.log(`The installed VS Code Settings editor on ${process.platform} saves Compile Constants through its native list control.`);
+    assert.deepEqual(saved,['window.PRODUCTION = true','EXTRA_FLAG = 7']);
+    console.log(`The installed VS Code Settings editor on ${process.platform} displays and extends the default compile constants.`);
   }finally{
     await browser?.close();
     app?.kill();

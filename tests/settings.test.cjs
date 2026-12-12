@@ -14,10 +14,15 @@ test('JSON minification defaults on and can be disabled',()=>{assert.equal(readS
 
 test('native compile constants accept JSON scalars and reject ambiguous or executable inputs',()=>{
   const key='javascript.compileConstants';
-  assert.deepEqual({...readSettings(config({})).compileConstants},{});
-  assert.deepEqual({...readSettings(config({[key]:['DEBUG = false','ROUTE = "/posts"','TIMEOUT = 80','EMPTY = null']})).compileConstants},
-    {DEBUG:false,ROUTE:'/posts',TIMEOUT:80,EMPTY:null});
-  for(const list of [['DEBUG = working()'],['debug.flag = false'],['DEBUG = {}'],['DEBUG = 1e500'],['DEBUG = true','DEBUG = false'],
+  const defaults=readSettings(config({}));
+  assert.deepEqual({...defaults.compileConstants},{'window.PRODUCTION':true});
+  assert.equal(defaults.compileConstantsInherited,true);
+  const cleared=readSettings(config({[key]:[]}));
+  assert.deepEqual({...cleared.compileConstants},{});
+  assert.equal(cleared.compileConstantsInherited,false);
+  assert.deepEqual({...readSettings(config({[key]:['__DEV__ = false','config.route = "/posts"','TIMEOUT = 80','EMPTY = null']})).compileConstants},
+    {__DEV__:false,'config.route':'/posts',TIMEOUT:80,EMPTY:null});
+  for(const list of [['DEBUG = working()'],['debug.flag.name = false'],['debug["flag"] = false'],['DEBUG = {}'],['DEBUG = 1e500'],['DEBUG = true','DEBUG = false'],
     ['__proto__ = false'],['in = false']])assert.throws(()=>readSettings(config({[key]:list})),/compile\s?constant/i);
 });
 

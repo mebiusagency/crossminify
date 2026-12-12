@@ -4,21 +4,25 @@ const {preserveMatcher}=require('./static-paths.cjs');
 const configuration=require('./package.json').contributes.configuration;
 const preserveDefaults=configuration.find(group=>group.title==='Exclusions')
   .properties['crossminify.exclusions.preserve'].default;
+const compileConstantsKey='javascript.compileConstants';
+const compileConstantsDefault=configuration.find(group=>group.title==='JavaScript')
+  .properties['crossminify.'+compileConstantsKey].default;
 const plain=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 function merge(a,b){if(!plain(b))return b;const out={...a};for(const [k,v] of Object.entries(b)){if(['__proto__','constructor','prototype'].includes(k))throw Error('Invalid settings key: '+k);out[k]=plain(v)?merge(plain(out[k])?out[k]:{},v):v;}return out;}
 function compileConstants(items){
   const definitions=Object.create(null);
   for(const item of items){
-    const match=/^\s*([$A-Z_a-z][$\w]*)\s*=\s*(.+)$/s.exec(item);
+    const match=/^\s*([$A-Z_a-z][$\w]*(?:\.[$A-Z_a-z][$\w]*)?)\s*=\s*(.+)$/s.exec(item);
     let value;
     if(match)try{value=JSON.parse(match[2]);}catch{}
     if(!match||value===undefined||value!==null&&typeof value==='object'||typeof value==='number'&&!Number.isFinite(value)||
-      ['__proto__','prototype','constructor','undefined','NaN','Infinity','eval','arguments'].includes(match[1])){
-      throw Error('Invalid setting crossminify.javascript.compileConstants: use NAME = a JSON scalar (for example __DEV__ = false).');
+      match[1].split('.').some(name=>['__proto__','prototype','constructor','undefined','NaN','Infinity','eval','arguments'].includes(name))){
+      throw Error('Invalid setting crossminify.javascript.compileConstants: use NAME or OBJECT.NAME = a JSON scalar (for example window.PRODUCTION = true).');
     }
     let token;
     try{token=require('acorn').parse(match[1],{ecmaVersion:'latest',sourceType:'module'}).body[0]?.expression;}catch{}
-    if(token?.type!=='Identifier')throw Error('Invalid JavaScript compile constant name: '+match[1]+'.');
+    const root=token?.type==='MemberExpression'?token.object:token;
+    if(root?.type!=='Identifier')throw Error('Invalid JavaScript compile constant name: '+match[1]+'.');
     if(Object.hasOwn(definitions,match[1]))throw Error('Duplicate JavaScript compile constant: '+match[1]+'.');
     definitions[match[1]]=value;
   }
@@ -76,6 +80,11 @@ function readSettings(config){
   cross.skipMinify=get('exclusions.skipMinification',[]);
   cross.keepPaths=get('exclusions.keepPaths',[]);
   cross.omit=get('exclusions.omit',[]);
-  return {profile,css,js,html,cross,compileConstants:compileConstants(get('javascript.compileConstants',[])),enabled:{html:get('minification.html',true),php:get('minification.php',true),css:get('minification.css',true),javascript:get('minification.javascript',true),json:get('minification.json',true),svg:get('minification.svg',false)}};
+  const compileConstantsScope=config.inspect?.(compileConstantsKey);
+  const compileConstantsInherited=compileConstantsScope?
+    [compileConstantsScope.globalValue,compileConstantsScope.workspaceValue,compileConstantsScope.workspaceFolderValue].every(value=>value===undefined):
+    config.get(compileConstantsKey)===undefined;
+  return {profile,css,js,html,cross,compileConstantsInherited,
+    compileConstants:compileConstants(get(compileConstantsKey,compileConstantsDefault)),enabled:{html:get('minification.html',true),php:get('minification.php',true),css:get('minification.css',true),javascript:get('minification.javascript',true),json:get('minification.json',true),svg:get('minification.svg',false)}};
 }
 module.exports={readSettings,preserveMatcher,preserveDefaults};
