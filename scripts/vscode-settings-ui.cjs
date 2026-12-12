@@ -45,8 +45,12 @@ async function main(vsix){
     }
     await window.locator('.monaco-workbench').waitFor({timeout:15000});
     await window.keyboard.press('Control+,');
-    const search=window.locator('.settings-editor .settings-header textarea:visible, .settings-editor .settings-header input[type="text"]:visible').first();
-    await search.fill('@id:crossminify.exclusions.preserve',{timeout:15000});
+    const search=window.locator('.settings-editor .settings-header .search-container').first();
+    await search.click({timeout:15000});
+    // Recent Monaco editors use EditContext with a read-only IME textarea.
+    // Type through the focused native control instead of filling that node.
+    await window.keyboard.press('Control+a');
+    await window.keyboard.type('@id:crossminify.exclusions.preserve');
     const row=window.locator('.settings-editor [data-key="crossminify.exclusions.preserve"]').first();
     const control=row.locator('.setting-item-control');
     await control.waitFor({timeout:15000});
