@@ -87,6 +87,8 @@ HTML pages with isolated, compatible scripts can rename directly sourced media a
 
 Local stylesheets and embedded styles can use attribute-presence selectors and compare unrelated attribute values. A selector comparing an asset URL attribute value, or CSS whose access to that value cannot be ruled out, preserves the derived media group.
 
+A bounded image selector can also scope preservation for a derived resource the build cannot relocate. For example, `picture img` and `.gallery img` in supported static markup or bounded PHP may protect the selected images and their companions while allowing an unrelated logo to move. Unknown DOM reparenting and changes to a selector's ancestor class keep more candidates protected.
+
 Bounded relative `fetch()` calls in a local script use the HTML document's URL base when rewriting eligible paths. Supported forms include literal paths, conditional alternatives, single-use local string initializers and string templates with a single bounded conditional. The original condition is evaluated once. Recognized navigation changes and URL introspection preserve affected resources.
 
 Compact and Flat can relocate standalone SVG images with supported local references. The relocation pass checks outgoing paths against the destination. SVGs with an explicit XML base, executable markup or unsupported presentation URLs keep their original location.
@@ -161,7 +163,7 @@ CrossMinify targets local UTF-8 static sites and simple PHP templates, not an ar
 
 Obfuscation increases resistance to reading and reverse engineering; it is not encryption or access control.
 
-The extension embeds its own engines. No separate Node.js or npm installation is required to use it. Desktop VS Code and trusted local folders only; remote/web workspaces are not supported. The manifest minimum VS Code version is provisional until the release compatibility matrix has been finalized.
+The extension embeds its own engines. No separate Node.js or npm installation is required to use it. The minimum desktop VS Code version is 1.101.0, with packages for Windows x64, Linux x64, and macOS Intel and Apple Silicon. Builds require a trusted local folder. Browser and remote workspaces are outside the supported scope.
 
 ## Development
 

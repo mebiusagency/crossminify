@@ -1,7 +1,7 @@
 'use strict';
 // Bounded project analysis. Never execute source code. Every proof has a
 // finite domain, a recognized syntax and a specific consumer.
-const path=require('node:path').posix,{scanMarkup}=require('./markup.cjs'),{analyzeScript}=require('./flow.cjs'),{parseJS}=require('./script-mode.cjs');
+const path=require('node:path').posix,{scanMarkup,edits}=require('./markup.cjs'),{analyzeScript}=require('./flow.cjs'),{parseJS}=require('./script-mode.cjs');
 const {jsonStructure}=require('./json.cjs'),{staticString}=require('./static-paths.cjs');
 const norm=p=>p.replaceAll('\\','/'),ext=p=>path.extname(p).toLowerCase();
 const max=64,strings=values=>values.length<=max&&values.every(v=>typeof v==='string'&&v.length<=16384)?{kind:'strings',values:[...new Set(values)]}:null;
@@ -316,6 +316,21 @@ function stylesObserveAssetValues(styles,assetAttributes){
   }
   return false;
 }
+function phpPictureProjection(source,proof,files){
+  if(!source.includes('<?'))return source;
+  if(!proof?.pathSafe||proof.partials.size)return null;
+  // The supported PHP proof allows quoted values, plain text and statically
+  // included SVG. Only standalone graphics that cannot leave HTML's SVG
+  // foreign-content mode are transparent to this projection.
+  const graphicTags=new Set(['svg','g','defs','clippath','rect','mask','path','circle','ellipse','line','polygon','polyline']);
+  for(const edge of proof.edges)if(edge.kind==='php-inline-svg'){
+    let safe=true;
+    scanMarkup(files.get(edge.target),tag=>{if(!graphicTags.has(tag.name))safe=false;},()=>{safe=false;});
+    if(!safe)return null;
+  }
+  const spans=require('./php.cjs').phpInstructionSpans(source);
+  return edits(source,spans.map(({start,end,consumedEnd})=>[start,consumedEnd,' '.repeat(consumedEnd-start)]));
+}
 function earlierClassicStrings(script,contexts,scripts,helpers){
   let common;
   for(const [,context] of contexts){
@@ -501,18 +516,31 @@ function analyzeProject(text,paths,options={}){
   // Each page gets its own DOM and media domain. A script may be shared by
   // pages in the same directory, but never by pages with incompatible URL bases.
   for(const [p,s] of files)if(isDocument(p)){
-    const ctx={tags:[],pictureSources:new Map(),mediaPaths:new Set(),mediaComplete:true,scripts:[],moduleRoots:[],moduleMembers:new Set(),classicSync:[]};
+    const ctx={tags:[],pictureSources:new Map(),imageAncestors:null,mediaPaths:new Set(),mediaComplete:true,scripts:[],moduleRoots:[],moduleMembers:new Set(),classicSync:[]};
     documents.push(p);documentContexts.set(p,ctx);
     if(ext(p)==='.php'&&s.includes('<?')&&!php.get(p)?.pathSafe)closed=false;
-    if(ext(p)!=='.php'){
+    const documentMarkup=ext(p)!=='.php'?s:phpPictureProjection(s,php.get(p),files);
+    if(documentMarkup!==null){
       // An HTML5 tree independently validates source positions, duplicate
       // attributes and inert template boundaries before granting flow proofs.
-      try{const errors=[],doc=require('parse5').parse(s,{sourceCodeLocationInfo:true,onParseError:e=>errors.push(e.code)});const locations=new Set();let unsafe=errors.some(e=>e!=='missing-doctype');
-        const sourceSets=new Map(),stack=[doc];
+      try{const errors=[],doc=require('parse5').parse(documentMarkup,{sourceCodeLocationInfo:true,onParseError:e=>errors.push(e.code)});const locations=new Set(),imageAncestors=new Map();let unsafe=errors.some(e=>e!=='missing-doctype');
+        const sourceSets=new Map(),dynamicClasses=new Set(),stack=[doc];
         while(stack.length){
           const n=stack.pop(),start=n.sourceCodeLocation?.startTag?.startOffset;
-          if(n.tagName==='template')unsafe=true;
+          if(['template','frameset'].includes(n.tagName))unsafe=true;
           if(n.tagName&&start!==undefined)locations.add(start);
+          if(n.tagName==='img'&&start!==undefined){
+            const classes=new Set(),positions=[];let picture=false,unmodeledClass=false,complete=true;
+            for(let parent=n.parentNode;parent?.tagName;parent=parent.parentNode){
+              if(positions.length===32){complete=false;break;}
+              if(parent.tagName==='picture')picture=true;
+              if(parent.namespaceURI!=='http://www.w3.org/1999/xhtml')unmodeledClass=true;
+              positions.push(parent.sourceCodeLocation?.startTag?.startOffset);
+              const names=parent.attrs.find(a=>a.name==='class')?.value;
+              for(const name of names?.toLowerCase().split(/\s+/)||[])if(name)classes.add(name);
+            }
+            if(complete)imageAncestors.set(start,{classes,positions,picture,unmodeledClass});
+          }
           if(n.tagName==='picture'){
             // Only direct preceding source siblings can supply currentSrc.
             const sources=[],images=[];
@@ -531,12 +559,17 @@ function analyzeProject(text,paths,options={}){
         scanMarkup(s,t=>{
           if(!locations.has(t.start))unsafe=true;
           if(t.name==='source')sourceSets.set(t.start,t.attrs.find(a=>a.name==='srcset')?.value);
+          if(t.attrs.some(attribute=>attribute.name==='class'&&attribute.value?.includes('<?')))dynamicClasses.add(t.start);
         });
         for(const [image,sources] of ctx.pictureSources){
           ctx.pictureSources.set(image,sources?.every(([start,value])=>sourceSets.has(start)&&sourceSets.get(start)===value)?sources.map(([start])=>start):null);
         }
-        if(unsafe){closed=false;issues.push({file:p,kind:'html-tree-uncertainty'});}
-      }catch{closed=false;issues.push({file:p,kind:'html-tree-fallback'});}
+        if(!unsafe){
+          for(const data of imageAncestors.values())if(data.positions.some(start=>dynamicClasses.has(start)))data.unmodeledClass=true;
+          ctx.imageAncestors=imageAncestors;
+        }
+        if(unsafe&&ext(p)!=='.php'){closed=false;issues.push({file:p,kind:'html-tree-uncertainty'});}
+      }catch{if(ext(p)!=='.php'){closed=false;issues.push({file:p,kind:'html-tree-fallback'});}}
     }
   }
   for(const [p,s] of files)if(isDocument(p)||ext(p)==='.svg'){
@@ -636,12 +669,14 @@ function analyzeProject(text,paths,options={}){
   for(const ctx of documentContexts.values())for(const script of ctx.scripts){
     if(!ctx.moduleMembers.has(script))isolatedModuleHelpers.delete(script);
   }
-  const derivedPages=closed&&documents.length>0&&[...documentContexts].every(([file,ctx])=>
-    /\.html?$/i.test(file)&&ctx.scripts.filter(script=>!isolatedModuleHelpers.has(script)).length===1&&!ctx.tags.some(tag=>tag.name==='link'&&
+  const scopeMedia=closed&&documents.length>0&&[...documentContexts].every(([file,ctx])=>
+    !ctx.tags.some(tag=>tag.name==='link'&&
       tag.attrs.some(attribute=>attribute.name==='rel'&&/\bstylesheet\b/i.test(attribute.value||''))&&
       !tag.attrs.some(attribute=>attribute.name==='href'&&files.has(localPath(file,attribute.value)))))&&
     !tags.some(tag=>tag.attrs.some(attribute=>attribute.name==='style'))&&
     !stylesObserveAssetValues(styles,new Set([...assetAttributes,...(options.assetUrlAttributes||[])]));
+  const derivedPages=scopeMedia&&[...documentContexts].every(([file,ctx])=>
+    /\.html?$/i.test(file)&&ctx.scripts.filter(script=>!isolatedModuleHelpers.has(script)).length===1);
   for(const [p,ast] of scripts){
     const contexts=[...documentContexts].filter(([,d])=>d.scripts.includes(p)),bases=new Set(contexts.map(([name])=>path.dirname(name)));
     const document=bases.size===1?contexts[0][0]:null,localTags=contexts.flatMap(([,d])=>d.tags).concat(svgTags),mediaPaths=new Set(contexts.flatMap(([,d])=>[...d.mediaPaths]));
@@ -652,7 +687,10 @@ function analyzeProject(text,paths,options={}){
         ctx.moduleMembers.has(p)&&(!ctx.scripts.includes(other)||ctx.moduleMembers.has(other))));
     const classicStrings=classicState||(closed&&compatible?earlierClassicStrings(p,contexts,scripts,helperScripts):null);
     const derivedRelocation=derivedPages&&contexts.length===1;
-    let f;try{f=analyzeScript(ast,p,{closed:closed&&compatible,document,tags:localTags,paths:all,mediaPaths,mediaComplete:contexts.every(([,d])=>d.mediaComplete),otherText:siblings.filter(other=>!isolatedModuleHelpers.has(other)).map(other=>files.get(other)),safeImports:safeImports.get(p),importedStrings:importedStrings.get(p),classicStrings,derivedRelocation,pictureSources:derivedRelocation?contexts[0][1].pictureSources:null});}catch{issues.push({file:p,kind:'flow-analysis-fallback'});continue;}flows.set(p,f);edges.push(...f.edges);for(const target of f.protectedPaths)protectedPaths.add(target);
+    const ctx=contexts.length===1?contexts[0][1]:null;
+    const imageAncestors=ctx?.imageAncestors&&siblings.every(other=>isolatedModuleHelpers.has(other))?
+      new Map(ctx.tags.filter(tag=>tag.name==='img'&&ctx.imageAncestors.has(tag.start)).map(tag=>[tag,ctx.imageAncestors.get(tag.start)])):null;
+    let f;try{f=analyzeScript(ast,p,{closed:closed&&compatible,document,tags:localTags,paths:all,mediaPaths,mediaComplete:contexts.every(([,d])=>d.mediaComplete),assetAttributes,scopeMedia,imageAncestors,otherText:siblings.filter(other=>!isolatedModuleHelpers.has(other)).map(other=>files.get(other)),safeImports:safeImports.get(p),importedStrings:importedStrings.get(p),classicStrings,derivedRelocation,pictureSources:derivedRelocation?contexts[0][1].pictureSources:null});}catch{issues.push({file:p,kind:'flow-analysis-fallback'});continue;}flows.set(p,f);edges.push(...f.edges);for(const target of f.protectedPaths)protectedPaths.add(target);
   }
   // Every script loaded by the pages must prove its references to media
   // paths before a pair can move, including consumers on another page.

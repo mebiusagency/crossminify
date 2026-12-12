@@ -9,7 +9,7 @@ const nodeKey=n=>n&&n.type+':'+n.start+':'+n.end;
 const functions=new Set(['FunctionDeclaration','FunctionExpression','ArrowFunctionExpression']);
 const limit=128,finite=values=>values.length<=limit&&values.every(v=>typeof v==='string'&&v.length<=16384)?{kind:'strings',values:[...new Set(values)]}:null;
 const dom=tags=>({kind:'dom',tags}),collection=tags=>({kind:'collection',tags});
-function merge(a,b){if(!a||!b)return null;if(a.kind==='strings'&&b.kind==='strings')return finite([...a.values,...b.values]);if(a.kind===b.kind&&['dom','collection'].includes(a.kind))return {kind:a.kind,tags:[...new Set([...a.tags,...b.tags])]};if(a.kind===b.kind&&a.kind==='path')return a;if([a,b].every(v=>v.kind==='path'||v.kind==='strings'&&v.values.every(s=>!/[?#\\\s]/.test(s))))return {kind:'path'};return null;}
+function merge(a,b){if(!a||!b)return null;if(a.kind==='strings'&&b.kind==='strings')return finite([...a.values,...b.values]);if(a.kind===b.kind&&['dom','collection','media-url'].includes(a.kind))return {kind:a.kind,tags:[...new Set([...a.tags,...b.tags])]};if(a.kind===b.kind&&a.kind==='path')return a;if([a,b].every(v=>v.kind==='path'||v.kind==='strings'&&v.values.every(s=>!/[?#\\\s]/.test(s))))return {kind:'path'};return null;}
 function walk(n,fn,parent=null){if(!n||typeof n!=='object')return;if(typeof n.type==='string')fn(n,parent);for(const v of Object.values(n)){if(Array.isArray(v))for(const x of v)walk(x,fn,n);else if(v&&typeof v==='object')walk(v,fn,n);}}
 function lexical(ast){
   const parents=new Map(),nodes=[],bindings=[],declared=new Set(),byNode=new Map(),knownNames=new Set();
@@ -214,6 +214,30 @@ function analyzeScript(ast,file,context){
   const tagAttr=(t,k)=>t.attrs.find(a=>a.name===k)?.value;
   const opaqueAttr=v=>typeof v==='string'&&/[&<]/.test(v);
   const eq=(a,b)=>typeof a==='string'&&(opaqueAttr(a)||a.toLowerCase()===b.toLowerCase());
+  const treeWrites=new Set(['append','appendChild','prepend','before','after','replaceWith','replaceChild',
+    'replaceChildren','insertBefore','insertAdjacentElement','moveBefore','adoptNode','importNode','cloneNode','surroundContents',
+    'setHTML','setHTMLUnsafe','attachShadow','insertNode','extractContents']);
+  function freshContainer(argument){
+    const binding=resolve(argument);
+    const init=binding?.kind==='const'&&!binding.written&&!binding.ambiguous?binding.init:argument;
+    return init?.type==='CallExpression'&&globalMember(init.callee,'document','createElement')&&
+      init.arguments.length===1&&['div','span'].includes(literal(init.arguments[0])?.toLowerCase());
+  }
+  const stableAncestry=context.imageAncestors&&!active.some(node=>{
+    const operation=member(node);
+    if(!treeWrites.has(operation))return false;
+    const call=parents.get(node);
+    return !(['append','appendChild'].includes(operation)&&call?.type==='CallExpression'&&call.callee===node&&
+      call.arguments.length&&call.arguments.every(freshContainer));
+  });
+  const escapedClasses=stableAncestry&&active.some(node=>{
+    if(['setAttributeNode','setAttributeNodeNS','getAttributeNode','getAttributeNodeNS'].includes(member(node)))return true;
+    if(member(node)!=='classList')return false;
+    const operation=parents.get(node),call=parents.get(operation);
+    return operation?.object!==node||call?.type!=='CallExpression'||call.callee!==operation||
+      !['add','remove','toggle','replace','contains','item'].includes(member(operation));
+  });
+  const classWrites=[...(attrWrites.get('classname')||[]),...(attrWrites.get('class')||[])];
   function select(selector){
     // Support simple final compounds; ignore ancestor restrictions to obtain
     // a conservative superset of possible DOM nodes.
@@ -222,14 +246,24 @@ function analyzeScript(ast,file,context){
     for(const part of selector.split(',')){
       const last=part.trim().split(/\s+|>/).at(-1);if(!last||!/^(?:[A-Za-z][\w-]*|\*)?(?:[.#][A-Za-z_][\w-]*|\[[A-Za-z][\w-]*(?:=(?:"[^"<>]*"|'[^'<>]*'))?\])*$/.test(last))return null;
       const type=/^[A-Za-z][\w-]*/.exec(last)?.[0].toLowerCase();
+      const prefix=part.trim().slice(0,-last.length);
+      const pictureOnly=stableAncestry&&type==='img'&&/(?:^|[\s>])picture(?:\s+|\s*>\s*)$/i.test(prefix);
+      const ancestorClass=stableAncestry&&!escapedClasses&&!unknownAttrs&&type==='img'?
+        /^\.([A-Za-z_][\w-]*)(?:\s+|\s*>\s*)$/.exec(prefix)?.[1].toLowerCase():undefined;
+      const stableClass=ancestorClass&&!classChanges.some(c=>c===undefined||c.toLowerCase()===ancestorClass)&&
+        !classWrites.some(w=>w.n.operator&&w.n.operator!=='='||literal(w.value)===undefined||literal(w.value).toLowerCase().split(/\s+/).includes(ancestorClass));
       const attrs=[...last.matchAll(/\[([A-Za-z][\w-]*)(?:=(["'])(.*?)\2)?\]/g)];
       const plain=last.replace(/\[[^\]]*\]/g,'');
       let cs=[...plain.matchAll(/\.([A-Za-z_][\w-]*)/g)].map(m=>m[1]),is=[...plain.matchAll(/#([A-Za-z_][\w-]*)/g)].map(m=>m[1]);
-      const classWrites=[...(attrWrites.get('classname')||[]),...(attrWrites.get('class')||[])];
       if(classChanges.some(v=>v===undefined||cs.includes(v))||classWrites.some(w=>literal(w.value)===undefined||literal(w.value).split(/\s+/).some(c=>cs.includes(c))))cs=[];
       if((attrWrites.get('id')||[]).length)is=[];
       const safeAttrs=attrs.filter(a=>!unknownAttrs&&!(attrWrites.get(a[1].toLowerCase())||[]).length);
-      result.push(...context.tags.filter(t=>(!type||t.name===type)&&cs.every(c=>opaqueAttr(tagAttr(t,'class'))||tagAttr(t,'class')?.split(/\s+/).some(v=>eq(v,c)))&&is.every(i=>eq(tagAttr(t,'id'),i))&&safeAttrs.every(a=>t.attrs.some(x=>x.name===a[1].toLowerCase()&&(a[3]===undefined||eq(x.value,a[3]))))));
+      result.push(...context.tags.filter(t=>{
+        const ancestors=stableAncestry?context.imageAncestors.get(t):null;
+        if(ancestors&&(pictureOnly&&!ancestors.picture||stableClass&&!ancestors.unmodeledClass&&!ancestors.classes.has(ancestorClass)))return false;
+        return (!type||t.name===type)&&cs.every(c=>opaqueAttr(tagAttr(t,'class'))||tagAttr(t,'class')?.split(/\s+/).some(v=>eq(v,c)))&&
+          is.every(i=>eq(tagAttr(t,'id'),i))&&safeAttrs.every(a=>t.attrs.some(x=>x.name===a[1].toLowerCase()&&(a[3]===undefined||eq(x.value,a[3]))));
+      }));
     }
     return [...new Set(result)];
   }
@@ -289,7 +323,7 @@ function analyzeScript(ast,file,context){
       if(k==='currentTarget'){const d=value(n.object,depth+1,next);return d?.kind==='event'?d.target:null;}
       if(['parentElement','parentNode'].includes(k)){const d=value(n.object,depth+1,next);return d?.kind==='dom'?allDom():null;}
       if(member(n.object)==='dataset'&&typeof k==='string')return attributeValues(value(n.object.object,depth+1,next),'data-'+k.replace(/[A-Z]/g,c=>'-'+c.toLowerCase()),depth);
-      if(k==='currentSrc'){const d=value(n.object,depth+1,next);if(d?.kind==='dom'&&d.tags.length&&d.tags.every(t=>['img','video','audio'].includes(t.name)))return {kind:'media-url'};}
+      if(k==='currentSrc'){const d=value(n.object,depth+1,next);if(d?.kind==='dom'&&d.tags.length&&d.tags.every(t=>['img','video','audio'].includes(t.name)))return {kind:'media-url',tags:d.tags};}
       return null;
     }
     if(n.type==='CallExpression'){
@@ -362,9 +396,26 @@ function analyzeScript(ast,file,context){
   }
   // A DOM-source family is finite only when every active write to its URL
   // attributes is a known literal or a bounded dataset value.
-  const mediaTargets=new Set(context.mediaPaths);let mediaClosed=closed&&!!context.document&&context.mediaComplete&&!active.some(n=>n.type==='CallExpression'&&globalMember(n.callee,'document','createElement')&&(!literal(n.arguments[0])||['img','video','audio','source'].includes(literal(n.arguments[0]).toLowerCase())));
-  for(const n of urlSinks){const k=member(n.left);if(k==='href'||k==='data'||k==='xlink:href')continue;const receiver=value(n.left.object),v=value(n.right);if(receiver?.kind!=='dom'||v?.kind!=='strings'){mediaClosed=false;continue;}const t=targetsFor(v.values.flatMap(x=>k==='srcset'?x.split(',').map(p=>p.trim().split(/\s+/,1)[0]):[x]));if(!t){mediaClosed=false;continue;}for(const p of t)mediaTargets.add(p);}
+  const mediaTargets=new Set(context.mediaPaths),mediaWrites=[];let mediaClosed=closed&&!!context.document&&context.mediaComplete&&!active.some(n=>n.type==='CallExpression'&&globalMember(n.callee,'document','createElement')&&(!literal(n.arguments[0])||['img','video','audio','source'].includes(literal(n.arguments[0]).toLowerCase())));
+  for(const n of urlSinks){const k=member(n.left);if(k==='href'||k==='data'||k==='xlink:href')continue;const receiver=value(n.left.object),v=value(n.right);if(receiver?.kind!=='dom'||v?.kind!=='strings'){mediaClosed=false;continue;}const t=targetsFor(v.values.flatMap(x=>k==='srcset'?x.split(',').map(p=>p.trim().split(/\s+/,1)[0]):[x]));if(!t){mediaClosed=false;continue;}mediaWrites.push({tags:receiver.tags,targets:t});for(const p of t)mediaTargets.add(p);}
   if(allWrites.some(w=>['src','srcset','poster'].includes(w.k)&&!urlSinks.includes(w.n)))mediaClosed=false;
+  function possibleMediaSources(media){
+    if(!context.scopeMedia||unknownAttrs)return mediaTargets;
+    const selected=new Set(media.tags),targets=new Set();
+    // Include all source elements when parentage is unknown. A DOM move can
+    // change which picture or media element consults a source element.
+    for(const tag of context.tags)if(tag.name==='source')selected.add(tag);
+    for(const tag of selected)for(const attribute of tag.attrs){
+      const {name,value:input}=attribute;
+      if(!input||!(['src','srcset','poster'].includes(name)||context.assetAttributes.has(name)))continue;
+      const urls=sourceList(input,name.endsWith('srcset')?'srcset':'src');
+      const paths=urls&&targetsFor(urls);
+      if(!paths)return mediaTargets;
+      for(const path of paths)targets.add(path);
+    }
+    for(const write of mediaWrites)if(write.tags.some(tag=>selected.has(tag)))for(const path of write.targets)targets.add(path);
+    return targets;
+  }
   function unobservedFetch(call,receiver){
     const statement=parents.get(call);
     if(statement?.type==='ExpressionStatement')return true;
@@ -384,7 +435,9 @@ function analyzeScript(ast,file,context){
   }
   function derivedURL(n){
     const b=resolve(n);if(b?.kind!=='const'||b.written||externalUse(b)||!mediaClosed)return null;
-    const init=b.init;if(init?.type!=='NewExpression'||!builtin(init.callee,'URL')||value(init.arguments[0])?.kind!=='media-url'||!globalMember(init.arguments[1],'document','baseURI'))return null;
+    const init=b.init;if(init?.type!=='NewExpression'||!builtin(init.callee,'URL')||!globalMember(init.arguments[1],'document','baseURI'))return null;
+    const mediaDomain=value(init.arguments[0]);
+    if(mediaDomain?.kind!=='media-url')return null;
     let rule=null;
     for(const ref of b.refs){const p=parents.get(ref),q=parents.get(p);
       if(p?.type==='CallExpression'&&builtin(p.callee,'fetch')&&p.arguments[0]===ref)continue;
@@ -405,8 +458,8 @@ function analyzeScript(ast,file,context){
     // the same block, with no possible conditional/loop execution between.
     const stmt=x=>L.nearest(x,p=>p.type.endsWith('Statement')||p.type==='VariableDeclaration');
     const a=stmt(rule.node),f=stmt(n);if(parents.get(a)!==parents.get(f)||parents.get(a)?.type!=='BlockStatement')return null;
-    const targets=[...mediaTargets],pairs=[];
-    for(const source of mediaTargets){
+    const possibleSources=possibleMediaSources(mediaDomain),targets=[...possibleSources],pairs=[];
+    for(const source of possibleSources){
       const extension=path.extname(source);
       if(!rule.extensions.some(x=>rule.insensitive?x.toLowerCase()===extension.slice(1).toLowerCase():x===extension.slice(1)))continue;
       const target=path.join(path.dirname(source),rule.dir,path.basename(source,extension)+rule.suffix);

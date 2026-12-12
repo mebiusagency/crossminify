@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.7.0 development candidate
+## 1.0.0 release candidate
 
 - Preserve fractional CSS times and typed zeros in external and embedded styles, including when advanced options request conversion.
 - Migrate the HTML engine to the maintained HTML Minifier 5.5.3 package. Preserve the existing settings key and shared embedded engines, and retain separate script and stylesheet elements.
@@ -43,6 +43,7 @@
 - Relocate picture sources loaded from the source element's own `data-srcset` with their proven binary companions.
 - Use the installed VSIX tests to qualify all four exact platform packages for an approved Marketplace release.
 - Preserve media groups when stylesheets can observe the original URL while allowing independent attribute selectors and embedded styles.
+- Preserve the media and companions reached by bounded image selectors without blocking independent assets in the same PHP page.
 - Coordinate bounded top-level fetch calls in compatible local module graphs.
 - Resolve shared string updates in parser-ordered classic scripts before bounded top-level fetches.
 - Obfuscate proven private object keys and eligible lexical constants in an isolated external script.

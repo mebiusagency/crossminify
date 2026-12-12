@@ -179,6 +179,26 @@ test('picture sources and their fallback retain a shared derived pathname',async
    }
  }
 });
+test('bounded image ancestors scope PHP media preservation to actual receivers',async t=>{
+ const image='photos/card.png',alternate='photos/cover.png',logo='brand/logo.svg';
+ const companions=['photos/data/card.bin','photos/data/cover.bin','brand/data/logo.bin'];
+ const page=`<?php $label = 'Gallery'; ?><!doctype html><title><?= $label ?></title>
+   <picture id="card-group"><img src="${image}"></picture><div class="cover"><img src="${alternate}"></div>
+   <div id="brand"><img id="brand-mark" src="${logo}"></div><script src="logic/entry.js"></script>`;
+ const script=String.raw`function loadCompanion(media){const url=new URL(media.currentSrc,document.baseURI);
+   url.pathname=url.pathname.replace(/\/([^/]+)\.(png|svg)$/,'/data/$1.bin');return fetch(url);}
+   document.querySelectorAll('picture img').forEach(image=>image.addEventListener('load',()=>loadCompanion(image)));
+   const cover=document.querySelector('.cover img');cover.addEventListener('load',()=>loadCompanion(cover));`;
+ for(const [layout,mutation] of [['original',''],['compact',''],['flat',''],
+   ['flat','document.getElementById("card-group").append(document.getElementById("brand-mark"));'],
+   ['flat','document.getElementById("brand").classList.add("cover");']]){
+   const files=new Map([['index.php',page],['logic/entry.js',mutation+script],[logo,'<svg xmlns="http://www.w3.org/2000/svg"/>']]);
+   const {root,out}=await fixture(t,files,[image,alternate,...companions]);
+   const r=await build(root,out,require('../engines.cjs'),{...opts,cross:{...opts.cross,layout}});
+   for(const file of [image,alternate,...companions])assert.equal(r.fileMap[file],undefined);
+   assert.equal(Boolean(r.fileMap[logo]),!mutation,JSON.stringify(r.skippedFiles));
+ }
+});
 test('multiple media consumers relocate distinct companions atomically and preserve explicitly kept groups',async t=>{
  const images=['gallery/north-card.png','gallery/south-card.png'];
  const companions=['gallery/notes/north-card.bin','gallery/notes/south-card.bin'];
