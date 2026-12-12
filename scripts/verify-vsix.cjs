@@ -51,6 +51,11 @@ async function verify(file){
           assert.equal(actual.name,expected.name);
           assert.equal(actual.version,expected.version);
           assert.deepEqual(actual.dependencies,expected.dependencies);
+          const revision=require('../package.json').crossminifyRevision;
+          if(revision){
+            assert.match(revision,/^[0-9a-f]{40}$/);
+            assert.equal(actual.crossminifyRevision,revision);
+          }
         }else if(root&&entry.fileName===root+'/package.json'){
           assert.equal((await manifest(archive,entry)).version,dependencies.get(root).version,'Locked version mismatch: '+root);
           manifests.add(root);

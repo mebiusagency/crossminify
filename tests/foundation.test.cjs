@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path');
 const {parsePHP,phpKeys,minifyPHP,phpTokens}=require('../php.cjs');
 const {lexical}=require('../flow.cjs'),{analyzeProject}=require('../analysis.cjs'),{build}=require('../build.cjs'),{readSettings}=require('../settings.cjs');
-const {minifySVG,pathTokens,compactPath}=require('../svg.cjs');
+const {minifySVG,pathTokens,compactPath,geometryTokens}=require('../svg.cjs');
 const settings=readSettings({get:(k,d)=>({'profile':'advanced','minification.svg':true,'obfuscation.fileRenaming':true,'obfuscation.fileRenamingScope':'referenced','obfuscation.layout':'flat'})[k]??d});
 async function fixture(t,files){const root=await fs.mkdtemp(path.join(os.tmpdir(),'crossminify-foundation-')),out=root+'-out';t.after(async()=>{await fs.rm(root,{recursive:true,force:true});await fs.rm(out,{recursive:true,force:true});});for(const [p,s] of files){const f=path.join(root,p);await fs.mkdir(path.dirname(f),{recursive:true});await fs.writeFile(f,s);}return{root,out};}
 test('HTML engine keeps protected content and established advanced settings',async t=>{
@@ -426,8 +426,43 @@ test('complete finite fetch directory families move without contracts or renamed
     }
   }
 });
+test('isolated program bindings and object keys preserve their observable values',async t=>{
+  for(const [suffix,rename] of [['',true],[';setTimeout("record.longPrivateLabel",1);',false],[';window.record=record;',false]]){
+    const source='const record={longPrivateLabel:"same value"}, privateCaption="Title", publicLabel="Label";'+
+      'document.title=privateCaption+record.longPrivateLabel;window.form={publicLabel}'+suffix+';';
+    const {root,out}=await fixture(t,new Map([
+      ['index.html','<!doctype html><script src="logic.js"></script>'],['logic.js',source]
+    ]));
+    const result=await build(root,out,require('../engines.cjs'),settings);
+    assert.equal(result.scopedIdentifiers.some(x=>x.kind==='js-property'&&x.original==='longPrivateLabel'),rename);
+    assert.equal(result.scopedIdentifiers.some(x=>x.kind==='js-binding'&&x.original==='privateCaption'),!suffix.includes('setTimeout'));
+    assert(!result.scopedIdentifiers.some(x=>x.kind==='js-binding'&&x.original==='publicLabel'));
+    const script=await fs.readFile(path.join(out,result.fileMap['logic.js']||'logic.js'),'utf8');
+    const vm=require('node:vm');
+    const inspect=s=>{const document={},window={};vm.runInNewContext(s,{document,window,setTimeout:()=>{}});return [document.title,window.form.publicLabel];};
+    assert.deepEqual(inspect(source),inspect(script));
+  }
+});
+test('known resource metadata and JavaScript syntax do not keep unrelated matching file stems',async t=>{
+  for(const unknown of [false,true]){
+    const {root,out}=await fixture(t,new Map([
+      ['index.html','<!doctype html><link rel="stylesheet" href="style.css?v=1">'+
+       '<link rel="apple-touch-icon" href="assets/apple-touch-icon.png"><script src="ui.js"></script>'],
+      ['style.css','body{background:black}'],
+      ['assets/apple-touch-icon.png',Buffer.from([1,2,3])],
+      ['ui.js','// edit the style here\nObject.assign(document.body.style,{color:"red"});'+
+        (unknown?'window.label="style";':'')]
+    ]));
+    const result=await build(root,out,require('../engines.cjs'),settings);
+    assert.equal(Boolean(result.fileMap['style.css']),!unknown,JSON.stringify(result.skippedFiles));
+    assert(result.fileMap['assets/apple-touch-icon.png']);
+    const html=await fs.readFile(path.join(out,'index.html'),'utf8');
+    assert(/\brel=(?:"apple-touch-icon"|apple-touch-icon)(?=\s|>)/.test(html));
+    assert(html.includes((result.fileMap['style.css']||'style.css')+'?v=1'));
+  }
+});
 test('exact SVG path compaction preserves decimal lexemes, colors, IDs and public references',()=>{
- const d='M 0 0 L 10.123456789 0.5000 L 10.123456789 -0.400 Z';const source='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path id="shape" fill="hsl(0,0%,90%)" d="'+d+'"/></svg>',out=minifySVG(source,{paths:true});assert(out.length<source.length);assert(out.includes('hsl(0,0%,90%)'));assert(out.includes('id="shape"'));assert.deepEqual(pathTokens(d),pathTokens(compactPath(d)));assert(out.includes('10.123456789'));for(const d of ['M0 0A1 2 3 0 0 4 5','M 0 0 L 3','M 0 0,'])assert.equal(compactPath(d),d);
+ const d='M 0 0 L 10.123456789 0.5000 L 10.123456789 -0.400 Z';const source='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path id="shape" fill="hsl(0,0%,90%)" d="'+d+'"/></svg>',out=minifySVG(source,{paths:true});assert(out.length<source.length);assert(out.includes('hsl(0,0%,90%)'));assert(out.includes('id="shape"'));assert.deepEqual(geometryTokens(pathTokens(d)),geometryTokens(pathTokens(compactPath(d))));assert(out.includes('10.123456789'));assert(out.includes('V-.4'));for(const d of ['M 0 0 L 3','M 0 0,'])assert.equal(compactPath(d),d);
 });
 test('SVG arc compaction preserves exact radii, angles, flags and destinations',()=>{
   const d='M 0 0 A 12.3456789123456789 5.000 45.1250 01 20.25 20.50 a 3 3 0 0 0 -7.5 2';
@@ -467,5 +502,5 @@ test('SVG assets relocate with their outgoing references in Compact and Flat lay
   }
 });
 test('exact SVG rendered pixels match at multiple resolutions', {skip:process.env.REQUIRE_BROWSER!=='1'},async()=>{
- const {chromium}=require('playwright'),browser=await chromium.launch();try{const page=await browser.newPage();const source='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path fill="hsl(0,0%,90%)" d="M 0.123456789 0 L 24.00 0 L 24 24 L 0.123456789 24 Z"/><path fill="none" stroke="black" d="M 26 3 A 1.123456789 3.5 30.625 01 29 18"/></svg>',optimized=minifySVG(source,{paths:true});assert(optimized.length<source.length);const differences=await page.evaluate(async({source,optimized})=>{async function pixels(s,size){const url=URL.createObjectURL(new Blob([s],{type:'image/svg+xml'}));try{const image=new Image();image.src=url;await image.decode();const canvas=document.createElement('canvas');canvas.width=canvas.height=size;const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0,size,size);return ctx.getImageData(0,0,size,size).data;}finally{URL.revokeObjectURL(url);}}const result=[];for(const size of [32,128,512]){const a=await pixels(source,size),b=await pixels(optimized,size);let count=0;for(let i=0;i<a.length;i++)if(a[i]!==b[i])count++;result.push(count);}return result;},{source,optimized});assert.deepEqual(differences,[0,0,0]);}finally{await browser.close();}
+ const {chromium}=require('playwright'),browser=await chromium.launch();try{const page=await browser.newPage();const source='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path fill="hsl(0,0%,90%)" d="M 0.123456789 0 L 24.00 0 L 24 24 L 0.123456789 24 Z"/><path fill="none" stroke="black" d="M 26 3 A 1.123456789 3.5 30.625 01 29 18 M .317 .43 L .56 .78"/></svg>',optimized=minifySVG(source,{paths:true});assert(optimized.length<source.length);assert(optimized.includes('M.317.43'));const differences=await page.evaluate(async({source,optimized})=>{async function pixels(s,size){const url=URL.createObjectURL(new Blob([s],{type:'image/svg+xml'}));try{const image=new Image();image.src=url;await image.decode();const canvas=document.createElement('canvas');canvas.width=canvas.height=size;const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0,size,size);return ctx.getImageData(0,0,size,size).data;}finally{URL.revokeObjectURL(url);}}const result=[];for(const size of [32,128,512]){const a=await pixels(source,size),b=await pixels(optimized,size);let count=0;for(let i=0;i<a.length;i++)if(a[i]!==b[i])count++;result.push(count);}return result;},{source,optimized});assert.deepEqual(differences,[0,0,0]);}finally{await browser.close();}
 });

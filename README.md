@@ -24,7 +24,7 @@ The generated directory is a sibling of the source directory. Use **Open folder*
 | CSS | Compress styles, preserve relative URLs and exact recognized color expressions, including modern color spaces, custom properties and embedded CSS. |
 | JavaScript | Compress with Terser and shorten eligible variable names. Classic script globals are protected by default. |
 | JSON | Remove whitespace without reserializing numbers, strings or keys. |
-| SVG | Optional XML attribute formatting compaction; no geometry rounding. |
+| SVG | Optional XML attribute formatting and exact path compaction, including horizontal and vertical segments and redundant number separators. |
 | Cross-file identifiers | Synchronize supported classes, IDs, custom properties, keyframes, DOM selectors and ARIA references. Automatically infer supported dictionary relationships; optional private attributes, fonts and other keys support explicit compatibility contracts. |
 | Resource paths | Optional file renaming and relocation with static reference rewriting and collision checks. |
 | Media | Copy binary content byte-for-byte; optional path renaming. No media re-encoding. |
@@ -59,7 +59,7 @@ Supported DOM selector calls can follow identifier changes through bounded strin
 
 Automatic cross-language dictionary inference requires one analyzed document and one local JavaScript consumer. Independent JavaScript readers can also obfuscate nested keys when they load the same local dictionaries and every modeled use is a static path to a scalar value. Key paths and reader bindings are checked separately. Names shared by distinct object branches are preserved, as are keys observed through an escaping container.
 
-JavaScript also shortens properties of local object literals when their bindings stay inside a lexical scope and all object uses are known property reads. Separate bindings can receive different names for identical source properties. Escaped objects, reflective and dynamic access, and properties reserved by settings are preserved. Scoped mappings are recorded in the private report.
+JavaScript also shortens properties of local object literals when all object uses are known property reads. In an isolated external script with compatible project analysis, it can also shorten eligible program-scope constants and their references. Separate bindings can receive different names for identical source properties. Escaped objects, reflective and dynamic access, and properties reserved by settings are preserved. Scoped mappings are recorded in the private report.
 
 PHP can shorten local variables initialized by a direct assignment in a named function or method. Parameter names, including those used by named arguments, remain available. Functions with recognized reflection, dynamic variable names, includes or capturing closures keep their locals.
 
@@ -141,7 +141,7 @@ Example:
 
 ## Build report
 
-The output channel ends with a compact success summary of web-text minification, cross-file identifiers and renamed files. Disabled options are explicitly marked. The detailed output also summarizes exported file counts, changed content, changed paths, actual uncompressed bytes before/after for web text, other resources and the entire exported project, renamed identifiers, preserved candidates and excluded inputs. The separate JSON report contains per-file measurements, mappings, recognized resource dependencies, automatic analysis evidence and reasons why transformations were skipped. The analysis inventory is not an exhaustive runtime dependency graph.
+The output channel ends with a compact success summary of web-text minification, cross-file identifiers and renamed files. Disabled options are explicitly marked. The detailed output also summarizes exported file counts, changed content, changed paths, actual uncompressed bytes before/after for web text, other resources and the entire exported project, renamed identifiers, preserved candidates and excluded inputs. The separate JSON report contains per-file measurements, mappings, recognized resource dependencies, automatic analysis evidence and reasons why transformations were skipped. CI packages also record their source revision in the report. The analysis inventory is not an exhaustive runtime dependency graph.
 
 Review every warning and omission, then validate the resulting website. A preserved name is not necessarily a failure: it often means the engine could not establish a safe supported rewrite.
 

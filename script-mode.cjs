@@ -16,7 +16,10 @@ function parseAs(source,sourceType){
     return result.ast;
   }
   try{
-    const ast=acorn.parse(source,{ecmaVersion:'latest',sourceType,allowHashBang:true});
+    const comments=[];
+    const ast=acorn.parse(source,{ecmaVersion:'latest',sourceType,allowHashBang:true,
+      onComment:(_block,_text,start,end)=>comments.push([start,end])});
+    Object.defineProperty(ast,'commentSpans',{value:comments});
     cache?.set(source,{ast});
     return ast;
   }catch(error){

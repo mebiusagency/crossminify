@@ -13,6 +13,7 @@ context.subscriptions.push(vscode.commands.registerCommand('crossminify.projectM
   const root=folder.uri.fsPath;
   const dirty=vscode.workspace.textDocuments.filter(d=>d.isDirty&&d.uri.scheme==='file'&&path.relative(root,d.uri.fsPath)!==''&&!path.relative(root,d.uri.fsPath).startsWith('..'+path.sep)&&!path.isAbsolute(path.relative(root,d.uri.fsPath)));if(dirty.length)throw Error('Save modified files before running the build.');
   const stamp=new Date().toISOString().replace(/[:.]/g,'-');const out=path.join(path.dirname(root),`${path.basename(root)}-crossminify-${stamp}`);
+  const revision=context.extension.packageJSON.crossminifyRevision??null;
   channel.clear();channel.appendLine(`CrossMinify ${context.extension.packageJSON.version}\nSource: ${root}\nOutput: ${out}`);
   const r=await vscode.window.withProgress({location:vscode.ProgressLocation.Notification,title:'CrossMinify',cancellable:false},p=>build(root,out,engines,settings,s=>channel.appendLine(s),message=>p.report({message})));
   channel.appendLine('\n'+summaryLines(r).join('\n'));
@@ -23,7 +24,7 @@ context.subscriptions.push(vscode.commands.registerCommand('crossminify.projectM
   if(r.omitted.length)channel.appendLine('\nExplicit omissions:\n'+r.omitted.join('\n'));
 
   // Keep the mapping private: outside the output directory, never in the deployable folder.
-  const report=out+'.report.json';await fs.writeFile(report,JSON.stringify({version:context.extension.packageJSON.version,optimizationProfile:settings.profile,...r},null,2),{flag:'wx'});
+  const report=out+'.report.json';await fs.writeFile(report,JSON.stringify({version:context.extension.packageJSON.version,revision,optimizationProfile:settings.profile,...r},null,2),{flag:'wx'});
   channel.appendLine('\n'+successLines(r).join('\n'));
   channel.show(true);
   // A notification must not keep the build command pending until user input.

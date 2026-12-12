@@ -11,7 +11,7 @@ function exactNumber(value){
 }
 function pathTokens(source){
   if(typeof source!=='string'||source.length>2_000_000)return null;
-  const out=[];let i=0,command=null,first=true;
+  const out=[],number=/[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/y;let i=0,command=null,first=true;
   const space=()=>{while(i<source.length&&/[ \t\r\n]/.test(source[i]))i++;};
   while(i<source.length){space();if(i===source.length)break;
     const c=source[i];let explicit=false;
@@ -27,7 +27,8 @@ function pathTokens(source){
         args.push(source[i++]);
         continue;
       }
-      const m=/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/.exec(source.slice(i));if(!m)return null;
+      number.lastIndex=i;
+      const m=number.exec(source);if(!m)return null;
       if(type==='A'&&k<2&&/^[+-]/.test(m[0]))return null;
       args.push(exactNumber(m[0]));i+=m[0].length;
     }
@@ -35,15 +36,52 @@ function pathTokens(source){
   }
   return out.length?out:null;
 }
-function compactPath(source){
-  const tokens=pathTokens(source);if(!tokens)return source;let out='',previous=null;
+function geometryTokens(tokens,shorten=false){
+  if(!tokens)return null;
+  let x,y,startX,startY;
+  return tokens.map(([command,args])=>{
+    const type=command.toUpperCase(),absolute=command===type;
+    let result=[command,args];
+    if(command==='L'){
+      if(shorten&&y!==undefined&&args[1]===y)result=['H',[args[0]]];
+      else if(shorten&&x!==undefined&&args[0]===x)result=['V',[args[1]]];
+    }else if(!shorten&&command==='H'&&y!==undefined)result=['L',[args[0],y]];
+    else if(!shorten&&command==='V'&&x!==undefined)result=['L',[x,args[0]]];
+    if(type==='Z'){x=startX;y=startY;}
+    else if(type==='H')x=absolute?args[0]:undefined;
+    else if(type==='V')y=absolute?args[0]:undefined;
+    else {
+      x=absolute?args.at(-2):undefined;
+      y=absolute?args.at(-1):undefined;
+      if(type==='M'){startX=x;startY=y;}
+    }
+    return result;
+  });
+}
+function serializePath(tokens){
+  let out='',previous=null,last='';
   for(const [command,args] of tokens){
     const implicit=previous===command&&!['M','m','Z','z'].includes(command)||previous==='M'&&command==='L'||previous==='m'&&command==='l';
     if(!implicit)out+=command;
-    for(let i=0;i<args.length;i++){const value=args[i];if((i>0||implicit)&&!/^[-+]/.test(value))out+=' ';out+=value;}
+    for(let i=0;i<args.length;i++){
+      const value=args[i],afterFlag=command.toUpperCase()==='A'&&(i===4||i===5);
+      if((i>0||implicit)&&!afterFlag&&!/^[-+]/.test(value)&&!(value[0]==='.'&&/[.eE]/.test(last)))out+=' ';
+      out+=value;
+      last=value;
+    }
     previous=command;
   }
-  return out.length<source.length&&JSON.stringify(pathTokens(out))===JSON.stringify(tokens)?out:source;
+  return out;
+}
+function compactPath(source){
+  const tokens=pathTokens(source);
+  if(!tokens)return source;
+  const geometry=JSON.stringify(geometryTokens(tokens));
+  let best=source;
+  for(const candidate of [serializePath(tokens),serializePath(geometryTokens(tokens,true))]){
+    if(candidate.length<best.length&&JSON.stringify(geometryTokens(pathTokens(candidate)))===geometry)best=candidate;
+  }
+  return best;
 }
 // Compare XML events without executing content or loading external resources.
 function signature(source,paths=false,proposals){
@@ -59,7 +97,7 @@ function signature(source,paths=false,proposals){
       proposals.push({old,next});
     }
     events.push(['open',tag.name,tag.uri,Object.values(tag.attributes).map(a=>[
-      a.name,a.uri,paths&&tag.local==='path'&&a.name==='d'?(pathTokens(a.value)??a.value):a.value
+      a.name,a.uri,paths&&tag.local==='path'&&a.name==='d'?(geometryTokens(pathTokens(a.value))??a.value):a.value
     ])]);
   });
   parser.on('closetag',tag=>events.push(['close',tag.name]));
@@ -86,4 +124,4 @@ function minifySVG(source,{paths=false}={}){
   else if(signature(result)!==before)throw Error('SVG XML events changed');
   return result;
 }
-module.exports={minifySVG,compactPath,pathTokens};
+module.exports={minifySVG,compactPath,pathTokens,geometryTokens};

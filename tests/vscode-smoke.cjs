@@ -24,6 +24,7 @@ exports.run=async()=>{
   try{
     assert.equal(path.dirname(out),path.dirname(root));assert.equal(report,out+'.report.json');
     const r=JSON.parse(await fs.readFile(report,'utf8'));assert(r.map.testPanel);assert.equal(r.summary.files,2);assert.equal(r.schemaVersion,1);
+    assert.equal(r.revision,require('../package.json').crossminifyRevision??null);
     assert((await fs.readFile(path.join(out,'index.html'),'utf8')).includes(r.map.testPanel));
     assert.equal(await fs.readFile(path.join(root,'index.html'),'utf8'),source);
     assert(!(await fs.readdir(out)).some(name=>name.endsWith('.report.json')));

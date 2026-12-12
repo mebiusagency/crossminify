@@ -116,7 +116,9 @@ jobs:
           echo "target=$target" >> "$GITHUB_OUTPUT"
       - name: Package native platform dependencies
         shell: bash
-        run: npm run package -- --skip-license --target ${{ steps.platform.outputs.target }} --out crossminify-test-${{ steps.platform.outputs.target }}.vsix
+        run: |
+          npm pkg set "crossminifyRevision=$(git rev-parse HEAD)"
+          npm run package -- --skip-license --target ${{ steps.platform.outputs.target }} --out crossminify-test-${{ steps.platform.outputs.target }}.vsix
       - name: Verify packaged files and dependency versions
         run: node scripts/verify-vsix.cjs crossminify-test-${{ steps.platform.outputs.target }}.vsix
       - name: Smoke test installed standalone VSIX (Linux)

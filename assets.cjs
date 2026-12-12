@@ -264,9 +264,42 @@ function renameAssets(text,paths,options={}){
   if(!proposed.size)return {files:trial,map,skipped:skip,notes:[...notes],dependencies:[...edges.values()]};
   // Audit cooked JavaScript strings as well as raw text: escaped characters can
   // hide a reference from a lexical search (including template literals).
-  const residualText=[...trial.values()];
-  function collectJS(s){walk(parseJS(s),n=>{if(literal(n))residualText.push(n.value);if(n.type==='TemplateElement')residualText.push(n.value.cooked??n.value.raw);});}
-  for(const [p,s] of trial){const e=path.extname(p).toLowerCase();if(['.js','.mjs','.cjs'].includes(e))collectJS(s);else if(['.html','.htm','.php','.svg'].includes(e))scanMarkup(s,()=>{},(kind,body,t)=>{if(kind==='script'&&body.trim()&&!t.attrs.some(a=>a.name==='src')&&(!t.attrs.some(a=>a.name==='type')||t.attrs.some(a=>a.name==='type'&&/^(?:module|text\/javascript|application\/javascript)$/i.test(a.value||'')))){try{collectJS(body);}catch{block(p+': unsupported inline script');}}});}
+  const residualText=[];
+  function collectJS(s,changes,offset=0){
+    const ast=parseJS(s);
+    for(const [start,end] of ast.commentSpans)if(!/^\/[/\*][@#]/.test(s.slice(start,end))){
+      changes.push([offset+start,offset+end,' ']);
+    }
+    walk(ast,(node,parent)=>{
+      if(literal(node))residualText.push(node.value);
+      if(node.type==='TemplateElement')residualText.push(node.value.cooked??node.value.raw);
+      // The named member in a style declaration access is syntax. Keep
+      // computed keys, standalone style values and all string occurrences.
+      if(node.type==='MemberExpression'&&!node.computed&&node.property.name==='style'&&
+        (parent?.type==='MemberExpression'&&parent.object===node&&!parent.computed||
+          parent?.type==='CallExpression'&&idOfObjectAssign(parent.callee)&&parent.arguments[0]===node)){
+        changes.push([offset+node.property.start,offset+node.property.end,'']);
+      }
+    });
+  }
+  function idOfObjectAssign(node){return member(node)==='assign'&&node.object?.type==='Identifier'&&node.object.name==='Object';}
+  for(const [p,s] of trial){
+    const e=path.extname(p).toLowerCase(),changes=[];
+    if(['.js','.mjs','.cjs'].includes(e))collectJS(s,changes);
+    else if(['.html','.htm','.php','.svg'].includes(e))scanMarkup(s,tag=>{
+      if(tag.name!=='link')return;
+      const rel=tag.attrs.find(attribute=>attribute.name==='rel');
+      if(rel&&/^(?:apple-touch-icon(?:-precomposed)?|stylesheet|icon)$/i.test(rel.value)){
+        changes.push([rel.valueStart,rel.valueEnd,'']);
+      }
+    },(kind,body,t,offset)=>{
+      if(kind==='script'&&body.trim()&&!t.attrs.some(a=>a.name==='src')&&
+        (!t.attrs.some(a=>a.name==='type')||t.attrs.some(a=>a.name==='type'&&/^(?:module|text\/javascript|application\/javascript)$/i.test(a.value||'')))){
+        try{collectJS(body,changes,offset);}catch{block(p+': unsupported inline script');}
+      }
+    });
+    residualText.push(edits(s,changes));
+  }
 
   for(const [p,v] of proposed){if(familyOf.has(p))continue;const base=path.basename(p),stem=path.basename(p,path.extname(p));const re=new RegExp('(^|[^\\w-])(?:'+esc(base)+'|'+esc(stem)+')(?=$|[^\\w-])','i');if(localBlocks.has(p))skip[p]=[...localBlocks.get(p)].join('; ');else if(!hits.get(p))skip[p]='No recognized internal reference';else if(globalBlocks.size)skip[p]='Unresolved dynamic path or unsupported base URL: '+[...globalBlocks].join('; ');else if(scriptBlocks.size&&['.js','.mjs'].includes(path.extname(p).toLowerCase()))skip[p]='Script location may be observable';else if(residualText.some(s=>re.test(s)))skip[p]='Unresolved filename or stem occurrence';else map.set(p,v);}
   for(const [dir,plan] of familyPlans){

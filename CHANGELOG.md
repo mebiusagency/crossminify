@@ -38,6 +38,10 @@
 - Relocate groups of media companions with multiple compatible consumers across HTML pages.
 - Coordinate bounded top-level fetch calls in compatible local module graphs.
 - Resolve shared string updates in parser-ordered classic scripts before bounded top-level fetches.
+- Obfuscate proven private object keys and eligible lexical constants in an isolated external script.
+- Distinguish known link metadata and named style access syntax from unresolved filename stems.
+- Compact exact SVG horizontal and vertical segments and remove redundant path number separators.
+- Stamp CI-built VSIX packages and private reports with the exact source revision.
 
 - Isolate lexical cross-script checks to scripts sharing a document context; retain conservative handling of shared scripts and ambiguous markup. Update the SVG export regression to assert the exact new path spelling and equivalent path tokens.
 

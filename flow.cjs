@@ -54,16 +54,35 @@ function propertyReadOnly(access,parents){
     ['CallExpression','NewExpression'].includes(parent?.type)&&parent.callee===access||
     parent?.type==='TaggedTemplateExpression'&&parent.tag===access);
 }
-function privateObjectKeys(ast,keepNames,keepBindings){
-  const {parents,nodes,bindings}=lexical(ast);
+function privateObjectKeys(ast,keepNames,keepBindings,{privateProgram=false}={}){
+  const {parents,nodes,bindings,resolve}=lexical(ast);
   const edits=[],mappings=[];
-  if(nodes.some(n=>n.type==='WithStatement'||id(n)==='eval'))return {edits,mappings};
+  if(nodes.some(n=>n.type==='WithStatement'||['eval','Function'].includes(id(n)??literal(n))))return {edits,mappings};
+  function knownTimerCallback(callback){
+    if(functions.has(callback?.type))return true;
+    const binding=resolve(callback);
+    if(!binding||binding.ambiguous||binding.written)return false;
+    if(binding.kind==='function'||binding.kind==='const'&&functions.has(binding.init?.type))return true;
+    const parent=parents.get(binding.node);
+    return binding.kind==='parameter'&&binding.index===0&&parent?.type==='NewExpression'&&
+      id(parent.callee)==='Promise'&&!resolve(parent.callee)&&parent.arguments[0]===binding.node;
+  }
+  const timers=new Set(['setTimeout','setInterval']);
+  const programSafe=privateProgram&&!nodes.some(node=>{
+    const name=member(node)??id(node)??literal(node);
+    if(name==='constructor'&&node.type==='MemberExpression')return true;
+    if(!timers.has(name))return false;
+    const parent=parents.get(node);
+    if(parent?.type==='MemberExpression'&&parent.property===node)return false;
+    return parent?.type!=='CallExpression'||parent.callee!==node||!knownTimerCallback(parent.arguments[0]);
+  });
   const safeName=/^[A-Za-z_$][\w$-]*$/;
   const reserved=new Set(Object.getOwnPropertyNames(Object.prototype).concat('prototype'));
   let nextName=0;
   for(const binding of bindings){
-    if(binding.kind!=='const'||binding.scope.type==='Program'||binding.ambiguous||binding.written||
+    if(binding.kind!=='const'||binding.scope.type==='Program'&&!programSafe||binding.ambiguous||binding.written||
       !binding.refs.length||binding.init?.type!=='ObjectExpression'||keepBindings.has(binding.token.name))continue;
+    if(parents.get(parents.get(binding.node))?.type==='ExportNamedDeclaration')continue;
     const properties=new Map(),reads=new Map();
     let safe=true;
     for(const prop of binding.init.properties){
@@ -96,6 +115,24 @@ function privateObjectKeys(ast,keepNames,keepBindings){
       if(rewrite.reduce((saved,[start,end,text])=>saved+end-start-text.length,0)<=0)continue;
       edits.push(...rewrite);
       mappings.push({binding:binding.token.name,bindingOffset:binding.token.start,original:name,replacement});
+    }
+  }
+  if(programSafe){
+    const occupied=new Set(nodes.filter(node=>node.type==='Identifier').map(node=>node.name));
+    let nextBinding=0;
+    for(const binding of bindings){
+      const {token,refs,init}=binding;
+      if(binding.scope.type!=='Program'||binding.kind!=='const'||binding.ambiguous||binding.written||
+        !refs.length||!['Literal','ArrayExpression','ObjectExpression'].includes(init?.type)||
+        keepNames.has(token.name)||keepBindings.has(token.name)||
+        parents.get(parents.get(binding.node))?.type==='ExportNamedDeclaration'||
+        refs.some(ref=>parents.get(ref)?.shorthand||parents.get(ref)?.type==='ExportSpecifier'))continue;
+      let replacement;
+      do{replacement='v'+(nextBinding++).toString(36);}while(occupied.has(replacement)||keepNames.has(replacement));
+      if(replacement.length>=token.name.length)continue;
+      occupied.add(replacement);
+      for(const node of new Set([token,...refs]))edits.push([node.start,node.end,replacement]);
+      mappings.push({kind:'js-binding',binding:token.name,bindingOffset:token.start,original:token.name,replacement});
     }
   }
   return {edits,mappings};

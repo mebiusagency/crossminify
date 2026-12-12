@@ -72,16 +72,19 @@ function rewriteScopedIdentifiers(files,cross,globalMap){
   const isolatedPhp=[...files.keys()].filter(file=>/\.php$/i.test(file)).length===1&&
     !cross.excludedPaths.some(file=>/\.php$/i.test(file))&&!cross.opaqueInputs.length&&
     ![...files.keys(),...cross.excludedPaths].some(file=>/(?:^|[\\/])(?:\.htaccess|web\.config)$/i.test(file));
-  function rewrite(source,file,offset){
+  function rewrite(source,file,offset,privateProgram=false){
     if(!source.includes('const')||!source.includes('{'))return source;
     let plan;
-    try{plan=privateObjectKeys(parseJS(source),keepNames,keepBindings);}catch{return source;}
+    try{plan=privateObjectKeys(parseJS(source),keepNames,keepBindings,{privateProgram});}catch{return source;}
     if(!plan.edits.length)return source;
     for(const mapping of plan.mappings)mappings.push({file,kind:'js-property',...mapping,bindingOffset:offset+mapping.bindingOffset});
     return edits(source,plan.edits);
   }
   for(const [file,source] of files){
-    if(/\.[mc]?js$/i.test(file))files.set(file,rewrite(source,file,0));
+    if(/\.[mc]?js$/i.test(file)){
+      const privateProgram=cross.analysis.flows.size===1&&cross.analysis.flows.get(file.replaceAll('\\','/'))?.closed===true;
+      files.set(file,rewrite(source,file,0,privateProgram));
+    }
     else if(/\.(?:html?|php)$/i.test(file)&&source.includes('const')){
       const changes=[];
       scanMarkup(source,()=>{},(kind,body,tag,offset)=>{
