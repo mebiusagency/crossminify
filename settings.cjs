@@ -1,6 +1,9 @@
 'use strict';
 const {normalizeBinaryExtensions}=require('./assets.cjs');
 const {preserveMatcher}=require('./static-paths.cjs');
+const configuration=require('./package.json').contributes.configuration;
+const preserveDefaults=configuration.find(group=>group.title==='Exclusions')
+  .properties['crossminify.exclusions.preserve'].default;
 const plain=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 function merge(a,b){if(!plain(b))return b;const out={...a};for(const [k,v] of Object.entries(b)){if(['__proto__','constructor','prototype'].includes(k))throw Error('Invalid settings key: '+k);out[k]=plain(v)?merge(plain(out[k])?out[k]:{},v):v;}return out;}
 function readSettings(config){
@@ -12,7 +15,7 @@ function readSettings(config){
   };
   // Validate all visible settings, including those belonging to disabled features.
   // This avoids silently carrying invalid configuration into a later build.
-  for(const group of require('./package.json').contributes.configuration)for(const [key,schema] of Object.entries(group.properties)){
+  for(const group of configuration)for(const [key,schema] of Object.entries(group.properties)){
     const value=get(key.slice('crossminify.'.length),schema.default);
     if(schema.enum&&!schema.enum.includes(value))throw Error('Invalid setting '+key+': expected one of '+schema.enum.join(', ')+'.');
   }
@@ -35,7 +38,7 @@ function readSettings(config){
   if(js.output){js.format=merge(js.format||{},js.output);delete js.output;}
   if(typeof js.format?.quote_style==='string'){const n=['best','single','double','original'].indexOf(js.format.quote_style);if(n<0)throw Error('Invalid JavaScript quote style.');js.format.quote_style=n;}
   const cross={...get('options',{})};
-  const contracts=require('./package.json').contributes.configuration.find(g=>g.title==='Advanced').properties['crossminify.options'].properties;
+  const contracts=configuration.find(g=>g.title==='Advanced').properties['crossminify.options'].properties;
   for(const [key,value] of Object.entries(cross)){
     const schema=contracts[key];if(!Object.hasOwn(contracts,key))throw Error('Unknown advanced contract: '+key);
     if(schema.type==='array'&&(!Array.isArray(value)||!value.every(v=>typeof v==='string'&&v.trim().length>0))||schema.type==='boolean'&&typeof value!=='boolean')throw Error('Invalid advanced contract: '+key);
@@ -51,10 +54,10 @@ function readSettings(config){
   cross.assetTypes=Object.fromEntries(['images','fonts','video','audio','binary','code','data'].map(type=>[type,get('assets.rename'+type[0].toUpperCase()+type.slice(1),true)]));
   cross.enableIdentifiers=get('obfuscation.identifiers',true);
   cross.layout=get('obfuscation.layout','original');if(!['original','compact','flat'].includes(cross.layout))throw Error('Invalid project layout.');
-  cross.preserve=get('exclusions.preserve',[]);
+  cross.preserve=get('exclusions.preserve',preserveDefaults);
   cross.skipMinify=get('exclusions.skipMinification',[]);
   cross.keepPaths=get('exclusions.keepPaths',[]);
   cross.omit=get('exclusions.omit',[]);
   return {profile,css,js,html,cross,enabled:{html:get('minification.html',true),php:get('minification.php',true),css:get('minification.css',true),javascript:get('minification.javascript',true),json:get('minification.json',true),svg:get('minification.svg',false)}};
 }
-module.exports={readSettings,preserveMatcher};
+module.exports={readSettings,preserveMatcher,preserveDefaults};

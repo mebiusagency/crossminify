@@ -99,10 +99,14 @@ Use project-relative patterns with `/` separators, such as `assets/**` or `**/*.
 
 | Control | Effect |
 | --- | --- |
-| Preserve Files | Copy the file unchanged and keep its path. Preserved text currently disables cross-file renaming for the build. |
+| Preserve Files | Copy the original bytes at the original export path. Protect recognized dependencies from that file and continue independent transformations. |
 | Skip Minification | Keep formatting but allow supported identifier/reference updates. |
 | Keep Paths | Keep the original file path while allowing content changes. |
 | Omit | Do not export matching files. Known incoming static references block the build. Unknown or external consumers cannot be verified. |
+
+Preserve Files is prefilled in VS Code with `.htaccess`, `web.config`, `robots.txt`, `sitemap*.xml`, `manifest.json`, `*.webmanifest`, and `.well-known/**`. Editing the setting replaces the default list. Common public metadata and supported static markup contribute their references without blocking the whole build. Opaque executable content and server rules can still require broader preservation.
+
+Hidden inputs such as `.env`, known credential files, private-key formats, dependency directories, and source maps are excluded by the inventory even if a Preserve Files pattern matches them. Review the export before deployment.
 
 ### Advanced contracts
 

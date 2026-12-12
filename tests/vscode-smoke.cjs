@@ -17,6 +17,9 @@ exports.run=async()=>{
     for(const name of ['build.cjs','extension.cjs','report.cjs','settings.cjs','analysis.cjs','flow.cjs','css-fidelity.cjs','node_modules'])assert(entries.includes(name),'Missing package entry: '+name);
   }
   const root=vscode.workspace.workspaceFolders[0].uri.fsPath;
+  const nativeSettings=vscode.workspace.getConfiguration('crossminify',vscode.Uri.file(root));
+  assert.deepEqual(nativeSettings.inspect('exclusions.preserve').defaultValue,
+    ['.htaccess','web.config','robots.txt','sitemap*.xml','manifest.json','*.webmanifest','.well-known/**']);
   const source='<!doctype html><html><body><div class="testPanel">Hello</div></body></html>';
   await fs.writeFile(path.join(root,'index.html'),source);await fs.writeFile(path.join(root,'style.css'),'.testPanel{color:red}');
   const result=await vscode.commands.executeCommand('crossminify.projectMinify');assert(result,'Build command returned no result');

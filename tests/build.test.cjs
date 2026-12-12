@@ -13,6 +13,96 @@ test('local SRI fails before build',async t=>{const{root,out}=await fixture(t);a
 test('a symlink or junction cannot redirect the output inside the sources',async t=>{const{root,out}=await fixture(t);await fs.writeFile(path.join(root,'index.html'),'<p>Hello</p>');const link=out+'-link';await fs.symlink(root,link,process.platform==='win32'?'junction':'dir');t.after(()=>fs.rm(link,{force:true,recursive:true}));await assert.rejects(build(root,path.join(link,'nested'),passthrough,{css:{},js:{},html:{}}),/outside/);await assert.rejects(fs.stat(path.join(root,'nested')),/ENOENT/);});
 
 test('preserved files are copied unchanged and prevent unsafe cross-file changes',async t=>{const{root,out}=await fixture(t);const source='<div class="brightPanel"></div>';await fs.writeFile(path.join(root,'index.html'),source);await fs.writeFile(path.join(root,'style.css'),'.brightPanel{color:red}');const r=await build(root,out,passthrough,{css:{},js:{},html:{},cross:{preserve:['index.html']}});assert.equal(r.renamed,0);assert.deepEqual(r.preserved,['index.html']);assert.equal(await fs.readFile(path.join(out,'index.html'),'utf8'),source);assert.equal(await fs.readFile(path.join(out,'style.css'),'utf8'),'.brightPanel{color:red}');});
+test('public preservation is byte-exact and protects only dependencies of known metadata',async t=>{
+  const {root,out}=await fixture(t);
+  const named=new Map([
+    ['.htaccess','Options -Indexes\r\n'],
+    ['web.config','<configuration><system.webServer><directoryBrowse enabled="false"/></system.webServer></configuration>'],
+    ['robots.txt','User-agent: *\r\nDisallow: /images/*-preview.png$\r\n'],
+    ['sitemap-static.xml','<urlset><url><loc>https://example.test/images/&#x63;atalog.png</loc></url></urlset>'],
+    ['manifest.json','{ "icons": [{ "src": "/images/\\u0069nstall.png" }] }\n'],
+    ['site.webmanifest','{ "icons": [{ "src": "/images/brand.png" }] }'],
+    ['.well-known/acme-challenge/sample-token','public verification token\n']
+  ]);
+  const images=['gallery-preview','catalog','install','brand','unrelated'];
+  const sources=new Map([...named,
+    ['index.html','<!doctype html><link rel="stylesheet" href="theme.css"><p class="independentPanel">'+
+      images.map(name=>'<img src="images/'+name+'.png">').join('')+'</p>'],
+    ['theme.css','.independentPanel{color:red}'],
+    ...images.map(name=>['images/'+name+'.png',Buffer.from([1,2,3])]),
+    ['.well-known/.env','PRIVATE=1'],
+    ['.well-known/credentials.json','{ "private": "token" }'],
+    ['.well-known/private.pem','secret key']
+  ]);
+  for(const [file,content] of sources){
+    const target=path.join(root,file);
+    await fs.mkdir(path.dirname(target),{recursive:true});
+    await fs.writeFile(target,content);
+  }
+  const options={css:{},js:{},html:{},enabled:{json:true},cross:{
+    autoPrivateAssets:true,layout:'flat'
+  }};
+  const result=await build(root,out,passthrough,options);
+  assert.deepEqual(new Set(result.preserved),new Set(named.keys()));
+  assert(!result.features.blockedByPreservedText);
+  assert(result.map.independentPanel);
+  assert(result.fileMap['images/unrelated.png']);
+  assert(result.fileMap['theme.css']);
+  for(const name of images.slice(0,-1))assert(!result.fileMap['images/'+name+'.png']);
+  for(const [file,original] of named)assert.deepEqual(await fs.readFile(path.join(out,file)),Buffer.from(original));
+  for(const file of ['.env','credentials.json','private.pem']){
+    assert(result.excluded.includes(path.join('.well-known',file)));
+    await assert.rejects(fs.stat(path.join(out,'.well-known',file)),/ENOENT/);
+  }
+  await assert.rejects(build(root,out+'-missing',passthrough,{
+    ...options,cross:{...options.cross,omit:['images/install.png']}
+  }),/Cannot omit referenced resources/);
+  const alternate=out+'-alternate';
+  t.after(()=>fs.rm(alternate,{force:true,recursive:true}));
+  const override=await build(root,alternate,passthrough,{
+    ...options,cross:{...options.cross,preserve:[],omit:['robots.txt']}
+  });
+  assert.equal(override.preserved.length,0);
+  assert.deepEqual(override.omitted,['robots.txt']);
+  await assert.rejects(fs.stat(path.join(alternate,'robots.txt')),/ENOENT/);
+  assert.equal(await fs.readFile(path.join(alternate,'manifest.json'),'utf8'),'{"icons":[{"src":"/images/\\u0069nstall.png"}]}');
+});
+test('a preserved static stylesheet protects its own selectors and resources only',async t=>{
+  const {root,out}=await fixture(t);
+  const retained='.fixedPanel{background:url(referenced.png)}';
+  await Promise.all([
+    fs.writeFile(path.join(root,'index.html'),'<link href="fixed.css" integrity="sha256-authored"><link href="theme.css">'+
+      '<p class="fixedPanel freshPanel"><img src="referenced.png"><img src="independent.png"></p>'),
+    fs.writeFile(path.join(root,'fixed.css'),retained),
+    fs.writeFile(path.join(root,'theme.css'),'.freshPanel{color:blue}'),
+    fs.writeFile(path.join(root,'referenced.png'),Buffer.from([1])),
+    fs.writeFile(path.join(root,'independent.png'),Buffer.from([2]))
+  ]);
+  const result=await build(root,out,passthrough,{css:{},js:{},html:{},
+    cross:{preserve:['fixed.css'],autoPrivateAssets:true,layout:'flat'}});
+  assert(result.map.freshPanel);
+  assert(!result.map.fixedPanel);
+  assert(!result.fileMap['referenced.png']);
+  assert(result.fileMap['independent.png']);
+  assert.equal(await fs.readFile(path.join(out,'fixed.css'),'utf8'),retained);
+});
+test('a preserved HTML page protects entity-encoded references while independent paths move',async t=>{
+  const {root,out}=await fixture(t);
+  const retained='<img class="fixed&#80;anel" src="&#114;eferenced.png">';
+  await Promise.all([
+    fs.writeFile(path.join(root,'help.html'),retained),
+    fs.writeFile(path.join(root,'index.html'),'<p class="fixedPanel freshPanel"><img src="referenced.png"><img src="independent.png"></p>'),
+    fs.writeFile(path.join(root,'referenced.png'),Buffer.from([1])),
+    fs.writeFile(path.join(root,'independent.png'),Buffer.from([2]))
+  ]);
+  const result=await build(root,out,passthrough,{css:{},js:{},html:{},
+    cross:{preserve:['help.html'],autoPrivateAssets:true,layout:'flat'}});
+  assert(result.map.freshPanel);
+  assert(!result.map.fixedPanel);
+  assert(!result.fileMap['referenced.png']);
+  assert(result.fileMap['independent.png']);
+  assert.equal(await fs.readFile(path.join(out,'help.html'),'utf8'),retained);
+});
 
 test('JSON minification preserves exact numeric literals, duplicate keys, strings and escapes',async t=>{const{root,out}=await fixture(t);await fs.writeFile(path.join(root,'index.html'),'<p>Hello</p>');const source='{\n "number": 900719925474099312345, "key": "a  b\\n", "key": "\\u0061", "negative": -0, "exp": 1e+20\n}';await fs.writeFile(path.join(root,'data.json'),source);await fs.writeFile(path.join(root,'invalid.json'),'{bad}');const r=await build(root,out,passthrough,{css:{},js:{},html:{},enabled:{json:true}});assert.equal(await fs.readFile(path.join(out,'data.json'),'utf8'),'{"number":900719925474099312345,"key":"a  b\\n","key":"\\u0061","negative":-0,"exp":1e+20}');assert.equal(await fs.readFile(path.join(root,'data.json'),'utf8'),source);assert.equal(await fs.readFile(path.join(out,'invalid.json'),'utf8'),'{bad}');assert(r.notes.some(n=>n.includes('invalid.json')));});
 

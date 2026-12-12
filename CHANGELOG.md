@@ -44,6 +44,7 @@
 - Stamp CI-built VSIX packages and private reports with the exact source revision.
 - Relocate classic scripts with a verified directory base and reuse fresh identifier analysis after rewriting resource references.
 - Verify SVG events incrementally and reuse parsed path tokens.
+- Prefill native Preserve Files with public metadata and configuration patterns, keep known secrets out of the export, and preserve recognized dependencies independently.
 
 - Isolate lexical cross-script checks to scripts sharing a document context; retain conservative handling of shared scripts and ambiguous markup. Update the SVG export regression to assert the exact new path spelling and equivalent path tokens.
 

@@ -363,13 +363,14 @@
         "order": 9,
         "properties": {
           "crossminify.exclusions.preserve": {
+            "title": "Preserve Files",
             "type": "array",
-            "default": [],
+            "default": [".htaccess", "web.config", "robots.txt", "sitemap*.xml", "manifest.json", "*.webmanifest", ".well-known/**"],
             "scope": "resource",
             "items": {
               "type": "string"
             },
-            "markdownDescription": "Copy matching supported files unchanged. Examples: `scripts/vendor.js`, `assets/**`. Preserved text files currently disable cross-file renaming to protect references; preserved binary files keep their original paths."
+            "markdownDescription": "Copy matching files to their original export paths with their original bytes. Edit the list to change the project-relative patterns. Recognized references in preserved files keep the affected targets stable. Unresolved executable or server configuration may restrict dependent transformations. Use Omit for files to leave out of the export."
           },
           "crossminify.exclusions.skipMinification": {
             "type": "array",

@@ -21,6 +21,14 @@ test('standalone SVG minification is opt-in',()=>{assert.equal(readSettings(conf
 test('private directory families require explicit file renaming opt-in',()=>{assert.deepEqual(readSettings(config({options:{privateDirectoryFamilies:['media/luma']}})).cross.privateDirectoryFamilies,[]);assert.deepEqual(readSettings(config({'obfuscation.fileRenaming':true,options:{privateDirectoryFamilies:['media/luma']}})).cross.privateDirectoryFamilies,['media/luma']);});
 
 test('exclusion controls resolve independently',()=>{const s=readSettings(config({'exclusions.preserve':['a.png'],'exclusions.skipMinification':['b.js'],'exclusions.keepPaths':['c.css'],'exclusions.omit':['d.jpg']})).cross;assert.deepEqual(s.preserve,['a.png']);assert.deepEqual(s.skipMinify,['b.js']);assert.deepEqual(s.keepPaths,['c.css']);assert.deepEqual(s.omit,['d.jpg']);});
+test('public preservation defaults come from native settings and can be cleared',()=>{
+  const expected=['.htaccess','web.config','robots.txt','sitemap*.xml','manifest.json','*.webmanifest','.well-known/**'];
+  const schema=require('../package.json').contributes.configuration.find(group=>group.title==='Exclusions')
+    .properties['crossminify.exclusions.preserve'];
+  assert.deepEqual(schema.default,expected);
+  assert.deepEqual(readSettings(config({})).cross.preserve,expected);
+  assert.deepEqual(readSettings(config({'exclusions.preserve':[]})).cross.preserve,[]);
+});
 
 test('native private directory lists and advanced contracts merge without duplication',()=>{
   const s=readSettings(config({'obfuscation.fileRenaming':true,'obfuscation.privateDirectoryFamilies':['media/first','media/second'],options:{privateDirectoryFamilies:['media/first']}}));
