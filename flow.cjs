@@ -411,8 +411,14 @@ function analyzeScript(ast,file,context){
       parents.get(fetchCall)?.type!=='ExpressionStatement')return result;
     const [tag]=media.tags;
     if(tag.name!=='img'&&tagAttr(tag,'srcset'))return result;
-    if(tag.name==='img'&&context.tags.some(candidate=>candidate.name==='source'&&tagAttr(candidate,'srcset')))return result;
     const transfers=[],urls=[];
+    const pictureSources=tag.name==='img'?context.pictureSources?.get(tag.start):undefined;
+    if(pictureSources===null)return result;
+    for(const srcset of pictureSources||[]){
+      const values=sourceList(srcset,'srcset');
+      if(!values)return result;
+      urls.push(...values);
+    }
     for(const key of ['src','srcset']){
       const input=tagAttr(tag,key);
       if(input){

@@ -2,10 +2,12 @@
 const {createRequire}=require('node:module');
 const {promisify}=require('node:util');
 const assert=require('node:assert/strict');
+const {SaxesParser}=require('saxes');
 // VSCE already uses this ZIP reader. The development lock pins its version.
 const zipReader=createRequire(require.resolve('@vscode/vsce/package.json'))('yauzl');
 const openZip=promisify(zipReader.open);
 const {packages}=require('../package-lock.json');
+const extension=require('../package.json');
 const dependencies=new Map(Object.entries(packages)
   .filter(([name,pkg])=>name.startsWith('node_modules/')&&!pkg.dev)
   .map(([name,pkg])=>['extension/'+name,pkg]));
@@ -47,12 +49,25 @@ async function verify(file){
         names.add(name);
         assert(allowed.has(name)||dependencies.has(root),'Unexpected package entry: '+entry.fileName);
         assert.notEqual((entry.externalFileAttributes>>>16)&0o170000,0o120000,'Symlink package entry: '+entry.fileName);
-        if(name==='extension/package.json'){
+        if(name==='extension.vsixmanifest'){
+          const identities=[];
+          const parser=new SaxesParser();
+          parser.on('doctype',()=>{throw Error('Unexpected DTD in VSIX manifest');});
+          parser.on('opentag',tag=>{if(tag.name==='Identity')identities.push(tag.attributes);});
+          parser.write(await entryText(archive,entry)).close();
+          assert.equal(identities.length,1,'VSIX must declare one extension identity');
+          const identity=identities[0];
+          assert.equal(identity.Id,extension.name);
+          assert.equal(identity.Publisher,extension.publisher);
+          assert.equal(identity.Version,extension.version);
+        }else if(name==='extension/package.json'){
           const actual=JSON.parse(await entryText(archive,entry)),expected=packages[''];
           assert.equal(actual.name,expected.name);
           assert.equal(actual.version,expected.version);
+          assert.equal(actual.publisher,extension.publisher);
+          assert.deepEqual(actual.author,extension.author);
           assert.deepEqual(actual.dependencies,expected.dependencies);
-          const revision=require('../package.json').crossminifyRevision;
+          const revision=extension.crossminifyRevision;
           if(revision){
             assert.match(revision,/^[0-9a-f]{40}$/);
             assert.equal(actual.crossminifyRevision,revision);

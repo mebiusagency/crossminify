@@ -28,19 +28,23 @@ const resources=['assets/view.jpg','assets/aux/view.bin','fonts/display.woff2','
 const analyze=f=>analyzeProject(f,[...f.keys(),...resources]);
 async function fixture(t,f=project(),extra=resources){const root=await fs.mkdtemp(path.join(os.tmpdir(),'crossminify-analysis-')),out=root+'-out';t.after(async()=>{await fs.rm(root,{recursive:true,force:true});await fs.rm(out,{recursive:true,force:true});});for(const [p,s] of [...f,...extra.map(p=>[p,Buffer.from([1,2,3,4])])]){const dest=path.join(root,p);await fs.mkdir(path.dirname(dest),{recursive:true});await fs.writeFile(dest,s);}return{root,out};}
 const opts=config({'profile':'advanced','obfuscation.fileRenaming':true,'obfuscation.fileRenamingScope':'referenced','obfuscation.layout':'flat'});
-async function browserFetchesFixture(root,out,document,source,target){
+async function browserFetchesFixture(root,out,document,source,target,viewport){
  const browser=await require('playwright').chromium.launch();
  try{
    for(const [directory,asset] of [[root,source],[out,target]]){
-     const page=await browser.newPage();
+     const page=await browser.newPage({viewport});
      const origin='https://fixture.test';
      const errors=[];
+     // Keep the mock image transfer open until the fixture's script has run.
+     const parsed=page.waitForEvent('domcontentloaded');
      page.on('pageerror',error=>errors.push(String(error)));
      page.on('requestfailed',request=>errors.push(request.url()));
      try{
        await page.route(origin+'/**',async route=>{
          const file=new URL(route.request().url()).pathname.slice(1);
-         const contentType={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript'}[path.extname(file)]||
+         const extension=path.extname(file);
+         if(extension==='.png')await parsed;
+         const contentType={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.png':'image/png'}[extension]||
           'application/octet-stream';
          try{await route.fulfill({contentType,body:await fs.readFile(path.join(directory,file))});}
          catch{await route.fulfill({status:404});}
@@ -141,6 +145,27 @@ test('responsive image alternatives and their companions relocate together',asyn
    if(keep)assert(report.fileMap[independent],JSON.stringify(report.skippedFiles));
    if(move&&attribute==='data-srcset'&&process.env.REQUIRE_BROWSER==='1'){
      await browserFetchesFixture(root,out,'index.html',companions[0],report.fileMap[companions[0]]);
+   }
+ }
+});
+test('picture sources and their fallback retain a shared derived pathname',async t=>{
+ const image='photos/leaf.png',fallback='photos/fallback.png';
+ const companion='photos/data/leaf.bin',fallbackCompanion='photos/data/fallback.bin';
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0c0AAAAASUVORK5CYII=','base64');
+ const html='<!doctype html><picture><source media="(min-width: 700px)" srcset="'+image+'"><img id="hero" src="'+fallback+'"></picture><script type="module" src="logic/entry.mjs"></script>';
+ const script='import "./metadata.mjs";const image=document.getElementById("hero");image.addEventListener("load",()=>{'+
+   'const url=new URL(image.currentSrc,document.baseURI);'+
+   'url.pathname=url.pathname.replace(/\\/([^/]+)\\.(png)$/,"/data/$1.bin");fetch(url);});';
+ for(const [complete,observed] of [[true,false],[false,false],[true,true]]){
+   const helper='export const expectedFormat = "image/png";'+(observed?'console.log(document.querySelector("img").currentSrc);':'');
+   const files=new Map([['index.html',html],['logic/entry.mjs',script],['logic/metadata.mjs',helper],[image,png],[fallback,png]]);
+   const {root,out}=await fixture(t,files,complete?[companion,fallbackCompanion]:[fallbackCompanion]);
+   const report=await build(root,out,require('../engines.cjs'),opts);
+   const move=complete&&!observed;
+   for(const file of [image,fallback,fallbackCompanion])assert.equal(Boolean(report.fileMap[file]),move,JSON.stringify(report.skippedFiles));
+   if(move&&process.env.REQUIRE_BROWSER==='1'){
+     await browserFetchesFixture(root,out,'index.html',companion,report.fileMap[companion],{width:900,height:600});
+     await browserFetchesFixture(root,out,'index.html',fallbackCompanion,report.fileMap[fallbackCompanion],{width:500,height:600});
    }
  }
 });

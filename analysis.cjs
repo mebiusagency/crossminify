@@ -476,14 +476,41 @@ function analyzeProject(text,paths,options={}){
   // Each page gets its own DOM and media domain. A script may be shared by
   // pages in the same directory, but never by pages with incompatible URL bases.
   for(const [p,s] of files)if(isDocument(p)){
-    documents.push(p);documentContexts.set(p,{tags:[],mediaPaths:new Set(),mediaComplete:true,scripts:[],moduleRoots:[],moduleMembers:new Set(),classicSync:[]});
+    const ctx={tags:[],pictureSources:new Map(),mediaPaths:new Set(),mediaComplete:true,scripts:[],moduleRoots:[],moduleMembers:new Set(),classicSync:[]};
+    documents.push(p);documentContexts.set(p,ctx);
     if(ext(p)==='.php'&&s.includes('<?')&&!php.get(p)?.pathSafe)closed=false;
     if(ext(p)!=='.php'){
       // An HTML5 tree independently validates source positions, duplicate
       // attributes and inert template boundaries before granting flow proofs.
       try{const errors=[],doc=require('parse5').parse(s,{sourceCodeLocationInfo:true,onParseError:e=>errors.push(e.code)});const locations=new Set();let unsafe=errors.some(e=>e!=='missing-doctype');
-        const stack=[doc];while(stack.length){const n=stack.pop();if(n.tagName==='template')unsafe=true;if(n.tagName&&n.sourceCodeLocation?.startTag)locations.add(n.sourceCodeLocation.startTag.startOffset);if(n.childNodes)stack.push(...n.childNodes);}
-        scanMarkup(s,t=>{if(!locations.has(t.start))unsafe=true;});if(unsafe){closed=false;issues.push({file:p,kind:'html-tree-uncertainty'});}
+        const sourceSets=new Map(),stack=[doc];
+        while(stack.length){
+          const n=stack.pop(),start=n.sourceCodeLocation?.startTag?.startOffset;
+          if(n.tagName==='template')unsafe=true;
+          if(n.tagName&&start!==undefined)locations.add(start);
+          if(n.tagName==='picture'){
+            // Only direct preceding source siblings can supply currentSrc.
+            const sources=[],images=[];
+            for(const child of n.childNodes){
+              const offset=child.sourceCodeLocation?.startTag?.startOffset;
+              if(child.tagName==='img')images.push(offset);
+              if(!images.length&&child.tagName==='source'){
+                const srcset=child.attrs.find(a=>a.name==='srcset');
+                if(srcset)sources.push([offset,srcset.value]);
+              }
+            }
+            for(const image of images)ctx.pictureSources.set(image,images.length===1?sources:null);
+          }
+          if(n.childNodes)stack.push(...n.childNodes);
+        }
+        scanMarkup(s,t=>{
+          if(!locations.has(t.start))unsafe=true;
+          if(t.name==='source')sourceSets.set(t.start,t.attrs.find(a=>a.name==='srcset')?.value);
+        });
+        for(const [image,sources] of ctx.pictureSources){
+          ctx.pictureSources.set(image,sources?.every(([start,value])=>sourceSets.get(start)===value)?sources.map(([,value])=>value):null);
+        }
+        if(unsafe){closed=false;issues.push({file:p,kind:'html-tree-uncertainty'});}
       }catch{closed=false;issues.push({file:p,kind:'html-tree-fallback'});}
     }
   }
@@ -570,8 +597,14 @@ function analyzeProject(text,paths,options={}){
     new Set(d.scripts).size!==d.scripts.length);
   if(!documents.length||assigned.size!==scripts.size||unexpectedScripts||tags.length>10000||all.size>10000)closed=false;
   if(closed)for(const [file,ctx] of documentContexts)ctx.classicEffects=orderedClassicEffects(file,ctx,scripts,all);
+  // Declaration-only modules have their own lexical scope and cannot observe
+  // the media URLs. The same proof does not cover classic global bindings.
+  const isolatedModuleHelpers=new Set(helperScripts);
+  for(const ctx of documentContexts.values())for(const script of ctx.scripts){
+    if(!ctx.moduleMembers.has(script))isolatedModuleHelpers.delete(script);
+  }
   const derivedPages=documents.length>0&&[...documentContexts].every(([file,ctx])=>
-    /\.html?$/i.test(file)&&ctx.scripts.length===1&&!ctx.tags.some(tag=>tag.name==='link'&&
+    /\.html?$/i.test(file)&&ctx.scripts.filter(script=>!isolatedModuleHelpers.has(script)).length===1&&!ctx.tags.some(tag=>tag.name==='link'&&
       tag.attrs.some(attribute=>attribute.name==='rel'&&/\bstylesheet\b/i.test(attribute.value||''))&&
       !tag.attrs.some(attribute=>attribute.name==='href'&&files.has(localPath(file,attribute.value)))))&&
     !tags.some(tag=>tag.name==='style'||tag.attrs.some(attribute=>attribute.name==='style'))&&
@@ -586,11 +619,11 @@ function analyzeProject(text,paths,options={}){
         ctx.moduleMembers.has(p)&&(!ctx.scripts.includes(other)||ctx.moduleMembers.has(other))));
     const classicStrings=classicState||(closed&&compatible?earlierClassicStrings(p,contexts,scripts,helperScripts):null);
     const derivedRelocation=derivedPages&&contexts.length===1;
-    let f;try{f=analyzeScript(ast,p,{closed:closed&&compatible,document,tags:localTags,paths:all,mediaPaths,mediaComplete:contexts.every(([,d])=>d.mediaComplete),otherText:siblings.map(other=>files.get(other)),safeImports:safeImports.get(p),importedStrings:importedStrings.get(p),classicStrings,derivedRelocation});}catch{issues.push({file:p,kind:'flow-analysis-fallback'});continue;}flows.set(p,f);edges.push(...f.edges);for(const target of f.protectedPaths)protectedPaths.add(target);
+    let f;try{f=analyzeScript(ast,p,{closed:closed&&compatible,document,tags:localTags,paths:all,mediaPaths,mediaComplete:contexts.every(([,d])=>d.mediaComplete),otherText:siblings.filter(other=>!isolatedModuleHelpers.has(other)).map(other=>files.get(other)),safeImports:safeImports.get(p),importedStrings:importedStrings.get(p),classicStrings,derivedRelocation,pictureSources:derivedRelocation?contexts[0][1].pictureSources:null});}catch{issues.push({file:p,kind:'flow-analysis-fallback'});continue;}flows.set(p,f);edges.push(...f.edges);for(const target of f.protectedPaths)protectedPaths.add(target);
   }
   // Every script loaded by the pages must prove its references to media
   // paths before a pair can move, including consumers on another page.
-  if(flows.size!==scripts.size||[...flows.values()].some(flow=>!flow.derivedRelocationClosed)){
+  if(flows.size!==scripts.size||[...flows].some(([file,flow])=>!flow.derivedRelocationClosed&&!isolatedModuleHelpers.has(file))){
     for(const flow of flows.values())for(const proof of flow.proofs.values())if(proof.derivedPairs?.length)proof.derivedPairs=[];
   }
   const rewriteableAssetAttributes=new Set();

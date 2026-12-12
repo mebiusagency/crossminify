@@ -2,7 +2,7 @@
 
 **Project-wide minification and cross-file mangling for Visual Studio Code.**
 
-Developed by [MEBIUS Agency](https://mebius.cc).
+Developed by [MEBIUS Agency](https://mebius.cc). The extension identifier in VS Code is `mebiusagency.crossminify`.
 
 CrossMinify creates a separate production build of a local static or simple PHP website. It analyzes supported relationships across project files, synchronizes private identifiers and resource paths, and minifies content with embedded engines. The original source directory is never overwritten. Source files are verified against their original SHA-256 content hashes before and after export; timestamp-only updates do not cancel a build, but actual content or file identity changes do. The extension does not execute your website or add a runtime decoder.
 
@@ -83,7 +83,7 @@ Compact can also move explicitly private leaf directory families referenced by s
 
 With Referenced file renaming enabled, Compact and Flat can discover a complete leaf directory when a bounded absolute fetch expression resolves to every member. The directory moves as one group and basenames remain stable. Incomplete directories, conflicting dependencies and destination collisions retain their original paths.
 
-HTML pages with isolated, compatible scripts can rename directly sourced media and their binary companions together when each script reads `currentSrc` and uses supported pathname replacements. For an isolated `<img>`, that proof can cover literal `srcset` alternatives and assignments from that image's own `data-src` or `data-srcset` attributes. Picture sources, separate observations of the original media URL, and incompatible destination paths preserve the affected group. The build checks every relationship at the destination. Original and Compact preserve each companion directory relative to the media file. Flat moves eligible groups to the root and updates the pathname replacements, including when two companions share an extension.
+HTML pages with isolated, compatible scripts can rename directly sourced media and their binary companions together when each script reads `currentSrc` and uses supported pathname replacements. For an `<img>`, that proof can cover literal `srcset` alternatives, direct `<picture>` sources, and assignments from that image's own `data-src` or `data-srcset` attributes. All possible local selections need a known companion. Separate observations of the original media URL, unsupported dynamic source changes, and incompatible destination paths preserve the affected group. The build checks every relationship at the destination. Original and Compact preserve each companion directory relative to the media file. Flat moves eligible groups to the root and updates the pathname replacements, including when two companions share an extension.
 
 Bounded relative `fetch()` calls in a local script use the HTML document's URL base when rewriting eligible paths. Supported forms include literal paths, conditional alternatives, single-use local string initializers and string templates with a single bounded conditional. The original condition is evaluated once. Recognized navigation changes and URL introspection preserve affected resources.
 

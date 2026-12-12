@@ -38,6 +38,8 @@
 - Relocate groups of media companions with multiple compatible consumers across HTML pages.
 - Relocate isolated responsive image alternatives and their derived binary companions, including supported lazy-loading assignments from the image's own data attributes.
 - Assemble non-overlapping source edits in one pass to reduce repeated copying during project analysis.
+- Relocate static responsive picture sources and their fallback together with proven binary companions.
+- Verify the MEBIUS Agency publisher identity in the VSIX manifest and extension metadata.
 - Coordinate bounded top-level fetch calls in compatible local module graphs.
 - Resolve shared string updates in parser-ordered classic scripts before bounded top-level fetches.
 - Obfuscate proven private object keys and eligible lexical constants in an isolated external script.

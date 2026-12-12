@@ -1,13 +1,14 @@
 # Release checklist
 
-## Verified on candidate fab9207
+## Verified on candidate 907f5e2
 
 - [x] Embedded minifiers and no Nu-Minify dependency.
 - [x] Exact package-lock.json committed; npm ci on every platform.
-- [x] Real engine, browser and installed VSIX tests on Windows x64, Linux x64, macOS Intel and macOS Apple Silicon (CI 48959664659).
+- [x] Real engine, browser and installed VSIX tests on Windows x64, Linux x64, macOS Intel and macOS Apple Silicon (CI 48961398565).
 - [x] Installed smoke tests on VS Code 1.101.0 and current stable. Linux also exercises PHP.
 - [x] Independent static, JavaScript module and PHP reference fixtures. Coverage includes deterministic builds, browser interactions and responsive geometry.
 - [x] Production dependency audit at high severity threshold.
+- [x] Marketplace publisher account confirmed as MEBIUS Agency, with Publisher ID `mebiusagency` matching the extension manifest.
 
 ## Required before 1.0
 
@@ -27,7 +28,7 @@
 ## Remaining analysis work
 
 - Extend side-effect analysis to callbacks, asynchronous mutations, and mutable module exports. Local graphs with bounded top-level fetches, named reexports, and ordered classic scripts that share bounded string configuration have coverage.
-- Extend atomic media relocation to interacting scripts and responsive `<picture>` sources. Isolated `<img>` alternatives, supported lazy-loading assignments, multiple consumers and distinct companions per source have coverage across HTML pages with independently proven scripts.
+- Extend atomic media relocation to interacting scripts and dynamically updated `<picture>` sources. Literal picture sources, isolated `<img>` alternatives, supported lazy-loading assignments, declaration-only module companions and distinct binary companions have coverage.
 - Extend automatic dictionary analysis across interacting readers and PHP templates. Finite root include variants, nested literal includes, independent readers of matching JSON files and scoped PHP arrays have coverage. Public, observable and unresolved boundaries remain preserved.
 - Expand fidelity coverage for dynamically assigned text styles, numeric and layout combinations, and authored SVG commands outside the exact compactor's grammar. Repeat the CPU, memory and compression measurements against the baseline using the same profile.
 - Qualify a maintained replacement for the archived Saxes parser against namespace handling and exact SVG output.
