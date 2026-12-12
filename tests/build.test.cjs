@@ -7,6 +7,21 @@ test('legacy pipeline preserves sources, PHP, binary assets, config, aliases and
 test('failed URL integrity aborts without output',async t=>{const{root,out}=await fixture(t);await fs.writeFile(path.join(root,'style.css'),'@font-face{font-family:a;src:url(fonts/a.woff2)}');await assert.rejects(build(root,out,{...passthrough,CleanCSS:class{minify(s){return {styles:s.replace('fonts/a.woff2','C:/broken/a.woff2'),errors:[],warnings:[]};}}},{css:{},js:{},html:{}}),/CSS URLs changed/);await assert.rejects(fs.stat(out),/ENOENT/);});
 test('no output inside source and no overwrite of existing output',async t=>{const{root,out}=await fixture(t);await fs.writeFile(path.join(root,'index.html'),'<p>Hello</p>');await assert.rejects(build(root,path.join(root,'out'),passthrough,{css:{},js:{},html:{}}),/outside/);await fs.mkdir(out);await fs.writeFile(path.join(out,'keep.txt'),'keep');await assert.rejects(build(root,out,passthrough,{css:{},js:{},html:{}}),/EEXIST/);assert.equal(await fs.readFile(path.join(out,'keep.txt'),'utf8'),'keep');});
 test('renamed resource bytes are unchanged and path is rewritten',async t=>{const{root,out}=await fixture(t);await fs.writeFile(path.join(root,'index.html'),'<img src="banner.png?v=2">');await fs.writeFile(path.join(root,'banner.png'),Buffer.from([1,2,3]));const r=await build(root,out,passthrough,{css:{},js:{},html:{},cross:{privateAssets:['banner.png']}});assert.equal(r.renamedFiles,1);const target=r.fileMap['banner.png'];assert.deepEqual(await fs.readFile(path.join(out,target)),Buffer.from([1,2,3]));assert((await fs.readFile(path.join(out,'index.html'),'utf8')).includes(target+'?v=2'));await assert.rejects(fs.stat(path.join(out,'banner.png')),/ENOENT/);assert.deepEqual(await fs.readFile(path.join(root,'banner.png')),Buffer.from([1,2,3]));});
+test('report outcomes and path operations count each exported file once',()=>{
+ const {describeFile,summarizeFiles}=require('../report.cjs');
+ const entries=[
+   ['media/card.svg','card.svg',false,false],
+   ['media/hero.svg','media/f0.svg',false,false],
+   ['media/back.svg','f1.svg',true,false],
+   ['index.html','index.html',true,false],
+   ['robots.txt','robots.txt',false,true],
+   ['other.txt','other.txt',false,false]
+ ].map(values=>({type:'svg',sourceBytes:1,outputBytes:1,...describeFile(...values)}));
+ const report=summarizeFiles(entries);
+ assert.deepEqual([report.renamedOnly,report.movedOnly,report.renamedAndMoved,report.pathChanged],[1,1,1,3]);
+ assert.deepEqual([report.transformed,report.preserved,report.unchanged,report.files],[4,1,1,6]);
+ assert.equal(report.contentChanged,2);
+});
 test('top-level and property mangling are disabled by default for classic scripts',async t=>{const{root,out}=await fixture(t);await fs.writeFile(path.join(root,'main.js'),'const globalState=1;');let checked=false;await build(root,out,{...passthrough,terser:{minify:async(s,o)=>{assert.equal(o.toplevel,false);assert.equal(o.mangle.toplevel,false);assert.equal(o.mangle.properties,false);checked=true;return{code:s};}}},{css:{},js:{toplevel:true,mangle:{toplevel:true,properties:{}}},html:{}});assert(checked);});
 test('local SRI fails before build',async t=>{const{root,out}=await fixture(t);await fs.writeFile(path.join(root,'index.html'),'<script src="main.js" integrity="sha256-abc"></script>');await fs.writeFile(path.join(root,'main.js'),'console.log(1)');await assert.rejects(build(root,out,passthrough,{css:{},js:{},html:{}}),/Subresource Integrity/);await assert.rejects(fs.stat(out),/ENOENT/);});
 
@@ -194,7 +209,7 @@ test('size reporting separates all web text from unchanged heavy resources witho
   assert.equal(summary.webText.outputBytes+summary.otherFiles.outputBytes,summary.outputBytes);
   const r={summary,renamed:0,skipped:[],skippedFiles:{},omitted:[],excluded:[],resourceDependencies:[],notes:[]};
   assert.equal(notificationText(r),'✅ Successfully CrossMinified');
-  assert.deepEqual(successLines(r),['✅ Successfully CrossMinified','📉 38.1% minification (CSS 0%, JS 80%, SVG 0%)','🔒 0 identifiers obfuscated','🏷️ 0 files renamed']);
+  assert.deepEqual(successLines(r),['✅ Successfully CrossMinified','📉 38.1% minification (CSS 0%, JS 80%, SVG 0%)','🔒 0 identifiers obfuscated','🏷️ 1 file path transformed']);
   assert(summaryLines(r).some(line=>line.includes('Other files')&&line.includes('unchanged')));
   assert(summaryLines(r).some(line=>line.includes('CSS:')&&line.includes('unchanged')));
 });
@@ -211,7 +226,7 @@ test('size reporting distinguishes growth, tiny reductions, empty categories and
 test('compact feedback distinguishes disabled options and aggregates HTML and JS variants',()=>{
   const {summarizeFiles,successLines}=require('../report.cjs');
   const summary=summarizeFiles([{type:'htm',sourceBytes:100,outputBytes:50},{type:'html',sourceBytes:100,outputBytes:70},{type:'mjs',sourceBytes:100,outputBytes:20},{type:'cjs',sourceBytes:100,outputBytes:40}]);
-  assert.deepEqual(successLines({summary,renamed:0,renamedFiles:0,features:{identifiers:false,fileRenaming:false}}),['✅ Successfully CrossMinified','📉 55.0% minification (HTML 40%, JS 70%)','🔒 0 identifiers obfuscated (disabled)','🏷️ 0 files renamed (disabled)']);
+  assert.deepEqual(successLines({summary,renamed:0,renamedFiles:0,features:{identifiers:false,fileRenaming:false}}),['✅ Successfully CrossMinified','📉 55.0% minification (HTML 40%, JS 70%)','🔒 0 identifiers obfuscated (disabled)','🏷️ 0 file paths transformed (disabled)']);
 });
 
 test('custom binary formats are opt-in, byte-preserving and follow binary path settings',async t=>{

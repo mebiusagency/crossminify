@@ -2,6 +2,7 @@
 const path=require('node:path').posix,postcss=require('postcss'),valueParser=require('postcss-value-parser');
 const {scanMarkup,edits,finitePhpOutput,finiteMarkupValue}=require('./markup.cjs'),{parseJS,walk,syntaxIndex}=require('./script-mode.cjs');
 const {finiteStringPlan,finiteStringEdits,singleUseLocalStrings,preserveMatcher}=require('./static-paths.cjs');
+const {jsonScript,structuredResourceURLs}=require('./json.cjs');
 const norm=p=>p.replaceAll('\\','/');
 const isServerConfig=p=>/(?:^|\/)(?:\.htaccess|web\.config)$/i.test(norm(p));
 function passiveServerConfig(file,source){
@@ -49,9 +50,22 @@ function urlPathPattern(pathname){
   return [...pathname].map(char=>char==='/'?'\\/':'(?:'+esc(char)+'|%'+
     char.charCodeAt(0).toString(16).replace(/[a-f]/g,digit=>'['+digit+digit.toUpperCase()+']')+')').join('');
 }
-function routedDictionaryArgument(source,argument,route,plan){
+function routedDictionaryArgument(source,argument,route,plan,map){
   const input=source.slice(argument.start,argument.end),base=source.slice(route.base.start,route.base.end);
   const use=plan.target==='.'?'':plan.target+'/';
+  const prefix='/'+route.directory+'/';
+  if(route.selector.finite){
+    const selector=source.slice(route.selector.start,route.selector.end);
+    const finite=Object.fromEntries(route.selector.finite.map(key=>[key+'.json','/'+map.get(route.directory+'/'+key+'.json')]));
+    return base+'+('+JSON.stringify(finite)+')[('+selector+')+".json"]';
+  }
+  const renamed=plan.members.some(file=>path.basename(file)!==path.basename(map.get(file)));
+  if(route.decode&&renamed){
+    const table=Object.fromEntries(plan.members.map(file=>[path.basename(file),'/'+map.get(file)]));
+    return '((s,b)=>{try{const u=new URL(s,document.baseURI);if(u.origin===document.location.origin&&u.pathname.startsWith(b+"/")){'+
+      'const p=decodeURI(u.pathname.slice(b.length));if(p.startsWith('+JSON.stringify(prefix)+')){const f='+
+      JSON.stringify(table)+'[p.slice('+prefix.length+')];if(typeof f==="string"){u.pathname=b+f;return u.href}}}}catch{}return s})('+input+','+base+')';
+  }
   const names=plan.members.map(file=>urlPathPattern(path.basename(file,'.json'))).join('|');
   const pattern=urlPathPattern('/'+route.directory+'/')+'((?:'+names+')'+urlPathPattern('.json')+')';
   // Directory plans retain basenames. Capture the original escaped spelling
@@ -64,6 +78,7 @@ function renameAssets(text,paths,options={}){
   const inferredEdges=[...(analysis?.report.edges||[]),...(options.metadataEdges||[])]
     .filter(e=>e.kind!=='dataset-url'||!(options.assetUrlAttributes||[]).includes(e.attribute));
   const inferredProtected=new Set(inferredEdges.filter(e=>e.preserve!==false).map(e=>e.target));
+  const publicStructured=new Set(inferredEdges.filter(e=>e.kind==='public-structured-data').map(e=>e.target));
   const custom=new Set(normalizeBinaryExtensions(options.additionalBinaryExtensions||[]));
   const supported=new Set([...allowed,...custom]);
   const trustedPhp=preserveMatcher(options.trustedPhpTemplates||[]),isTrustedPhp=p=>path.extname(p).toLowerCase()==='.php'&&trustedPhp(p);
@@ -115,15 +130,43 @@ function renameAssets(text,paths,options={}){
       skip[dir+'/']='Directory family requires a complete private leaf directory without server configuration';continue;
     }
     const target=layout==='flat'?'.':relocateDir(dir);
-    if(members.some(p=>occupied.has(path.join(target,path.basename(p)).toLowerCase()))){
+    const renamable=automatic&&!configuredFamilies.has(dir)&&members.every(p=>path.extname(p)==='.json')&&
+      inferredEdges.filter(edge=>edge.familyDirectory===dir).every(edge=>['php-json-read','path-suffix-fetch'].includes(edge.kind))&&
+      [...analysis.flows.values()].every(flow=>[...flow.proofs.values()].every(proof=>
+        proof.familyDirectory!==dir||proof.dictionaryRoute?.decode||proof.dictionaryRoute?.selector.finite));
+    if(!renamable&&members.some(p=>occupied.has(path.join(target,path.basename(p)).toLowerCase()))){
       skip[dir+'/']='Directory family location has a filename collision';continue;
     }
-    familyPlans.set(dir,{target,members,automatic:automatic&&!(layout==='compact'&&configuredFamilies.has(dir))});
-    for(const p of members){const next=path.join(target,path.basename(p));if(occupied.has(next.toLowerCase()))throw Error('Directory family path collision: '+next);occupied.add(next.toLowerCase());proposed.set(p,next);familyOf.set(p,dir);}
+    familyPlans.set(dir,{target,members,renamable,automatic:automatic&&!(layout==='compact'&&configuredFamilies.has(dir))});
+    for(const p of members){
+      let next=path.join(target,path.basename(p));
+      if(renamable)do{next=path.join(target,'f'+(count++).toString(36)+'.json');}while(occupied.has(next.toLowerCase()));
+      occupied.add(next.toLowerCase());proposed.set(p,next);familyOf.set(p,dir);
+    }
   }
   const related=[],relatedGroups=[],sourcesByFile=new Map(),pairGroups=new Map();
   const routedArguments=new Map();
   const observedPairs=derivedPairs(analysis);
+  const markerSites=new Map();
+  for(const [consumer,flow] of analysis?.flows||[])markerSites.set(consumer,flow.mediaMarkerTests||[]);
+  const mediaMarkers=new Set(observedPairs.flatMap(pair=>pair.markers||[]));
+  const singleMarker=mediaMarkers.size===1?[...mediaMarkers][0]:null;
+  const markerSources=new Set(singleMarker?observedPairs.filter(pair=>('/'+pair.source).includes(singleMarker)).map(pair=>pair.source):[]);
+  const compileMarker=singleMarker&&markerSources.size<=48&&observedPairs.every(({consumer,markers})=>{
+    if(!markers?.includes(singleMarker))return true;
+    const sites=(markerSites.get(consumer)||[]).filter(site=>site.marker===singleMarker);
+    return sites.length&&sites.every(site=>site.string);
+  })?singleMarker:null;
+  const takenBasenames=compileMarker?new Set(paths.map(file=>path.basename(norm(file)).toLowerCase())):null;
+  const mediaFallbacks=new Map();
+  for(const [consumer,flow] of analysis?.flows||[])for(const proof of flow.proofs.values()){
+    for(const {target,markers} of proof.mediaFallbacks||[]){
+      if(!mediaFallbacks.has(target))mediaFallbacks.set(target,{consumers:new Set(),markers:new Set()});
+      const item=mediaFallbacks.get(target);
+      item.consumers.add(consumer);
+      for(const marker of markers)item.markers.add(marker);
+    }
+  }
   for(const pair of observedPairs){
     if(!pairGroups.has(pair.source))pairGroups.set(pair.source,[]);
     pairGroups.get(pair.source).push(pair);
@@ -160,14 +203,16 @@ function renameAssets(text,paths,options={}){
         !(edge.kind==='derived-media-url'&&consumers.has(edge.from)))))continue;
     const dir=layout==='flat'?'.':layout==='compact'?relocateDir(sourceDir):sourceDir;
     const markers=[...new Set(group.flatMap(pair=>pair.markers||[]))];
-    const markerSuffix=markers.filter(marker=>('/'+source).includes(marker)).join('_');
+    const rewrittenMarker=compileMarker&&markers.includes(compileMarker)&&markerSources.has(source)?compileMarker:null;
+    const markerSuffix=markers.filter(marker=>marker!==rewrittenMarker&&('/'+source).includes(marker)).join('_');
     if(markerSuffix.length>64)continue;
     let destinations;
     do{
-      const stem='f'+(count++).toString(36)+(markerSuffix?'_'+markerSuffix:'');
+      const stem='f'+(count++).toString(36)+(markerSuffix&&!/^[_-]/.test(markerSuffix)?'_':'')+markerSuffix;
       destinations=members.map(file=>path.join(dir,layout==='flat'?'.':path.relative(sourceDir,path.dirname(file)),stem+tails.get(file)));
-    }while(destinations.some(file=>occupied.has(file.toLowerCase())));
-    if(markers.some(marker=>('/'+source).includes(marker)!==('/'+destinations[0]).includes(marker)))continue;
+    }while(destinations.some(file=>occupied.has(file.toLowerCase()))||
+      rewrittenMarker&&takenBasenames.has(path.basename(destinations[0]).toLowerCase()));
+    if(markers.some(marker=>marker!==rewrittenMarker&&('/'+source).includes(marker)!==('/'+destinations[0]).includes(marker)))continue;
     for(const [i,file] of members.entries()){
       proposed.set(file,destinations[i]);
       occupied.add(destinations[i].toLowerCase());
@@ -177,9 +222,9 @@ function renameAssets(text,paths,options={}){
       const value='/$1'+tails.get(pair.target);
       related.push({...pair,flatReplacement:value===pair.replacement.value?null:{...pair.replacement,value}});
     }
-    relatedGroups.push({source,members});
+    relatedGroups.push({source,members,marker:rewrittenMarker,consumers});
   }
-  for(const p of selected){if(familyOf.has(p))continue;if(!enabledType(p)){skip[p]='Asset category path preserved by settings';continue;}if(keptPaths.has(p)||inferredProtected.has(p)){skip[p]=inferredProtected.has(p)?'Path protected by project dependency analysis':dynamicProtected.has(p)?'Path protected by explicit dynamic URL scope':'Path explicitly preserved';continue;}const e=path.extname(p).toLowerCase();if(!all.has(p.toLowerCase())||all.get(p.toLowerCase())!==p||!supported.has(e)||!p.split('/').every(x=>/^[\w.-]+$/.test(x)&&x!=='.'&&x!=='..')||p.split('/').some(x=>x.startsWith('.'))||/^(?:robots\.txt|sitemap\.xml|manifest\.json)$/i.test(path.basename(p))||/\.min\./i.test(p)||all.has(p.toLowerCase()+'.gz')||all.has(p.toLowerCase()+'.br')||all.has(p.replace(/(\.[^.]+)$/i,'.min$1').toLowerCase())){skip[p]='Unsupported, missing, public or paired file';continue;}
+  for(const p of selected){if(familyOf.has(p))continue;if(!enabledType(p)){skip[p]='Asset category path preserved by settings';continue;}if(publicStructured.has(p)){skip[p]='Asset has a public URL in structured data';continue;}if(keptPaths.has(p)||inferredProtected.has(p)){skip[p]=inferredProtected.has(p)?'Path protected by project dependency analysis':dynamicProtected.has(p)?'Path protected by explicit dynamic URL scope':'Path explicitly preserved';continue;}const e=path.extname(p).toLowerCase();if(!all.has(p.toLowerCase())||all.get(p.toLowerCase())!==p||!supported.has(e)||!p.split('/').every(x=>/^[\w.-]+$/.test(x)&&x!=='.'&&x!=='..')||p.split('/').some(x=>x.startsWith('.'))||/^(?:robots\.txt|sitemap\.xml|manifest\.json)$/i.test(path.basename(p))||/\.min\./i.test(p)||all.has(p.toLowerCase()+'.gz')||all.has(p.toLowerCase()+'.br')||all.has(p.replace(/(\.[^.]+)$/i,'.min$1').toLowerCase())){skip[p]='Unsupported, missing, public or paired file';continue;}
     if(layout!=='original'&&(!movable.has(e)&&!movableDictionaries.has(p)||serverConfig)){skip[p]='Relocation is limited to supported assets without local server configuration';continue;}
     const dir=layout==='flat'?'.':layout==='compact'?relocateDir(path.dirname(p)):path.dirname(p);
     let next;do{next=path.join(dir,'f'+(count++).toString(36)+e);}while(occupied.has(next.toLowerCase()));occupied.add(next.toLowerCase());all.set(next.toLowerCase(),next);proposed.set(p,next);
@@ -197,6 +242,12 @@ function renameAssets(text,paths,options={}){
   const blockScripts=msg=>{scriptBlocks.add(msg);notes.add(msg);};
   const familyHits=new Set();
   const movingScripts=layout!=='original'&&[...proposed.keys()].some(p=>['.js','.mjs'].includes(path.extname(p).toLowerCase()));
+  function structuredUrls(body,file){
+    for(const {target,reference} of structuredResourceURLs(body,pathsByName)){
+      edges.set(JSON.stringify([file,target,reference]),{from:norm(file),target,reference,kind:'public-structured-data'});
+      blockMove(target,file+': public URL in structured data');
+    }
+  }
   function url(v,p,map,audit,relativeOnly=false,document){if(typeof v!=='string'||!v||/^(?:[a-z][\w+.-]*:|\/\/|#)/i.test(v))return v;if(/[\s%&\\{}<>'"]/.test(v)){if(audit&&map.has(norm(p)))block(p+': unsupported outgoing URL syntax');return v;}if(relativeOnly&&!/^(?:\.\.?\/|\/)/.test(v)){if(audit&&map.has(norm(p)))block(p+': unsupported module specifier');return v;}
     const m=/^([^?#]*)([?#].*)?$/.exec(v);if(!m||!m[1])return v;const from=norm(p),base=document||from,root=m[1].startsWith('/');const full=root?path.normalize(m[1].slice(1)):path.normalize(path.join(path.dirname(base),m[1]));if(full.startsWith('../')){if(audit&&map.has(base)&&!root&&(serverConfig||path.dirname(map.get(base))!==path.dirname(base))){if(serverConfig)block(p+': relative path outside project');else blockMove(p,p+': relative path outside project');}return v;}
     if(audit&&pathsByName.has(full)){const key=JSON.stringify([from,full,v]);edges.set(key,{from,target:full,reference:v});}
@@ -208,6 +259,18 @@ function renameAssets(text,paths,options={}){
     if(audit&&map.has(norm(p))&&layout!=='original')a.walkDecls(n=>{if(/(?:image-set|src|image)\s*\(/i.test(n.value))block(p+': unsupported CSS resource function');});
     a.walkDecls(n=>n.value=rewrite(n.value));a.walkAtRules('import',n=>n.params=rewrite(n.params,true));return a.toString();}
   function js(s,p,map,audit){const ast=parseJS(s),changes=[];
+    if(compileMarker&&markerSites.get(norm(p))?.length){
+      const names=relatedGroups.filter(group=>group.marker===compileMarker&&group.consumers.has(norm(p))&&map.has(group.source))
+        .map(group=>esc(path.basename(map.get(group.source))));
+      if(names.length){
+        // The existing substring also applies to the deployment prefix and
+        // query. Add only known output basenames in the URL pathname.
+        const pattern='/'+esc(compileMarker)+'|^[a-z][a-z0-9+.-]*:\\/\\/[^?#]*\\/(?:'+names.join('|')+')(?:[?#]|$)/';
+        for(const site of markerSites.get(norm(p)))if(site.marker===compileMarker){
+          changes.push([site.start,site.end,pattern+'.test('+s.slice(site.inputStart,site.inputEnd)+')']);
+        }
+      }
+    }
     const rewrittenCompanions=new Set();
     if(layout==='flat')for(const {consumer,source,target,flatReplacement} of related){
       if(consumer===norm(p)&&flatReplacement&&map.has(source)&&map.has(target)){
@@ -316,10 +379,10 @@ function renameAssets(text,paths,options={}){
         const argument=n.arguments[0],value=proof?.staticArgument;
         const route=proof?.dictionaryRoute,plan=route&&familyPlans.get(route.directory);
         if(plan&&route.targets.length===plan.members.length&&plan.members.every(file=>route.targets.includes(file)&&map.has(file))){
-          const output=routedDictionaryArgument(s,argument,route,plan);
+          const output=routedDictionaryArgument(s,argument,route,plan,map);
           changes.push([argument.start,argument.end,output]);
           const entries=routedArguments.get(norm(p))||[];
-          entries.push({output,targets:[...route.targets.map(file=>map.get(file)),...route.fallbackTargets]});
+          entries.push({output,targets:[...route.selected.map(file=>map.get(file)),...route.fallbackTargets]});
           routedArguments.set(norm(p),entries);
           if(audit)familyHits.add(route.directory);
           return;
@@ -368,7 +431,7 @@ function renameAssets(text,paths,options={}){
           a.value&&/url\s*\(/i.test(a.value)&&!/^(?:\s*url\(\s*#[A-Za-z_][\w-]*\s*\)\s*)$/i.test(a.value)))){
         blockMove(p,p+': SVG has unsupported location-dependent markup');
       }
-      if(t.name==='base'&&audit)block(p+': HTML base URL');if(audit&&(options.autoPrivateAssets||familyPlans.size||movingScripts)&&t.name==='script'&&t.attrs.some(a=>a.name==='src'&&/^(?:[a-z][\w+.-]*:|\/\/)/i.test(a.value||'')))block(p+': external script may reference internal assets');if(audit&&layout!=='original'&&t.name==='script'&&t.attrs.some(a=>a.name==='type'&&a.value?.toLowerCase()==='importmap'))block(p+': import map may depend on module locations');if(audit&&layout!=='original'&&t.attrs.some(a=>a.name==='style'||/^on/.test(a.name)))block(p+': unresolved inline attribute paths');if(t.dynamic&&audit&&!options.assumeClosedWorld){if(autoPhp(p)?.pathSafe&&t.dynamicPhp&&!t.dynamicOther){}else if(isTrustedPhp(p)&&t.dynamicPhp&&!t.dynamicOther)blockDynamic(p,p+': dynamic PHP markup');else block(p+': dynamic markup');}for(const a of t.attrs){if(!attrs.has(a.name)||a.value==null)continue;if(/[<>{}%]/.test(a.value)){if(audit&&!auditFiniteUrl(a,p)&&!options.assumeClosedWorld){if(autoPhp(p)?.safeUrls.has(a.value)){}else if(isTrustedPhp(p)&&a.value.includes('<?'))blockDynamic(p,p+': dynamic PHP URL markup');else block(p+': dynamic URL markup');}continue;}const v=a.name.endsWith('srcset')?srcset(a.value,p,map,audit):url(a.value,p,map,audit);if(v!==a.value)changes.push([a.valueStart,a.valueEnd,v]);}},(kind,body,t,offset)=>{if(kind==='php'&&audit&&!options.assumeClosedWorld&&finitePhpOutput(body)===null){if(autoPhp(p)?.pathSafe){}else if(isTrustedPhp(p))blockDynamic(p,p+': opaque PHP paths');else block(p+': opaque PHP paths');}if(kind==='style'){const v=css(body,p,map,audit);if(v!==body)changes.push([offset,offset+body.length,v]);}if(kind==='script'&&body.trim()&&!t.attrs.some(a=>a.name==='src')&&(!t.attrs.some(a=>a.name==='type')||t.attrs.some(a=>a.name==='type'&&/^(?:module|text\/javascript|application\/javascript)$/i.test(a.value||'')))){try{const v=js(body,p,map,audit);if(v!==body)changes.push([offset,offset+body.length,v]);}catch{if(audit)block(p+': unsupported inline script');}}});return edits(s,changes);}
+      if(t.name==='base'&&audit)block(p+': HTML base URL');if(audit&&(options.autoPrivateAssets||familyPlans.size||movingScripts)&&t.name==='script'&&t.attrs.some(a=>a.name==='src'&&/^(?:[a-z][\w+.-]*:|\/\/)/i.test(a.value||'')))block(p+': external script may reference internal assets');if(audit&&layout!=='original'&&t.name==='script'&&t.attrs.some(a=>a.name==='type'&&a.value?.toLowerCase()==='importmap'))block(p+': import map may depend on module locations');if(audit&&layout!=='original'&&t.attrs.some(a=>a.name==='style'||/^on/.test(a.name)))block(p+': unresolved inline attribute paths');if(t.dynamic&&audit&&!options.assumeClosedWorld){if(autoPhp(p)?.pathSafe&&t.dynamicPhp&&!t.dynamicOther){}else if(isTrustedPhp(p)&&t.dynamicPhp&&!t.dynamicOther)blockDynamic(p,p+': dynamic PHP markup');else block(p+': dynamic markup');}for(const a of t.attrs){if(!attrs.has(a.name)||a.value==null)continue;if(/[<>{}%]/.test(a.value)){if(audit&&!auditFiniteUrl(a,p)&&!options.assumeClosedWorld){if(autoPhp(p)?.safeUrls.has(a.value)){}else if(isTrustedPhp(p)&&a.value.includes('<?'))blockDynamic(p,p+': dynamic PHP URL markup');else block(p+': dynamic URL markup');}continue;}const v=a.name.endsWith('srcset')?srcset(a.value,p,map,audit):url(a.value,p,map,audit);if(v!==a.value)changes.push([a.valueStart,a.valueEnd,v]);}},(kind,body,t,offset)=>{if(kind==='php'&&audit&&!options.assumeClosedWorld&&finitePhpOutput(body)===null){if(autoPhp(p)?.pathSafe){}else if(isTrustedPhp(p))blockDynamic(p,p+': opaque PHP paths');else block(p+': opaque PHP paths');}if(kind==='script'&&audit&&!analysis&&jsonScript(t))structuredUrls(body,p);if(kind==='style'){const v=css(body,p,map,audit);if(v!==body)changes.push([offset,offset+body.length,v]);}if(kind==='script'&&body.trim()&&!t.attrs.some(a=>a.name==='src')&&(!t.attrs.some(a=>a.name==='type')||t.attrs.some(a=>a.name==='type'&&/^(?:module|text\/javascript|application\/javascript)$/i.test(a.value||'')))){try{const v=js(body,p,map,audit);if(v!==body)changes.push([offset,offset+body.length,v]);}catch{if(audit)block(p+': unsupported inline script');}}});return edits(s,changes);}
   function transform(map,audit){routedArguments.clear();return new Map([...text].map(([p,s])=>{const e=path.extname(p).toLowerCase();return [p,preservedFiles.has(p)?s:e==='.css'?css(s,p,map,audit):['.html','.htm','.php','.svg'].includes(e)?html(s,p,map,audit):['.js','.mjs','.cjs'].includes(e)?js(s,p,map,audit):s];}));}
   for(const e of inferredEdges){const reference=e.reference||e.target;edges.set(JSON.stringify([e.from,e.target,reference]),{from:e.from,target:e.target,reference});}
   const trial=transform(proposed,true),map=new Map();
@@ -378,12 +441,19 @@ function renameAssets(text,paths,options={}){
   // Audit cooked JavaScript strings as well as raw text: escaped characters can
   // hide a reference from a lexical search (including template literals).
   const residualText=[...(options.preservedReferences||[])];
-  function collectJS(s,changes,offset=0){
+  const privateDictionaries=new Set(analysis?.dictionaryOptions?.privateJsonFiles||[]);
+  const domCommands=new Set(['blur','close','focus','load','pause','play','showModal']);
+  function collectJS(s,changes,offset=0,closed=false){
     const ast=parseJS(s);
     for(const [start,end] of ast.commentSpans)if(!/^\/[/\*][@#]/.test(s.slice(start,end))){
       changes.push([offset+start,offset+end,' ']);
     }
     walk(ast,(node,parent)=>{
+      if(closed&&literal(node)&&typeof node.value==='string'&&/^[a-z][A-Za-z]*$/.test(node.value)&&
+        parent?.type==='CallExpression'&&['addEventListener','removeEventListener'].includes(member(parent.callee))&&
+        parent.arguments[0]===node){
+        changes.push([offset+node.start,offset+node.end,'""']);return;
+      }
       if(literal(node))residualText.push(node.value);
       if(node.type==='TemplateElement')residualText.push(node.value.cooked??node.value.raw);
       // The named member in a style declaration access is syntax. Keep
@@ -393,15 +463,31 @@ function renameAssets(text,paths,options={}){
           parent?.type==='CallExpression'&&isObjectAssign(parent.callee)&&parent.arguments[0]===node)){
         changes.push([offset+node.property.start,offset+node.property.end,'']);
       }
+      if(closed&&node.type==='MemberExpression'&&!node.computed&&domCommands.has(node.property.name)&&
+        parent?.type==='CallExpression'&&parent.callee===node&&parent.arguments.length===0){
+        changes.push([offset+node.property.start,offset+node.property.end,'']);
+      }
     });
   }
   function isObjectAssign(node){return member(node)==='assign'&&node.object?.type==='Identifier'&&node.object.name==='Object';}
   for(const [p,s] of trial){
     const e=path.extname(p).toLowerCase(),changes=[];
+    if(privateDictionaries.has(norm(p))){
+      // The dictionary proof identifies lexical readers. Keep filenames,
+      // URL expressions and bare names as evidence, without interpreting a
+      // whole prose value as a sequence of potential filename stems.
+      try{
+        JSON.parse(s,(_key,value)=>{
+          if(typeof value==='string'&&(!/\s/.test(value)||/[./\\%]/.test(value)))residualText.push(value);
+          return value;
+        });
+        continue;
+      }catch{}
+    }
     if(['.js','.mjs','.cjs'].includes(e)){
       let residual=s;
       for(const {output} of routedArguments.get(norm(p))||[])residual=residual.replace(output,'null');
-      collectJS(residual,changes);
+      collectJS(residual,changes,0,analysis?.flows.get(norm(p))?.closed===true);
       residualText.push(edits(residual,changes));
       continue;
     }
@@ -421,9 +507,17 @@ function renameAssets(text,paths,options={}){
   }
 
   for(const [p,v] of proposed){if(familyOf.has(p))continue;const base=path.basename(p),stem=path.basename(p,path.extname(p));const re=new RegExp('(^|[^\\w-])(?:'+esc(base)+'|'+esc(stem)+')(?=$|[^\\w-])','i');if(localBlocks.has(p))skip[p]=[...localBlocks.get(p)].join('; ');else if(!hits.get(p))skip[p]='No recognized internal reference';else if(globalBlocks.size)skip[p]='Unresolved dynamic path or unsupported base URL: '+[...globalBlocks].join('; ');else if(scriptBlocks.size&&['.js','.mjs'].includes(path.extname(p).toLowerCase()))skip[p]='Script location may be observable';else if(changesIndexing(p,v))skip[p]='Path covered by preserved robots rules';else if(residualText.some(s=>re.test(s)))skip[p]='Unresolved filename or stem occurrence';else map.set(p,v);}
+  for(const [file,{markers}] of mediaFallbacks){
+    if(map.has(file)&&[...markers].some(marker=>('/'+file).includes(marker)!==('/'+map.get(file)).includes(marker))){
+      map.delete(file);skip[file]='Fallback source observes the original path marker';
+    }
+  }
   for(const [dir,plan] of familyPlans){
     const base=path.basename(dir),re=new RegExp('(^|[^\\w-])'+esc(base)+'(?=$|[^\\w-])','i');
-    const unresolved=residualText.some(s=>re.test(s));
+    const unresolved=residualText.some(s=>re.test(s))||plan.renamable&&plan.members.some(file=>{
+      const basename=new RegExp('(^|[^\\w-])'+esc(path.basename(file))+'(?=$|[^\\w-])','i');
+      return residualText.some(s=>basename.test(s));
+    });
     if(!familyHits.has(dir)&&!plan.members.some(p=>hits.get(p))||globalBlocks.size||
       plan.members.some(p=>localBlocks.has(p)||changesIndexing(p,proposed.get(p)))||unresolved){
       for(const p of plan.members)skip[p]='Unresolved directory family reference';
@@ -500,6 +594,9 @@ function renameAssets(text,paths,options={}){
     }
     for(const {source,target,consumer} of related)if(map.has(source)&&
       !pairsAfter.has(JSON.stringify([map.get(consumer)||consumer,map.get(source),map.get(target)])))missing.push({from:source,target});
+    for(const [file,{consumers}] of mediaFallbacks)if(map.has(file))for(const consumer of consumers){
+      if(!pairsAfter.has(JSON.stringify([map.get(consumer)||consumer,map.get(file),map.get(file)])))missing.push({from:consumer,target:file});
+    }
     if(missing.length){for(const p of map.keys())skip[p]='Static reference verification rejected relocation';map.clear();output=new Map(text);notes.add('Relocation rolled back because recognized dependency edges were not preserved: '+missing.map(e=>e.from+' -> '+e.target).join('; '));}
     else if(afterAnalysis){
       for(const [file,source] of output){

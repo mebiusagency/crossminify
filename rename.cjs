@@ -4,6 +4,7 @@ const {parseJS,walk}=require('./script-mode.cjs');
 const {scanMarkup,edits,finitePhpOutput,finiteMarkupValue}=require('./markup.cjs');
 const {finiteStringPlan,finiteStringEdits,singleUseLocalStrings,preserveMatcher}=require('./static-paths.cjs');
 const {phpKeys}=require('./php.cjs');
+const {jsonStructure,rewriteStructuredData}=require('./json.cjs');
 const ext=p=>p.split('.').pop().toLowerCase();
 const markup=new Set(['html','htm','php','svg']);const scripts=new Set(['js','mjs','cjs']);
 const safe=/^(?:--)?[A-Za-z_][\w-]*$/;
@@ -209,7 +210,11 @@ function rename(files,options={}){
       }catch{localDomNames.clear();}
     }
     walk(ast,n=>{if(literal(n))parts.push(n.value);if(n.type==='TemplateElement')parts.push(n.value.cooked??n.value.raw);if(n.type==='Identifier'&&!options.assumeClosedWorld&&!localDomNames.has(n))parts.push(n.name);if(n.type==='Property'&&!n.computed&&n.key.type==='Identifier')parts.push(n.key.name);if(n.type==='MemberExpression'&&!n.computed&&n.property.type==='Identifier')parts.push(n.property.name);if(n.type==='Literal'&&n.regex)parts.push(n.regex.pattern);});
-  }else if(ext(p)==='css'){const a=postcss.parse(s,{map:false});a.walkComments(n=>n.remove());parts=[a.toString()];}else if(markup.has(ext(p)))parts=[s.replace(/<!--[\s\S]*?-->/g,'')];else if(ext(p)==='json'){try{JSON.parse(s);for(const m of s.matchAll(/"(?:[^"\\]|\\[\s\S])*"/g))parts.push(JSON.parse(m[0]));}catch{}}
+  }else if(ext(p)==='css'){const a=postcss.parse(s,{map:false});a.walkComments(n=>n.remove());parts=[a.toString()];}
+  else if(markup.has(ext(p))){
+    const observable=rewriteStructuredData(s,body=>edits(body,jsonStructure(body).keys.map(({offset,length})=>[offset,offset+length,'""'])));
+    parts=[observable.replace(/<!--[\s\S]*?-->/g,'')];
+  }else if(ext(p)==='json'){try{JSON.parse(s);for(const m of s.matchAll(/"(?:[^"\\]|\\[\s\S])*"/g))parts.push(JSON.parse(m[0]));}catch{}}
     const found=new Set(parts.flatMap(tokens));for(const n of fontNames)if(parts.some(x=>x.replace(/\s+/g,' ').toLowerCase().includes(n.replace(/\s+/g,' ').toLowerCase())))found.add(n);for(const n of attrKeys)if([...found].some(x=>x.toLowerCase()===n.toLowerCase()))found.add(n);for(const n of found)if(symbols.has(n)){if(!residual.has(n))residual.set(n,new Set());residual.get(n).add(p);}}
   const rewritten=new Set([...trial.values()].flatMap(tokens));const map=new Map(),skipped=[],skippedDetails=Object.create(null);
   for(const [n,k] of symbols){const why=[...(!rewritten.has(provisional.get(n))?['no recognized occurrence']:[]),...(protectedNames.has(n)?['public/reserved/ambiguous identifier']:[]),...(residual.has(n)?['unresolved occurrence']:[]),...[...k].flatMap(x=>[...(blocked.get(x)||[])])];if(why.length){skipped.push(n);skippedDetails[n]={kinds:[...k],reason:[...new Set(why)],files:[...(residual.get(n)||[])]};}else map.set(n,provisional.get(n));}

@@ -62,7 +62,11 @@ async function main() {
         firstManifest = manifest;
         firstSources = sources;
         firstEntries = report.fileDetails;
-        summary = {files: report.files, identifiers: report.renamed, renamedFiles: report.renamedFiles,
+        // Compare older reports using the same basename/directory semantics.
+        const renamedFiles=firstEntries.filter(({source,target})=>path.posix.basename(source)!==path.posix.basename(target)).length;
+        const movedFiles=firstEntries.filter(({source,target})=>path.posix.dirname(source)!==path.posix.dirname(target)).length;
+        summary = {files: report.files, identifiers: report.renamed, renamedFiles,
+          changedPaths: report.summary.pathChanged, movedFiles,
           webText: report.summary.webText, total: report.summary.total};
       } else {
         assert.deepEqual(manifest, firstManifest, 'Export paths or bytes varied between runs');

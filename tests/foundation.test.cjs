@@ -24,6 +24,13 @@ test('SVG compacts multiline paths and zero-axis relative lines without changing
  assert.match(output,/h5v-7L12e-8 4e3/);
  assert.deepEqual(geometryTokens(pathTokens(output.match(/\bd="([^"]+)"/)[1])),geometryTokens(pathTokens(d)));
 });
+test('SVG shortens an initial curve only when its explicit control equals the current point',()=>{
+ const d='M 2 3 C 2 3 6 8 7 9 C 7 9 10 11 12 13 l 1 1 q 0 0 3 4';
+ const output=compactPath(d);
+ assert.match(output,/S6 8 7 9C7 9 10 11 12 13/);
+ assert.match(output,/t3 4$/);
+ assert.deepEqual(geometryTokens(pathTokens(output)),geometryTokens(pathTokens(d)));
+});
 async function fixture(t,files){const root=await fs.mkdtemp(path.join(os.tmpdir(),'crossminify-foundation-')),out=root+'-out';t.after(async()=>{await fs.rm(root,{recursive:true,force:true});await fs.rm(out,{recursive:true,force:true});});for(const [p,s] of files){const f=path.join(root,p);await fs.mkdir(path.dirname(f),{recursive:true});await fs.writeFile(f,s);}return{root,out};}
 test('source edits retain offsets, same-position ordering and overlap checks',()=>{
   assert.equal(edits('😀abc',[[4,5,'C'],[2,3,'A'],[2,2,'1'],[2,2,'2']]),'😀21AbC');

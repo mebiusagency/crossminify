@@ -5,9 +5,9 @@ const {renameAssets,normalizeBinaryExtensions,isServerConfig,passiveServerConfig
 const {scanMarkup,edits}=require('./markup.cjs');
 const {analyzeProject,phpAssetEdits}=require('./analysis.cjs');
 const {privateObjectKeys}=require('./flow.cjs');
-const {phpKeys,minifyPHP,phpInstructionSpans,maskPhpInstructions,locationSensitivePHP,obfuscatePhpLocals,obfuscatePhpPrivateMethods,withPhpAnalysis}=require('./php.cjs'),{minifyJSON}=require('./json.cjs'),{minifyCss,whitespaceSelectors,changesWhitespace}=require('./css-fidelity.cjs'),{minifySVG}=require('./svg.cjs');
+const {phpKeys,minifyPHP,phpInstructionSpans,maskPhpInstructions,locationSensitivePHP,obfuscatePhpLocals,obfuscatePhpPrivateMethods,withPhpAnalysis}=require('./php.cjs'),{minifyJSON,rewriteStructuredData}=require('./json.cjs'),{minifyCss,whitespaceSelectors,changesWhitespace}=require('./css-fidelity.cjs'),{minifySVG}=require('./svg.cjs');
 const postcss=require('postcss'), valueParser=require('postcss-value-parser');
-const {snapshot,verifySnapshot,createDigest}=require('./integrity.cjs'),{summarizeFiles}=require('./report.cjs'),{requiresModule,withJavaScriptAnalysis}=require('./script-mode.cjs');
+const {snapshot,verifySnapshot,createDigest}=require('./integrity.cjs'),{describeFile,summarizeFiles}=require('./report.cjs'),{requiresModule,withJavaScriptAnalysis}=require('./script-mode.cjs');
 function cssUrls(s){const out=[];const ast=postcss.parse(s,{map:false});const read=(value,isImport=false)=>{const v=valueParser(value);v.walk(n=>{if(n.type==='function'&&n.value.toLowerCase()==='url'){const a=n.nodes.filter(x=>x.type!=='space'&&x.type!=='comment');out.push(a.length===1?a[0].value:valueParser.stringify(a));return false;}});if(isImport){const n=v.nodes.find(x=>x.type!=='space'&&x.type!=='comment');if(n?.type==='string')out.push(n.value);}};ast.walkDecls(d=>read(d.value));ast.walkAtRules('import',n=>read(n.params,true));return new Set(out);}
 function canonicalCssUrl(value){
   // Clean-CSS can remove redundant leading ./ segments. Only normalize a
@@ -352,7 +352,10 @@ async function buildProject(root,out,engines,settings,log=()=>{},progress=()=>{}
         if(enabled.css===false)h.minifyCSS=false;if(enabled.javascript===false)h.minifyJS=false;
         if(h.minifyCSS===true)h.minifyCSS={...opts.css,rebase:false,inline:['none']};else if(h.minifyCSS&&typeof h.minifyCSS==='object')h.minifyCSS={...h.minifyCSS,rebase:false,inline:['none']};
         if(h.minifyJS===true)h.minifyJS=safeJS(opts.js,'.js',cfg.allowTopLevelMangle);else if(h.minifyJS&&typeof h.minifyJS==='object')h.minifyJS=safeJS(h.minifyJS,'.js',cfg.allowTopLevelMangle);
-        value=await engines.htmlMinify(masked?.masked??s,h,note=>notes.push(p+': '+note));
+        const input=masked?.masked??s;
+        const compactData=enabled.json===true&&analysis.structuredTextSafe&&
+          (e!=='.php'||analysis.php.get(p.replaceAll('\\','/'))?.pathSafe);
+        value=await engines.htmlMinify(compactData?rewriteStructuredData(input,minifyJSON):input,h,note=>notes.push(p+': '+note));
         if(masked)value=masked.restore(value);
         const actual=e==='.php'?phpBlocks(value):processingInstructions(value);
         if(JSON.stringify(actual)!==JSON.stringify(php))throw Error(`${p}: PHP fragments changed; build cancelled.`);
@@ -387,11 +390,14 @@ async function buildProject(root,out,engines,settings,log=()=>{},progress=()=>{}
         if(outputBytes!==sourceBytes||baseline.sha256!==await checksum(dest))throw Error(f.rel+': Copied resource integrity check failed (SHA-256 or size mismatch).');
       }
       await verifySnapshot(f.f,root,baseline,{full:false,checksum});
-      entries.push({source:f.rel.replaceAll('\\','/'),target,type:f.e.slice(1)||'other',sourceBytes,outputBytes,contentChanged,pathChanged:target!==f.rel.replaceAll('\\','/')});
+      const source=f.rel.replaceAll('\\','/');
+      entries.push({source,target,type:f.e.slice(1)||'other',sourceBytes,outputBytes,
+        ...describeFile(source,target,contentChanged,preservedSet.has(f.rel))});
     }
     for(const f of files)await verifySnapshot(f.f,root,snapshots.get(f.rel),{checksum});
   }catch(e){await fs.rm(out,{recursive:true,force:true});throw e;}
 
-  return {schemaVersion:1,features:{identifiers:cfg.enableIdentifiers!==false,fileRenaming:cfg.fileRenamingEnabled??Boolean(cfg.autoPrivateAssets||cfg.privateAssets?.length||cfg.privateDirectoryFamilies?.length),blockedByPreservedText:preservedText},layout:cfg.layout||'original',durationMs:Date.now()-started,summary:summarizeFiles(entries),fileDetails:entries,renamed:r.map.size+scopedIdentifiers.length,scopedIdentifiers,skipped:r.skipped,skippedDetails:r.skippedDetails,profile:r.profile,notes,excluded,preserved,omitted,noMinify,keepPaths,aliases:[...aliases],files:files.length,map:Object.fromEntries(r.map),renamedFiles:asset.map.size,fileMap:Object.fromEntries(asset.map),skippedFiles:asset.skipped,resourceDependencies:asset.dependencies||[],analysis:{...analysis.report,dictionaryApplied:autoDictionaryApplied&&!preservedText&&cfg.enableIdentifiers!==false}};
+  const summary=summarizeFiles(entries);
+  return {schemaVersion:1,features:{identifiers:cfg.enableIdentifiers!==false,fileRenaming:cfg.fileRenamingEnabled??Boolean(cfg.autoPrivateAssets||cfg.privateAssets?.length||cfg.privateDirectoryFamilies?.length),blockedByPreservedText:preservedText},layout:cfg.layout||'original',durationMs:Date.now()-started,summary,fileDetails:entries,renamed:r.map.size+scopedIdentifiers.length,scopedIdentifiers,skipped:r.skipped,skippedDetails:r.skippedDetails,profile:r.profile,notes,excluded,preserved,omitted,noMinify,keepPaths,aliases:[...aliases],files:files.length,map:Object.fromEntries(r.map),renamedFiles:summary.renamedOnly+summary.renamedAndMoved,movedFiles:summary.movedOnly+summary.renamedAndMoved,changedPaths:summary.pathChanged,fileMap:Object.fromEntries(asset.map),skippedFiles:asset.skipped,resourceDependencies:asset.dependencies||[],analysis:{...analysis.report,dictionaryApplied:autoDictionaryApplied&&!preservedText&&cfg.enableIdentifiers!==false}};
 }
 module.exports={build,collect,minifyOptions,verifyCssUrls};

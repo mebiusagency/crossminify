@@ -2,6 +2,10 @@
 
 ## 1.0.0 release candidate
 
+- Rename private dictionary files as a group and use direct expressions for finite path selectors. Keep open navigation inputs on their original request when they do not resolve to a mapped dictionary.
+- Shorten responsive source names and verify their filename tests against the exported names. Relocate verified fallback sources and preserve public asset URLs declared in structured data.
+- Resolve private identifiers in PHP-inlined SVG and compact exact SVG curve syntax and unobserved JSON-LD whitespace.
+- Report renamed, moved and changed paths separately, with disjoint transformation outcomes per exported file.
 - Relocate responsive media and companions through verified DOM source selections, private function arguments, records and caches. Verify the resulting resource pairs independently of the original authorization.
 - Share the JavaScript syntax index across project analysis and rewriting. Reuse an audited export when its complete path plan is accepted.
 - Shorten additional private JavaScript bindings and compact multiline SVG path attributes and exact decimal spellings.

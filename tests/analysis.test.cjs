@@ -73,7 +73,7 @@ test('real build automatically rewrites proven groups, preserves derived names a
  assert(!r.map.tileAlpha);assert(!r.map.tileBeta);assert(r.fileMap['fonts/display.woff2'],JSON.stringify(r.skippedFiles));assert(r.fileMap['assets/site-icon.ico']);assert(!r.fileMap['assets/view.jpg']);assert(!r.fileMap['assets/aux/view.bin']);assert(r.analysis.dictionaryApplied);
  for(const [p,s] of f)assert.equal(await fs.readFile(path.join(root,p),'utf8'),s);
  assert.deepEqual(await fs.readFile(path.join(out,'assets/aux/view.bin')),Buffer.from([1,2,3,4]));
- assert.equal(r.fileMap['translations/one.json'],'one.json');
+ assert.match(r.fileMap['translations/one.json'],/^f[\da-z]+\.json$/);
  assert.deepEqual(JSON.parse(await fs.readFile(path.join(out,r.fileMap['translations/one.json']),'utf8')),{[r.map.pageTitle]:'First page',[r.map.headingLabel]:'Hello'});
  const dictionary=r.scopedIdentifiers.find(item=>item.kind==='php-template-local'&&item.original==='$dictionary');
  assert(dictionary,'The proven template dictionary binding is renamed independently of its keys');
@@ -221,6 +221,42 @@ test('flat relocation synchronizes PHP reads with JavaScript and mixed markup',a
    assert(run(path.join(out,'index.php')).includes('<title>Gallery</title>'));
  }
 });
+test('public structured URLs and private PHP-inlined SVG identifiers are resolved independently',async t=>{
+ const document=`<?php
+ $description=json_decode(file_get_contents(__DIR__ . '/content.json'), true);
+ ?><!doctype html><html><head><title>Workshop</title><script type="application/ld+json">
+ {
+   "image": "https://example.test/visual/%70ublic.svg",
+   "description": "<?= $description['caption'] ?>",
+   "range": <?= json_encode($description['range'], JSON_UNESCAPED_UNICODE) ?>,
+   "value": 10.123456789012345
+ }
+ </script></head><body><img src="visual/public.svg"><?php readfile(__DIR__ . '/visual/emblem.svg'); ?>
+ <script src="logic/entry.js"></script></body></html>`;
+ const svg='<svg xmlns="http://www.w3.org/2000/svg"><defs><clipPath id="localClippingShape"><rect width="18" height="22"/></clipPath></defs>'+
+  '<path clip-path="url(#localClippingShape)" d="M0 0H18V22Z"/></svg>';
+ for(const observed of [false,true]){
+   const js='const localClippingShape=document.getElementById("localClippingShape");'+
+    'localClippingShape.setAttribute("clipPathUnits","userSpaceOnUse");'+(observed?'console.log(document.querySelector("script").textContent);':'');
+   const data=new Map([['index.php',document],['logic/entry.js',js],['content.json','{"caption":"Studio","range":[1,2]}'],
+     ['visual/public.svg','<svg xmlns="http://www.w3.org/2000/svg"/>'],['visual/emblem.svg',svg]]);
+   const {root,out}=await fixture(t,data,[]);
+   const report=await build(root,out,require('../engines.cjs'),opts);
+   assert.equal(report.fileMap['visual/public.svg'],undefined);
+   assert.match(report.skippedFiles['visual/public.svg'],/public URL in structured data/);
+   assert(report.map.localClippingShape,JSON.stringify(report.skippedDetails));
+   const contents=await fs.readFile(path.join(out,'index.php'),'utf8');
+   const output=contents.match(/<script type="?application\/ld\+json"?>([\s\S]+?)<\/script>/)[1];
+   assert(output.includes('10.123456789012345'));
+   assert.equal(/"image"\s+?:\s+/.test(output)||/\n\s*"image"/.test(output),observed);
+   if(process.env.REQUIRE_PHP==='1'){
+     const run=file=>require('node:child_process').execFileSync('php',[file],{encoding:'utf8'});
+     const rendered=run(path.join(out,'index.php')).match(/<script type="?application\/ld\+json"?>([\s\S]+?)<\/script>/)[1];
+     assert.deepEqual(JSON.parse(rendered),{image:'https://example.test/visual/%70ublic.svg',description:'Studio',
+       range:[1,2],value:10.123456789012345});
+   }
+ }
+});
 test('a DOM identifier and its same-spelled const binding are distinct',async t=>{
  const html='<!doctype html><div id="detailPanel"></div><script src="logic/entry.js"></script>';
  const lookup='const detailPanel=document.getElementById("detailPanel");detailPanel.textContent="Found";';
@@ -241,8 +277,8 @@ test('flat relocation keeps a bounded PHP dictionary family and JavaScript consu
    ['data/copy/one.json','{"title":"Gallery"}'],['data/copy/two.json','{"title":"Studio"}']]);
  const {root,out}=await fixture(t,files,[]);
  const r=await build(root,out,require('../engines.cjs'),opts);
- assert.equal(r.fileMap['data/copy/one.json'],'one.json',JSON.stringify(r.skippedFiles));
- assert.equal(r.fileMap['data/copy/two.json'],'two.json');
+ assert.match(r.fileMap['data/copy/one.json']||'',/^f[\da-z]+\.json$/,JSON.stringify(r.skippedFiles));
+ assert.match(r.fileMap['data/copy/two.json'],/^f[\da-z]+\.json$/);
  if(process.env.REQUIRE_PHP==='1')for(const [uri,title] of [['/','Gallery'],['/second','Studio']]){
    const run=file=>require('node:child_process').execFileSync('php',[file],{encoding:'utf8',env:{...process.env,REQUEST_URI:uri}});
    assert(run(path.join(out,'index.php')).includes(`<title>${title}</title>`));
@@ -264,13 +300,14 @@ test('script-root dictionary routing moves the known URLs and forwards unmatched
    ['data/copy/one.json','{"title":"Gallery"}'],['data/copy/two.json','{"title":"Studio"}']]);
  const {root,out}=await fixture(t,files,[]);
  const view=await build(root,out,require('../engines.cjs'),opts);
- assert.equal(view.fileMap['data/copy/one.json'],'one.json',JSON.stringify(view.skippedFiles));
- assert.equal(view.fileMap['data/copy/two.json'],'two.json');
+ const one=view.fileMap['data/copy/one.json'],two=view.fileMap['data/copy/two.json'];
+ assert.match(one||'',/^f[\da-z]+\.json$/,JSON.stringify(view.skippedFiles));
+ assert.match(two,/^f[\da-z]+\.json$/);
  assert.equal(view.fileMap['outside.json'],undefined);
  const origin='https://example.test',mount='/exhibit/';
  const entry=view.fileMap['logic/entry.js']||'logic/entry.js';
  const compiled=await fs.readFile(path.join(out,entry),'utf8');
- for(const [route,expected] of [['one','one.json'],['%74wo','%74wo.json'],['./two','two.json'],
+ for(const [route,expected] of [['one',one],['%74wo',two],['./two',two],
    ['unknown','data/copy/unknown.json'],['../../outside','data/copy/../../outside.json']]){
    const urls=[],location={origin,pathname:'/'+route},document={location,baseURI:origin+mount+'index.php',currentScript:{src:origin+mount+entry}};
    await require('node:vm').runInNewContext(compiled,{URL,document,location,fetch(input){
@@ -279,6 +316,18 @@ test('script-root dictionary routing moves the known URLs and forwards unmatched
    const relative=expected.startsWith('data/')?mount+expected:origin+mount+expected;
    assert.deepEqual(urls,[relative]);
  }
+ files.set('logic/entry.js',script.replace('openEntry(location.pathname.slice(1));','openEntry("two");'));
+ const finite=await fixture(t,files,[]);
+ const result=await build(finite.root,finite.out,require('../engines.cjs'),opts);
+ assert(result.fileMap['data/copy/two.json'],JSON.stringify({skips:result.skippedFiles,notes:result.notes}));
+ const finiteEntry=result.fileMap['logic/entry.js']||'logic/entry.js';
+ const js=await fs.readFile(path.join(finite.out,finiteEntry),'utf8');
+ assert(!js.includes('decodeURI'));
+ const urls=[],document={baseURI:origin+mount+'index.php',currentScript:{src:origin+mount+finiteEntry}};
+ await require('node:vm').runInNewContext(js,{URL,document,fetch(input){
+   urls.push(input);return Promise.resolve({json:()=>Promise.resolve({title:'Loaded'})});
+ }});
+ assert.deepEqual(urls,[mount+result.fileMap['data/copy/two.json']]);
 });
 test('awaited media companions preserve current-source comparisons and filename predicates',async t=>{
  const image='photos/card_narrow.png',companion='photos/data/card_narrow.bin';
@@ -299,7 +348,7 @@ test('awaited media companions preserve current-source comparisons and filename 
    const result=await build(root,out,require('../engines.cjs'),opts);
    assert.equal(Boolean(result.fileMap[image]),canMove,JSON.stringify(result.skippedFiles));
    assert.equal(Boolean(result.fileMap[companion]),canMove);
-   if(canMove)assert(result.fileMap[image].includes('_narrow'));
+   if(canMove)assert(!result.fileMap[image].includes('_narrow'));
  }
 });
 test('a media event resolves a video source element and its derived companion',async t=>{
@@ -393,7 +442,7 @@ test('responsive paths stay consistent through private records, caches and callb
    [fallback,'<svg xmlns="http://www.w3.org/2000/svg"/>']]),[...images,...bins]);
   const result=await build(root,out,require('../engines.cjs'),opts);
   for(const file of [...images,...bins])assert.equal(Boolean(result.fileMap[file]),move,JSON.stringify(result.skippedFiles));
-  assert.equal(result.fileMap[fallback],undefined);
+  assert.equal(Boolean(result.fileMap[fallback]),move);
   if(!move)continue;
   const request=[],sourceElement={dataset:{srcset:result.fileMap[images[1]]}};
   const origin='https://example.test/',node={parentElement:{querySelectorAll:()=>[sourceElement]},
@@ -405,12 +454,19 @@ test('responsive paths stay consistent through private records, caches and callb
     return Promise.resolve({arrayBuffer:()=>Promise.resolve(new ArrayBuffer(4))});
   }});
   for(const [i,title] of ['Landscape','Portrait'].entries()){
+    assert(!result.fileMap[images[i]].includes('-tall'));
     node.currentSrc=origin+result.fileMap[images[i]];
     await node.load();
     await node.load();
     assert.equal(document.title,title);
   }
-  assert.deepEqual(request,bins.map(file=>origin+result.fileMap[file]));
+  node.currentSrc=origin+result.fileMap[images[0]]+'?note=-tall';
+  await node.load();
+  assert.equal(document.title,'Portrait');
+  node.currentSrc=origin+result.fileMap[fallback];
+  await node.load();
+  assert.deepEqual(request,[...bins.map(file=>origin+result.fileMap[file]),
+    origin+result.fileMap[bins[0]]+'?note=-tall',origin+result.fileMap[fallback]]);
  }
 });
 test('multiple media consumers relocate distinct companions atomically and preserve explicitly kept groups',async t=>{

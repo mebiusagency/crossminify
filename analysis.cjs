@@ -2,7 +2,7 @@
 // Bounded project analysis. Never execute source code. Every proof has a
 // finite domain, a recognized syntax and a specific consumer.
 const path=require('node:path').posix,{scanMarkup,edits}=require('./markup.cjs'),{analyzeScript}=require('./flow.cjs'),{parseJS,walk:visit}=require('./script-mode.cjs');
-const {jsonStructure}=require('./json.cjs'),{staticString}=require('./static-paths.cjs');
+const {jsonStructure,jsonScript,structuredResourceURLs}=require('./json.cjs'),{staticString}=require('./static-paths.cjs');
 const norm=p=>p.replaceAll('\\','/'),ext=p=>path.extname(p).toLowerCase();
 const max=64,strings=values=>values.length<=max&&values.every(v=>typeof v==='string'&&v.length<=16384)?{kind:'strings',values:[...new Set(values)]}:null;
 const ident='[A-Za-z_][A-Za-z0-9_]*',atom="(?:'[^'\\\\<>$;]*'|\"[^\"\\\\<>$;]*\")";
@@ -36,6 +36,20 @@ function partialSlot(node,root){
   return Boolean(root&&container===root)||container?.tagName==='body';
 }
 function resolvePhpDisk(file,source,files,get=()=>undefined){
+  const lookup=/^__DIR__\s*\.\s*\[([^\[\]]+)\]\s*\[\s*\$([A-Za-z_][A-Za-z0-9_]*)\s*\]$/.exec(source);
+  if(lookup){
+    const domain=get(lookup[2]),values=new Map();
+    if(domain?.kind!=='strings')return null;
+    for(const arm of lookup[1].split(',')){
+      const m=/^\s*'([A-Za-z0-9_-]+)'\s*=>\s*'(\/[A-Za-z0-9_./-]+)'\s*$/.exec(arm);
+      if(!m||values.has(m[1]))return null;
+      values.set(m[1],m[2]);
+    }
+    const resolved=domain.values.map(key=>values.get(key));
+    if(resolved.some(p=>!p||p.split('/').includes('..')))return null;
+    const targets=resolved.map(p=>path.join(path.dirname(file),p.slice(1)));
+    return targets.every(p=>files.has(p))?[...new Set(targets)]:null;
+  }
   const match=/^__DIR__\s*\.\s*(["'])([^"'\\<>;]+)\1$/.exec(source);
   if(!match||!match[2].startsWith('/'))return null;
   let values=[match[2]];
@@ -251,12 +265,18 @@ function phpAssetEdits(file,reads,map){
   for(const {target,targets,selector,start,end} of reads||[]){
     if(targets){
       const next=targets.map(p=>map.get(p));
-      if(next.some((p,i)=>!p||path.basename(p)!==path.basename(targets[i])))continue;
+      if(next.some(p=>!p))continue;
       const directory=path.dirname(next[0]);
       if(next.some(p=>path.dirname(p)!==directory))continue;
       const relative=path.relative(base,directory);
       if(relative==='..'||relative.startsWith('../'))continue;
-      changes.push([start,end,'__DIR__."/'+(relative?relative+'/':'')+'$'+selector+'.json"']);
+      const prefix='/'+(relative?relative+'/':'');
+      if(next.every((p,i)=>path.basename(p)===path.basename(targets[i]))){
+        changes.push([start,end,'__DIR__."'+prefix+'$'+selector+'.json"']);
+      }else{
+        const table=targets.map((file,i)=>"'"+path.basename(file,'.json')+"'=>'"+prefix+path.basename(next[i])+"'").join(',');
+        changes.push([start,end,'__DIR__.['+table+'][$'+selector+']']);
+      }
       continue;
     }
     const to=map.get(target);
@@ -656,6 +676,10 @@ function analyzeProject(text,paths,options={}){
       }
     },(kind,body,t)=>{
       if(kind==='style')styles.push(body);
+      if(kind==='script'&&jsonScript(t))for(const url of structuredResourceURLs(body,all)){
+        edges.push({from:p,...url,kind:'public-structured-data',preserve:true});
+        protectedPaths.add(url.target);
+      }
       if(kind==='script'&&body.trim()&&!t.attrs.some(a=>a.name==='src')&&!t.attrs.some(a=>a.name==='type'&&/^(?:application\/(?:ld\+)?json)$/i.test(a.value||'')))closed=false;
     });
     if(ctx)ctx.documentTagCount=ctx.tags.length;
@@ -762,7 +786,13 @@ function analyzeProject(text,paths,options={}){
   // Every script loaded by the pages must prove its references to media
   // paths before a pair can move, including consumers on another page.
   if(flows.size!==scripts.size||[...flows].some(([file,flow])=>!flow.derivedRelocationClosed&&!isolatedModuleHelpers.has(file))){
-    for(const flow of flows.values())for(const proof of flow.proofs.values())if(proof.derivedPairs?.length)proof.derivedPairs=[];
+    for(const flow of flows.values())for(const proof of flow.proofs.values()){
+      if(proof.derivedPairs?.length)proof.derivedPairs=[];
+      if(proof.mediaFallbacks?.length)proof.mediaFallbacks=[];
+    }
+    for(const edge of edges)if(edge.kind==='derived-media-fallback'){
+      edge.preserve=true;protectedPaths.add(edge.target);
+    }
   }
   const rewriteableAssetAttributes=new Set();
   // For now require one closed consumer. A multi-script project may share
@@ -820,9 +850,14 @@ function analyzeProject(text,paths,options={}){
   // Path spelling can be observed through selectors or DOM attributes. Allow
   // exact SVG geometry serialization only for audited, closed consumers.
   let svgPathsSafe=closed&&flows.size===scripts.size&&[...flows.values()].every(f=>f.closed&&!f.diagnostics.unknownAttrs);
+  let structuredTextSafe=svgPathsSafe;
   if(svgPathsSafe){
-    for(const ast of scripts.values())visit(ast,n=>{
-      if(n.type==='MemberExpression'&&['attributes','outerHTML','innerHTML','getAttributeNames','getAttributeNode','getAttributeNS','setAttributeNS'].includes(member(n)))svgPathsSafe=false;
+    for(const ast of scripts.values())visit(ast,(n,parent)=>{
+      if(n.type==='MemberExpression'&&['attributes','outerHTML','innerHTML','getAttributeNames','getAttributeNode','getAttributeNS','setAttributeNS','getPathData','pathSegList','normalizedPathSegList'].includes(member(n)))svgPathsSafe=false;
+      if(n.type==='MemberExpression'&&['outerHTML','innerHTML','textContent','innerText','text','nodeValue','wholeText','data'].includes(member(n))&&
+        member(n.object)!=='dataset'&&
+        !(parent?.type==='AssignmentExpression'&&parent.left===n&&parent.operator==='='))structuredTextSafe=false;
+      if(n.type==='NewExpression'&&n.callee?.name==='XMLSerializer')structuredTextSafe=false;
       if(n.type==='CallExpression'&&['getAttribute','setAttribute','hasAttribute','removeAttribute','toggleAttribute'].includes(member(n.callee))){const a=n.arguments[0];if(a?.type!=='Literal'||typeof a.value!=='string'||a.value.toLowerCase()==='d')svgPathsSafe=false;}
       if(n.type==='Literal'&&typeof n.value==='string'&&/\[\s*(?:[^\]]*\|)?d(?:\s|[~|^$*=\]])/i.test(n.value))svgPathsSafe=false;
     });
@@ -830,17 +865,22 @@ function analyzeProject(text,paths,options={}){
   }
   const privateSvgIds=new Map();
   if(svgPathsSafe){
-    const inlineSvg=new Set(edges.filter(e=>e.kind==='php-inline-svg').map(e=>e.target));
+    const inlineSvg=new Set(edges.filter(e=>e.kind==='php-inline-svg'&&documents.length===1&&php.get(e.from)?.pathSafe).map(e=>e.target));
+    const publicGraphics=new Set(edges.filter(e=>e.kind==='public-structured-data').map(e=>e.target));
+    const standaloneTags=new Set(svgTags);
+    const markupIds=new Set(tags.filter(tag=>!standaloneTags.has(tag)).flatMap(tag=>
+      tag.attrs.filter(attr=>attr.name==='id').map(attr=>attr.value)));
     const candidates=new Map(),seen=new Map();
-    for(const [p,s] of files)if(ext(p)==='.svg'&&!inlineSvg.has(p)&&!/<(?:[\w-]+:)?(?:script|animate\w*|set|foreignObject)\b|\b(?:on[a-z]+|attributeName|xml:base)\s*=/i.test(s)){
-      if(![...documentContexts].some(([doc,d])=>d.tags.some(t=>['img','source'].includes(t.name)&&t.attrs.some(a=>a.name==='src'&&localPath(doc,a.value)===p))))continue;
+    for(const [p,s] of files)if(ext(p)==='.svg'&&!publicGraphics.has(p)&&!/<(?:[\w-]+:)?(?:script|animate\w*|set|foreignObject)\b|\b(?:on[a-z]+|attributeName|xml:base)\s*=/i.test(s)){
+      if(!inlineSvg.has(p)&&![...documentContexts].some(([doc,d])=>d.tags.some(t=>['img','source'].includes(t.name)&&t.attrs.some(a=>a.name==='src'&&localPath(doc,a.value)===p))))continue;
       const names=new Set();scanMarkup(s,t=>{for(const a of t.attrs)if(a.name==='id'&&/^[A-Za-z_][\w-]*$/.test(a.value||'')){names.add(a.value);seen.set(a.value,(seen.get(a.value)||0)+1);}});candidates.set(p,names);
     }
-    for(const [p,names] of candidates){const eligible=new Set();for(const name of names){if(seen.get(name)!==1)continue;
+    for(const [p,names] of candidates){const eligible=new Set();for(const name of names){if(seen.get(name)!==1||markupIds.has(name))continue;
       const escaped=name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),token=new RegExp('(^|[^\\w-])'+escaped+'(?=$|[^\\w-])');
       // All references outside this SVG must remain untouched. Existing
       // residual checks cover unsupported internal reference syntax too.
-      if([...files].some(([other,s])=>other!==p&&(token.test(s)||s.includes(path.basename(p))&&s.includes(path.basename(p)+'#')||s.includes(path.basename(p)+'?')&&s.includes('#'))))continue;
+      if([...files].some(([other,s])=>other!==p&&(
+        !inlineSvg.has(p)&&token.test(s)||s.includes(path.basename(p)+'#')||s.includes(path.basename(p)+'?')&&s.includes('#'))))continue;
       eligible.add(name);
     }if(eligible.size)privateSvgIds.set(p,eligible);}
   }
@@ -862,6 +902,6 @@ function analyzeProject(text,paths,options={}){
   if(closed&&knownReaders&&![...files.keys()].some(p=>ext(p)==='.php')){
     dictionaryOptions=privateNestedDictionary(jsDicts,files,edges);
   }
-  return {php,flows,sources:files,protectedPaths,assetAttributes,rewriteableAssetAttributes,dictionaryOptions,identifierOptions,svgPathsSafe,privateSvgIds,report:{version:1,files:all.size,directories:dirs.size,phpTemplates:[...php].map(([file,p])=>({file,pathSafe:p.pathSafe,uriContexts:p.uriContexts,variables:p.variables})),dictionaries,edges:[...new Map(edges.map(e=>[JSON.stringify(e),e])).values()],inferredDictionary:dictionaryOptions,inferredIdentifiers:identifierOptions,rewriteableAssetAttributes:[...rewriteableAssetAttributes],svgPathsSafe,privateSvgIds:[...privateSvgIds].map(([file,ids])=>({file,ids:[...ids]})),documents:[...documentContexts].map(([file,d])=>({file,scripts:d.scripts,tags:d.tags.length})),flows:[...flows].map(([file,f])=>({file,closed:f.closed,diagnostics:f.diagnostics,provedUrls:[...f.proofs.values()],idLookups:[...f.idDomains].map(([node,values])=>({node,values})),selectorLookups:[...f.selectorDomains].map(([node,values])=>({node,values}))})),keyUses:[...new Map([...php.values()].flatMap(p=>p.keyUses).map(e=>[JSON.stringify(e),e])).values()],unresolved:issues}};
+  return {php,flows,sources:files,protectedPaths,assetAttributes,rewriteableAssetAttributes,dictionaryOptions,identifierOptions,svgPathsSafe,structuredTextSafe,privateSvgIds,report:{version:1,files:all.size,directories:dirs.size,phpTemplates:[...php].map(([file,p])=>({file,pathSafe:p.pathSafe,uriContexts:p.uriContexts,variables:p.variables})),dictionaries,edges:[...new Map(edges.map(e=>[JSON.stringify(e),e])).values()],inferredDictionary:dictionaryOptions,inferredIdentifiers:identifierOptions,rewriteableAssetAttributes:[...rewriteableAssetAttributes],svgPathsSafe,privateSvgIds:[...privateSvgIds].map(([file,ids])=>({file,ids:[...ids]})),documents:[...documentContexts].map(([file,d])=>({file,scripts:d.scripts,tags:d.tags.length})),flows:[...flows].map(([file,f])=>({file,closed:f.closed,diagnostics:f.diagnostics,provedUrls:[...f.proofs.values()],idLookups:[...f.idDomains].map(([node,values])=>({node,values})),selectorLookups:[...f.selectorDomains].map(([node,values])=>({node,values}))})),keyUses:[...new Map([...php.values()].flatMap(p=>p.keyUses).map(e=>[JSON.stringify(e),e])).values()],unresolved:issues}};
 }
 module.exports={analyzeProject,phpProof,phpAssetEdits};

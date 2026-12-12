@@ -54,11 +54,21 @@ function pathTokens(source){
 }
 function geometryTokens(tokens,shorten=false){
   if(!tokens)return null;
-  let x,y,startX,startY;
+  let x,y,startX,startY,previous;
   return tokens.map(([command,args])=>{
     const type=command.toUpperCase(),absolute=command===type;
     let result=[command,args];
-    if(command==='L'){
+    const cubic=type==='C'||type==='S',quadratic=type==='Q'||type==='T';
+    const beginsCurve=cubic&&!['C','S'].includes(previous)||quadratic&&!['Q','T'].includes(previous);
+    // At the start of a curve family the implicit control point is the
+    // current point itself. Matching coordinates require no reflection or
+    // floating-point arithmetic.
+    const current=absolute?[x,y]:['0','0'];
+    if(beginsCurve&&shorten&&['C','Q'].includes(type)&&args[0]===current[0]&&args[1]===current[1]){
+      result=[cubic?(absolute?'S':'s'):(absolute?'T':'t'),args.slice(2)];
+    }else if(beginsCurve&&!shorten&&['S','T'].includes(type)&&current.every(value=>value!==undefined)){
+      result=[cubic?(absolute?'C':'c'):(absolute?'Q':'q'),[...current,...args]];
+    }else if(command==='L'){
       if(shorten&&y!==undefined&&args[1]===y)result=['H',[args[0]]];
       else if(shorten&&x!==undefined&&args[0]===x)result=['V',[args[1]]];
     }else if(shorten&&command==='l'&&args[1]==='0')result=['h',[args[0]]];
@@ -77,6 +87,7 @@ function geometryTokens(tokens,shorten=false){
       y=absolute?args.at(-1):undefined;
       if(type==='M'){startX=x;startY=y;}
     }
+    previous=type;
     return result;
   });
 }

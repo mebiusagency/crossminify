@@ -10,7 +10,7 @@ const reserved=new Set(Object.getOwnPropertyNames(Object.prototype).concat('prot
 // Check every reader and every possible input to a merged value before
 // treating comparisons as invariant under an injective path relocation.
 function pathObservations(seeds,sinks,{parents,resolve},{builtin,privateBinding,localCalls,propertyReadOnly,storage}){
-  const queue=[],seen=new Map(),allowed=new Set(),markers=new Set(),comparisons=[],joins=[];
+  const queue=[],seen=new Map(),allowed=new Set(),markers=new Set(),tests=new Map(),comparisons=[],joins=[];
   const maps=new Map();
   function add(node,projection=[]){
     if(!node||projection.length>8||queue.length>=4096)return false;
@@ -134,6 +134,7 @@ function pathObservations(seeds,sinks,{parents,resolve},{builtin,privateBinding,
       if(key!=='includes'||call?.type!=='CallExpression'||call.optional||parent.optional||call.callee!==parent||
         call.arguments.length!==1||typeof marker!=='string'||!/^[A-Za-z0-9_-]{1,48}$/.test(marker))return null;
       allowed.add(parent);allowed.add(call);markers.add(marker);
+      tests.set(call,{marker,call,input:node});
       continue;
     }
     if(parent.type==='UnaryExpression'&&parent.operator==='!'||
@@ -150,7 +151,7 @@ function pathObservations(seeds,sinks,{parents,resolve},{builtin,privateBinding,
     node?.type==='UnaryExpression'&&node.operator==='void'||builtin(node,'undefined');
   if(joins.some(([node,projection])=>!known(node,projection))||
     comparisons.some(([node,projection])=>!known(node,projection)&&!empty(node)))return null;
-  return {allowed,markers:[...markers]};
+  return {allowed,markers:[...markers],tests:[...tests.values()]};
 }
 
 module.exports={pathObservations};
