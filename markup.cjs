@@ -93,5 +93,18 @@ function scanMarkup(source, fn, opaque=()=>{}) {
     }
   }
 }
-function edits(source,changes){const sorted=[...changes].sort((a,b)=>b[0]-a[0]);let end=source.length;for(const [a,b,v] of sorted){if(a<0||b<a||b>end)throw Error('Overlapping source edits');source=source.slice(0,a)+v+source.slice(b);end=a;}return source;}
+function edits(source,changes){
+  const sorted=[...changes];
+  if(!sorted.length)return source;
+  sorted.sort((a,b)=>b[0]-a[0]);
+  const parts=[];
+  let end=source.length;
+  for(const [start,stop,replacement] of sorted){
+    if(start<0||stop<start||stop>end)throw Error('Overlapping source edits');
+    parts.push(source.slice(stop,end),''+replacement);
+    end=start;
+  }
+  parts.push(source.slice(0,end));
+  return parts.reverse().join('');
+}
 module.exports={scanMarkup,edits,finitePhpOutput,finiteMarkupValue};

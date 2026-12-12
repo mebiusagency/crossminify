@@ -37,6 +37,7 @@
 - Analyze finite PHP include variants and nested local markup partials while preserving request-relative resources.
 - Relocate groups of media companions with multiple compatible consumers across HTML pages.
 - Relocate isolated responsive image alternatives and their derived binary companions, including supported lazy-loading assignments from the image's own data attributes.
+- Assemble non-overlapping source edits in one pass to reduce repeated copying during project analysis.
 - Coordinate bounded top-level fetch calls in compatible local module graphs.
 - Resolve shared string updates in parser-ordered classic scripts before bounded top-level fetches.
 - Obfuscate proven private object keys and eligible lexical constants in an isolated external script.

@@ -3,8 +3,14 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const {parsePHP,phpKeys,minifyPHP,phpTokens}=require('../php.cjs');
 const {lexical}=require('../flow.cjs'),{analyzeProject}=require('../analysis.cjs'),{build}=require('../build.cjs'),{readSettings}=require('../settings.cjs');
 const {minifySVG,pathTokens,compactPath,geometryTokens}=require('../svg.cjs');
+const {edits}=require('../markup.cjs');
 const settings=readSettings({get:(k,d)=>({'profile':'advanced','minification.svg':true,'obfuscation.fileRenaming':true,'obfuscation.fileRenamingScope':'referenced','obfuscation.layout':'flat'})[k]??d});
 async function fixture(t,files){const root=await fs.mkdtemp(path.join(os.tmpdir(),'crossminify-foundation-')),out=root+'-out';t.after(async()=>{await fs.rm(root,{recursive:true,force:true});await fs.rm(out,{recursive:true,force:true});});for(const [p,s] of files){const f=path.join(root,p);await fs.mkdir(path.dirname(f),{recursive:true});await fs.writeFile(f,s);}return{root,out};}
+test('source edits retain offsets, same-position ordering and overlap checks',()=>{
+  assert.equal(edits('😀abc',[[4,5,'C'],[2,3,'A'],[2,2,'1'],[2,2,'2']]),'😀21AbC');
+  assert.equal(edits('abc',[[0,0,'['],[3,3,']'],[1,2,'']]),'[ac]');
+  assert.throws(()=>edits('abc',[[1,3,'x'],[0,2,'y']]),/Overlapping source edits/);
+});
 test('HTML engine keeps protected content and established advanced settings',async t=>{
   const json=String.raw`{"text":"\u003c/script>"}`;
   const html='<!doctype html><html><head><style>p { color: hsl(0,0%,90%); }</style><style>em { color: blue; }</style></head>'+
