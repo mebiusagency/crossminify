@@ -16,8 +16,38 @@ function localPath(from,value){
   const p=path.normalize(bare.startsWith('/')?bare.slice(1):path.join(path.dirname(from),bare));
   return p==='..'||p.startsWith('../')||p==='.'?null:p;
 }
+function staticPhpPartial(source){
+  if(typeof source!=='string'||source.length>256_000||/<\?|<!DOCTYPE/i.test(source))return null;
+  const allowedTags=new Set(['article','aside','b','blockquote','br','button','code','dd','div','dl','dt','em','figcaption',
+    'figure','footer','h1','h2','h3','h4','h5','h6','header','hr','i','li','main','nav','ol','p','pre','section',
+    'small','span','strong','ul']);
+  const errors=[],fragment=require('parse5').parseFragment(source,{sourceCodeLocationInfo:true,onParseError:error=>errors.push(error)});
+  if(errors.length)return null;
+  const open=new Set(),close=new Set(),pending=[fragment];
+  while(pending.length){
+    const node=pending.pop();
+    if(node.tagName){
+      const location=node.sourceCodeLocation;
+      if(!allowedTags.has(node.tagName)||!location?.startTag||!location.endTag&&!['br','hr'].includes(node.tagName))return null;
+      open.add(location.startTag.startOffset);
+      if(location.endTag)close.add(location.endTag.startOffset);
+    }
+    if(node.childNodes)pending.push(...node.childNodes);
+  }
+  const tags=[];
+  let valid=true;
+  scanMarkup(source,tag=>{
+    if(!open.delete(tag.start)||tag.dynamic||tag.attrs.some(attribute=>{
+      if(/^(?:class|id|role|title|lang|dir|hidden|aria-[\w-]+)$/.test(attribute.name))return false;
+      return !/^data-[\w-]+$/.test(attribute.name)||typeof attribute.value!=='string'||!/^[-\w ]*$/.test(attribute.value);
+    }))valid=false;
+    tags.push(tag);
+  });
+  for(const match of source.matchAll(/<\/\s*[A-Za-z]/g))if(!close.delete(match.index))return null;
+  return valid&&!open.size&&!close.size?tags:null;
+}
 function phpProof(file,source,files,all=new Set(files.keys())){
-  const vars=new Map(),edges=[],safeUrls=new Set(),tags=[],raw=[],top=new Set(),keyUses=[],blocks=[...source.matchAll(/<\?(?!xml\b)[\s\S]*?\?>/gi)];
+  const vars=new Map(),edges=[],safeUrls=new Set(),tags=[],raw=[],top=new Set(),keyUses=[],partials=new Map(),blocks=[...source.matchAll(/<\?(?!xml\b)[\s\S]*?\?>/gi)];
   if(!blocks.length||blocks.length>2048||source.length>2_000_000)return null;
   try{require('./php.cjs').parsePHP(source);}catch{return null;}
   // Refuse ambiguous delimiters and incomplete fragments.
@@ -72,10 +102,37 @@ function phpProof(file,source,files,all=new Set(files.keys())){
       if(!d)return false;vars.set(m[1],d);
     }return true;
   }
-  const outputs=new Map(),uriContexts=[];let pathSafe=true;
+  const outputs=new Map(),uriContexts=[];let pathSafe=true,partialSlots;
+  function includesSlot(start,end){
+    if(!partialSlots){
+      partialSlots=new Map();
+      const doc=require('parse5').parse(source,{sourceCodeLocationInfo:true});
+      const parents=new Set(['body','header','main','footer','div','aside','section','article','nav']);
+      const pending=[doc];
+      while(pending.length){
+        const node=pending.pop(),location=node.sourceCodeLocation;
+        if(node.nodeName==='#comment'&&location&&parents.has(node.parentNode?.tagName)){
+          partialSlots.set(location.startOffset,location.endOffset);
+        }
+        if(node.childNodes)pending.push(...node.childNodes);
+      }
+    }
+    return partialSlots.get(start)===end;
+  }
   for(const block of blocks){const body=block[0],start=block.index,end=start+body.length;
     const tag=tags.find(t=>t.start<=start&&end<=t.end),attr=tag?.attrs.find(a=>a.valueStart!==null&&a.valueStart<=start&&end<=a.valueEnd),rawContext=raw.find(r=>r.start<=start&&end<=r.end);
     if(!tag&&!rawContext&&!top.has(start))return null;
+    const partial=/^<\?php\s+(?:include|require)(?:_once)?\b\s*([\s\S]+?)\s*;\s*\?>$/i.exec(body);
+    if(partial&&!tag&&!rawContext){
+      const expression=partial[1].trim(),operand=expression.startsWith('(')&&expression.endsWith(')')?expression.slice(1,-1).trim():expression;
+      const paths=resolveDisk(operand),target=paths?.[0];
+      if(paths?.length!==1||target===file||ext(target)!=='.php'||!includesSlot(start,end))return null;
+      const fragment=staticPhpPartial(files.get(target));
+      if(!fragment)return null;
+      partials.set(target,fragment);
+      addEdge(target,'php-template-include');
+      continue;
+    }
     if(start===blocks[0].index&&!source.slice(0,start).trim()&&!tag&&!rawContext&&/^<\?php\s/i.test(body)&&!/^<\?php\s+echo\b/i.test(body)){if(!setup(body))return null;continue;}
     const include=/^<\?php\s+readfile\(\s*([\s\S]+?)\s*\)\s*;\s*\?>$/i.exec(body);
     if(include&&!tag&&!rawContext){const targets=resolveDisk(include[1]);if(!targets||targets.length!==1||ext(targets[0])!=='.svg')return null;const svg=files.get(targets[0]);if(/<\?(?!xml\b)|<!DOCTYPE/i.test(svg)||!/^\s*(?:<\?xml[^?]*\?>\s*)?<svg\b[\s\S]*<\/svg>\s*$/i.test(svg))return null;try{require('./svg.cjs').minifySVG(svg);}catch{return null;}addEdge(targets[0],'php-inline-svg');continue;}
@@ -106,7 +163,7 @@ function phpProof(file,source,files,all=new Set(files.keys())){
     for(const v of vals){if(!v||v.startsWith('#'))continue;if(/^https?:\/\//i.test(v)){try{const u=new URL(v);if(/[%\\]/.test(u.pathname)){safe=false;break;}for(const p of all)if(u.pathname.endsWith('/'+p))addEdge(p,'php-url');continue;}catch{safe=false;break;}}const target=localPath(file,v);if(!target||!all.has(target)){safe=false;break;}addEdge(target,'php-url');}
     if(safe)safeUrls.add(a.value);else pathSafe=false;
   }
-  return {edges,keyUses,safeUrls,pathSafe,dictionaryBindings:[...vars].filter(([,d])=>d.kind==='dict').map(([binding,d])=>({binding,files:d.targets,keys:Object.keys(d.values[0]).filter(k=>d.values.every(o=>Object.hasOwn(o,k)))})),uriContexts:uriContexts.length,variables:[...vars].map(([name,d])=>({name,kind:d.kind,values:d.kind==='strings'?d.values.length:d.kind==='dict'?d.values.length:null}))};
+  return {edges,keyUses,safeUrls,pathSafe,partials,dictionaryBindings:[...vars].filter(([,d])=>d.kind==='dict').map(([binding,d])=>({binding,files:d.targets,keys:Object.keys(d.values[0]).filter(k=>d.values.every(o=>Object.hasOwn(o,k)))})),uriContexts:uriContexts.length,variables:[...vars].map(([name,d])=>({name,kind:d.kind,values:d.kind==='strings'?d.values.length:d.kind==='dict'?d.values.length:null}))};
 }
 function visit(n,fn,parent=null){if(!n||typeof n!=='object')return;if(typeof n.type==='string')fn(n,parent);for(const v of Object.values(n)){if(Array.isArray(v))for(const x of v)visit(x,fn,n);else if(v&&typeof v==='object')visit(v,fn,n);}}
 const member=n=>n?.type==='MemberExpression'?(n.computed?n.property.value:n.property.name):undefined;
@@ -180,6 +237,66 @@ function declarationOnlyScript(ast){
   }
   return ast.body.every(declarationOnly);
 }
+function declarationModules(scripts){
+  const proofs=new Map();
+  function dependency(file,node,stack=new Set()){
+    const reference=node.source?.value;
+    if(typeof reference!=='string'||!/^(?:\.\.?\/|\/(?!\/))/.test(reference)||
+      /[?#]/.test(reference)||node.attributes?.length)return null;
+    const target=localPath(file,reference);
+    if(!target||!['.js','.mjs'].includes(ext(target)))return null;
+    const proof=inspect(target,stack);
+    if(!proof)return null;
+    const values=new Map();
+    for(const specifier of node.specifiers){
+      if(specifier.type==='ImportNamespaceSpecifier')continue;
+      const key=specifier.type==='ImportDefaultSpecifier'?'default':specifier.imported?.name??specifier.local?.name;
+      if(!proof.exports.has(key))return null;
+      values.set(specifier.type==='ExportSpecifier'?specifier.exported.name:specifier.local,proof.exports.get(key));
+    }
+    return {from:file,target,reference,values};
+  }
+  function inspect(file,stack){
+    if(proofs.has(file))return proofs.get(file);
+    const ast=scripts.get(file);
+    if(!ast||ast.sourceType!=='module'||stack.has(file)||stack.size>=32)return null;
+    const next=new Set([...stack,file]),bindings=new Map(),exports=new Map(),links=[],aliases=[];
+    for(const node of ast.body){
+      if(node.type!=='ImportDeclaration'&&!(node.type==='ExportNamedDeclaration'&&node.source))continue;
+      const link=dependency(file,node,next);
+      if(!link){proofs.set(file,null);return null;}
+      links.push(link);
+      for(const [name,value] of link.values)(node.type==='ImportDeclaration'?bindings:exports).set(name.name??name,value);
+    }
+    const stringValue=node=>staticString(node,0,identifier=>bindings.get(identifier.name));
+    for(const node of ast.body){
+      if(node.type==='ImportDeclaration'||node.type==='ExportNamedDeclaration'&&node.source)continue;
+      if(node.type==='ExportNamedDeclaration'&&!node.declaration){aliases.push(...node.specifiers);continue;}
+      const declaration=node.type==='ExportNamedDeclaration'||node.type==='ExportDefaultDeclaration'?node.declaration:node;
+      if(declaration.type==='VariableDeclaration'&&declaration.kind==='const'){
+        for(const entry of declaration.declarations){
+          const value=stringValue(entry.init);
+          if(!helperName(entry.id)||value===undefined&&!helperValue(entry.init)){proofs.set(file,null);return null;}
+          bindings.set(entry.id.name,value);
+          if(node.type==='ExportNamedDeclaration')exports.set(entry.id.name,value);
+        }
+      }else if(!declarationOnlyScript({body:[node]})){proofs.set(file,null);return null;}
+      else if(node.type==='ExportDefaultDeclaration')exports.set('default',stringValue(declaration));
+      else if(declaration.type==='FunctionDeclaration'){
+        bindings.set(declaration.id.name,undefined);
+        if(node.type==='ExportNamedDeclaration')exports.set(declaration.id.name,undefined);
+      }
+    }
+    for(const alias of aliases){
+      if(!bindings.has(alias.local.name)){proofs.set(file,null);return null;}
+      exports.set(alias.exported.name,bindings.get(alias.local.name));
+    }
+    const result={exports,links};
+    proofs.set(file,result);
+    return result;
+  }
+  return {dependency,inspect:file=>inspect(file,new Set())};
+}
 function analyzeProject(text,paths,options={}){
   const files=new Map([...text].map(([p,s])=>[norm(p),s])),all=new Set(paths.map(norm)),dirs=new Set(),php=new Map(),edges=[],assetAttributes=new Set(),dictionaries=[],issues=[],scripts=new Map(),flows=new Map(),tags=[],documents=[],documentContexts=new Map(),svgTags=[];let closed=!options.incomplete;
   for(const p of all)for(let d=path.dirname(p);d!=='.';d=path.dirname(d))dirs.add(d);
@@ -191,7 +308,8 @@ function analyzeProject(text,paths,options={}){
   // A dataset-to-URL edge proves a potential consumer, not exclusive ownership.
   // Preserve those paths until all consumers can be proven and rewritten.
   const protectedPaths=new Set(edges.map(e=>e.target));
-  const isDocument=p=>['.html','.htm','.php'].includes(ext(p));
+  const includedPartials=new Set([...php.values()].flatMap(proof=>[...proof.partials.keys()]));
+  const isDocument=p=>['.html','.htm','.php'].includes(ext(p))&&!includedPartials.has(p);
   // Each page gets its own DOM and media domain. A script may be shared by
   // pages in the same directory, but never by pages with incompatible URL bases.
   for(const [p,s] of files)if(isDocument(p)){
@@ -229,32 +347,59 @@ function analyzeProject(text,paths,options={}){
       }
     },(kind,body,t)=>{if(kind==='script'&&body.trim()&&!t.attrs.some(a=>a.name==='src')&&!t.attrs.some(a=>a.name==='type'&&/^(?:application\/(?:ld\+)?json)$/i.test(a.value||'')))closed=false;});
   }
-  const helperScripts=new Set([...scripts].filter(([,ast])=>declarationOnlyScript(ast)).map(([file])=>file));
-  const safeImports=new Map();
+  for(const [p,context] of documentContexts)for(const fragment of php.get(p)?.partials.values()||[]){
+    context.tags.push(...fragment);
+    tags.push(...fragment);
+  }
+  const modules=declarationModules(scripts);
+  const helperScripts=new Set([...scripts].filter(([file,ast])=>declarationOnlyScript(ast)||modules.inspect(file)).map(([file])=>file));
+  const safeImports=new Map(),importedStrings=new Map();
   for(const ctx of documentContexts.values())for(const root of ctx.moduleRoots){
     const proven=safeImports.get(root)||new Set();
+    const strings=importedStrings.get(root)||new Map();
+    const visited=new Set([root]);
+    function record(link){
+      const pending=[link];
+      while(pending.length){
+        const {from,target,reference}=pending.pop();
+        edges.push({from,target,reference,kind:'module-import',preserve:false});
+        if(visited.has(target))continue;
+        visited.add(target);
+        if(!ctx.scripts.includes(target))ctx.scripts.push(target);
+        const proof=modules.inspect(target);
+        for(const node of scripts.get(target).body)if(node.type==='ImportDeclaration'){
+          if(!safeImports.has(target))safeImports.set(target,new Set());
+          safeImports.get(target).add(node);
+        }
+        for(const child of proof.links)pending.push(child);
+      }
+    }
     for(const node of scripts.get(root).body){
       if(node.type!=='ImportDeclaration')continue;
-      const reference=node.source.value;
-      if(!/^(?:\.\.?\/|\/(?!\/))/.test(reference)||/[?#]/.test(reference)||node.attributes?.length)continue;
-      const target=localPath(root,reference);
-      if(!target||target===root||!['.js','.mjs'].includes(ext(target))||!helperScripts.has(target))continue;
-      if(!ctx.scripts.includes(target))ctx.scripts.push(target);
+      const link=modules.dependency(root,node,visited);
+      if(!link)continue;
+      record(link);
       proven.add(node);
-      edges.push({from:root,target,reference,kind:'module-import',preserve:false});
+      for(const [token,value] of link.values)if(typeof value==='string')strings.set(token,value);
     }
     safeImports.set(root,proven);
+    importedStrings.set(root,strings);
   }
   const assigned=new Set([...documentContexts.values()].flatMap(d=>d.scripts));
   const unexpectedScripts=[...documentContexts.values()].some(d=>scripts.size&&!d.scripts.length||
     new Set(d.scripts).size!==d.scripts.length);
   if(!documents.length||assigned.size!==scripts.size||unexpectedScripts||tags.length>10000||all.size>10000)closed=false;
+  const derivedRelocation=scripts.size===1&&documents.length===1&&/\.html?$/i.test(documents[0])&&
+    !tags.some(tag=>tag.name==='style'||tag.attrs.some(attribute=>attribute.name==='style'||attribute.name==='srcset')||
+      tag.name==='link'&&tag.attrs.some(attribute=>attribute.name==='rel'&&/\bstylesheet\b/i.test(attribute.value||''))&&
+      !tag.attrs.some(attribute=>attribute.name==='href'&&files.has(localPath(documents[0],attribute.value))))&&
+    ![...files].some(([file,source])=>ext(file)==='.css'&&/\[|\\|@import\b/i.test(source));
   for(const [p,ast] of scripts){
     const contexts=[...documentContexts].filter(([,d])=>d.scripts.includes(p)),bases=new Set(contexts.map(([name])=>path.dirname(name)));
     const document=bases.size===1?contexts[0][0]:null,localTags=contexts.flatMap(([,d])=>d.tags).concat(svgTags),mediaPaths=new Set(contexts.flatMap(([,d])=>[...d.mediaPaths]));
     const siblings=[...new Set(contexts.flatMap(([,d])=>d.scripts))].filter(other=>other!==p);
     const compatible=helperScripts.has(p)||siblings.every(other=>helperScripts.has(other));
-    let f;try{f=analyzeScript(ast,p,{closed:closed&&compatible,document,tags:localTags,paths:all,mediaPaths,mediaComplete:contexts.every(([,d])=>d.mediaComplete),otherText:siblings.map(other=>files.get(other)),safeImports:safeImports.get(p)});}catch{issues.push({file:p,kind:'flow-analysis-fallback'});continue;}flows.set(p,f);edges.push(...f.edges);for(const target of f.protectedPaths)protectedPaths.add(target);
+    let f;try{f=analyzeScript(ast,p,{closed:closed&&compatible,document,tags:localTags,paths:all,mediaPaths,mediaComplete:contexts.every(([,d])=>d.mediaComplete),otherText:siblings.map(other=>files.get(other)),safeImports:safeImports.get(p),importedStrings:importedStrings.get(p),derivedRelocation});}catch{issues.push({file:p,kind:'flow-analysis-fallback'});continue;}flows.set(p,f);edges.push(...f.edges);for(const target of f.protectedPaths)protectedPaths.add(target);
   }
   const rewriteableAssetAttributes=new Set();
   // For now require one closed consumer. A multi-script project may share

@@ -26,6 +26,9 @@
 - Compact supported SVG arc syntax without rounding radii, angles, flags or coordinates.
 - Synchronize classes, IDs and supported selector strings built from one bounded conditional.
 - Require a finite proof for every dynamic consumer before relocating an automatically inferred directory family.
+- Rename a proven media file and its derived binary companion as an atomic group, then verify the relationship at the output paths.
+- Follow declaration-only JavaScript module chains and propagate immutable strings through named reexports into supported fetch expressions.
+- Analyze bounded, markup-only PHP partials within their parent document and preserve their include paths.
 
 - Isolate lexical cross-script checks to scripts sharing a document context; retain conservative handling of shared scripts and ambiguous markup. Update the SVG export regression to assert the exact new path spelling and equivalent path tokens.
 

@@ -17,7 +17,7 @@
 - [ ] Validate latest candidate on supported platforms, confirm minimum VS Code version, inspect each VSIX for unexpected content, and identify unsupported architectures.
 - [ ] Manual validation of at least two unrelated websites and the private reference project; record accepted skips.
 - [ ] Finalize README, metadata, icon, license and third-party notices. Obtain approval for distribution license.
-- [ ] Review release branch and obtain explicit approval before merge or making repository public.
+- [ ] Review release branch and obtain explicit approval before merge or any visibility change.
 - [ ] Configure Marketplace Trusted Publishing for the exact repository and publish workflow.
 - [ ] Explicit approval for the actual publication. No automatic release on ordinary pushes.
 
@@ -25,7 +25,7 @@
 
 ## Remaining analysis work
 
-- Propagate values and side-effect evidence through general local module graphs and interacting classic scripts. Direct imports of declaration-only modules and independent companion scripts have coverage.
-- Extend atomic relocation to resources with related runtime basenames across directories. Finite conditional URLs and complete finite fetch directories have coverage. Derived media relationships protect affected assets when no coordinated rewrite is proved.
-- Extend automatic dictionary analysis across interacting readers and PHP templates. Independent readers of matching JSON files and scoped PHP arrays have coverage. Public, observable and unresolved boundaries remain preserved.
+- Propagate values and side-effect evidence through general local module graphs and interacting classic scripts. Declaration-only module chains, named reexports and independent companion scripts have coverage.
+- Extend atomic relocation to related runtime basenames across multiple media sources and consumers. Finite conditional URLs, complete finite fetch directories and a bounded one-media-and-companion relationship have coverage in all layouts.
+- Extend automatic dictionary analysis across interacting readers and PHP templates. Static markup partials, independent readers of matching JSON files and scoped PHP arrays have coverage. Public, observable and unresolved boundaries remain preserved.
 - Expand fidelity coverage for dynamically assigned text styles, numeric and layout combinations, and authored SVG commands outside the exact compactor's grammar. Repeat the CPU, memory and compression measurements against the baseline using the same profile.

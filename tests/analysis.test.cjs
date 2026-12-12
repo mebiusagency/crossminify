@@ -64,6 +64,84 @@ test('unknown runtime media sources do not get a finite derived-file proof',()=>
  const f=project();f.set('logic/entry.js',f.get('logic/entry.js')+';picture.dataset.load=location.pathname;');const a=analyze(f);
  assert(!a.report.flows[0].provedUrls.some(p=>p.kind==='derived-media-url'));
 });
+test('a statically proven media companion keeps its relative location and shared stem',async t=>{
+ for(const [layout,child,extra,move] of [
+   ['original','metadata/','',true],['compact','metadata/','',true],['flat','','',true],
+   ['flat','metadata/','',true],['compact','metadata/','console.log(preview.currentSrc);',false]
+ ]){
+   const source='imagery/preview-card.png',target='imagery/'+child+'preview-card.bin';
+   const html='<!doctype html><html><body><img id="preview" src="'+source+'?size=2"><script src="logic/entry.js"></script></body></html>';
+   const script='const preview=document.getElementById("preview");'+
+     'preview.addEventListener("load",()=>{const address=new URL(preview.currentSrc,document.baseURI);'+
+     'address.pathname=address.pathname.replace(/\\/([^/]+)\\.(png)$/,"/'+child+'$1.bin");fetch(address);});'+extra;
+   const {root,out}=await fixture(t,new Map([['index.html',html],['logic/entry.js',script]]),[source,target]);
+   const report=await build(root,out,require('../engines.cjs'),{...opts,cross:{...opts.cross,layout,enableIdentifiers:false}});
+   assert.equal(Boolean(report.fileMap[source]),move,JSON.stringify(report.skippedFiles));
+   assert.equal(Boolean(report.fileMap[target]),move,JSON.stringify(report.skippedFiles));
+   if(!move)continue;
+   const markup=await fs.readFile(path.join(out,'index.html'),'utf8');
+   assert(markup.includes(report.fileMap[source]+'?size=2'));
+   const output=await fs.readFile(path.join(out,report.fileMap['logic/entry.js']||'logic/entry.js'),'utf8');
+   let load,requested;
+   const preview={currentSrc:'https://example.test/'+report.fileMap[source]+'?size=2',addEventListener:(_,callback)=>{load=callback;}};
+   require('node:vm').runInNewContext(output,{URL,document:{baseURI:'https://example.test/',getElementById:()=>preview},fetch:address=>{requested=address;}});
+   load();
+   assert.equal(requested.pathname,'/'+report.fileMap[target]);
+   assert.equal(requested.search,'?size=2');
+   assert.deepEqual(await fs.readFile(path.join(out,report.fileMap[target])),Buffer.from([1,2,3,4]));
+ }
+});
+test('immutable URL prefixes propagate through local modules and named reexports',async t=>{
+ const files=new Map([
+   ['index.html','<!doctype html><script type="module" src="scripts/start.mjs"></script>'],
+   ['scripts/start.mjs','import {assetRoot as base} from "../shared/paths.mjs";fetch(base+"sample-card.png");'],
+   ['shared/paths.mjs','export {collection as assetRoot} from "./directories.mjs";'],
+   ['shared/directories.mjs','export const collection="/illustrations/";']
+ ]);
+ const source='illustrations/sample-card.png';
+ const {root,out}=await fixture(t,files,[source]);
+ const engine=require('../engines.cjs');
+ const report=await build(root,out,engine,opts);
+ const target=report.fileMap[source];
+ assert(target,JSON.stringify(report.skippedFiles));
+ const output=await fs.readFile(path.join(out,report.fileMap['scripts/start.mjs']),'utf8');
+ assert(output.includes('/'+target));
+ assert.deepEqual(await fs.readFile(path.join(out,target)),Buffer.from([1,2,3,4]));
+ assert(report.analysis.edges.some(edge=>edge.kind==='module-import'&&edge.target==='shared/directories.mjs'));
+ assert(report.analysis.flows.some(flow=>flow.file==='scripts/start.mjs'&&flow.closed));
+
+ files.set('shared/directories.mjs','import {assetRoot} from "./paths.mjs";export const collection=assetRoot;');
+ const cyclical=analyzeProject(files,[...files.keys(),source]);
+ assert(!cyclical.report.flows.find(flow=>flow.file==='scripts/start.mjs').closed);
+});
+test('static PHP partials contribute DOM identifiers without changing include paths',async t=>{
+ for(const [htmlFragment,supported] of [
+   ['<section id="includedPanel" class="includedCard" data-caption="Ready">Wait</section>',true],
+   ['</body><section id="includedPanel" class="includedCard" data-caption="Ready">Wait</section>',false],
+   ['<section id="includedPanel" class="includedCard" data-caption="Ready"><?= $unknown ?></section>',false]
+ ]){
+   const files=new Map([
+     ['index.php','<!doctype html><html><head><link rel="stylesheet" href="theme.css"></head><body>'+
+       '<?php require __DIR__ . "/partials/panel.php"; ?><script src="logic/entry.js"></script></body></html>'],
+     ['partials/panel.php',htmlFragment],
+     ['theme.css','.includedCard{color:blue}'],
+     ['logic/entry.js','const node=document.getElementById("includedPanel");node.textContent=node.dataset.caption;']
+   ]);
+   const {root,out}=await fixture(t,files,[]);
+   const result=await build(root,out,require('../engines.cjs'),opts);
+   assert.equal(Boolean(result.map.includedCard),supported);
+   assert.equal(Boolean(result.map['data-caption']),supported);
+   assert.equal(result.analysis.edges.some(edge=>edge.kind==='php-template-include'),supported);
+   assert(!result.fileMap['partials/panel.php']);
+   if(supported&&process.env.REQUIRE_PHP==='1'){
+     const run=cwd=>require('node:child_process').execFileSync('php',['index.php'],{cwd,encoding:'utf8'});
+     const original=run(root),output=run(out);
+     assert(original.includes('>Wait</section>'));
+     assert(output.includes('>Wait</section>'));
+     assert(output.includes(result.map.includedCard));
+   }
+ }
+});
 test('previously rewritable root-relative literal fetch remains rewritable',async t=>{
  const f=new Map([['index.html','<!doctype html><html><body><script src="logic/entry.js"></script></body></html>'],['logic/entry.js','fetch("/assets/known.png");']]);const{root,out}=await fixture(t,f,['assets/known.png']);const r=await build(root,out,require('../engines.cjs'),opts);assert(r.fileMap['assets/known.png'],JSON.stringify(r.skippedFiles));
 });
