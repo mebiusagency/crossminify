@@ -15,3 +15,6 @@ CONTRIBUTING.md
 *.zip
 .env
 .env.*
+
+# Embedded CSS uses CrossMinify's Clean-CSS callback.
+node_modules/lightningcss-*/**

@@ -52,6 +52,7 @@ async function verify(file,target,mode){
         assert(!names.has(name),'Duplicate package entry: '+entry.fileName);
         names.add(name);
         assert(allowed.has(name)||dependencies.has(root),'Unexpected package entry: '+entry.fileName);
+        assert(!root?.startsWith('extension/node_modules/lightningcss-'),'Unused native CSS package: '+entry.fileName);
         assert.notEqual((entry.externalFileAttributes>>>16)&0o170000,0o120000,'Symlink package entry: '+entry.fileName);
         if(name==='extension.vsixmanifest'){
           const identities=[],assets=[];

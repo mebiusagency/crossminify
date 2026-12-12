@@ -74,6 +74,12 @@ test('HTML style elements and style attributes use the same exact CSS policy',as
   assert.match(out,/style="color:hsl\(0,0%,90%\);opacity:\.987654321"/);
   assert.match(out,/fill="hsl\(0,0%,90%\)"/);
 });
+test('embedded CSS opts out explicitly and rejects an invalid engine option',async()=>{
+  const html='<style>p { color: hsl(0,0%,90%) }</style><p>Text</p>';
+  const out=await engines.htmlMinify(html,{preset:'comprehensive',minifyCSS:false});
+  assert.match(out,/p \{ color: hsl\(0,0%,90%\) \}/);
+  await assert.rejects(engines.htmlMinify(html,{minifyCSS:1}),/crossminify\.advanced\.html\.minifyCSS/);
+});
 test('full build preserves exact CSS in files and embedded styles with no extra configuration',async t=>{
   const root=await mkdtemp(path.join(os.tmpdir(),'crossminify-colors-')),out=root+'-out';t.after(async()=>{await rm(root,{recursive:true,force:true});await rm(out,{recursive:true,force:true});});
   const html='<!doctype html><html><head><style>.inline{color:hsl(0,0%,90%)}</style><link rel="stylesheet" href="style.css"></head><body><div class="sample" style="background-color:hsl(45,33%,83%)">Text</div></body></html>';

@@ -5,8 +5,11 @@ async function htmlMinify(source,options,onNote=()=>{},definitions){
   const {minify}=await import('html-minifier');
   // Keep the existing per-element boundaries. Script and stylesheet order,
   // separate scopes, and element identity are observable.
-  const h={...options,continueOnMinifyError:false,minifyURLs:false,minifySVG:false,mergeScripts:false,mergeStyles:false};
+  const h={...options,minifyCSS:options?.minifyCSS??false,continueOnMinifyError:false,minifyURLs:false,minifySVG:false,mergeScripts:false,mergeStyles:false};
   if(h.minifyCSS===true)h.minifyCSS={};
+  if(h.minifyCSS&&typeof h.minifyCSS!=='object'&&typeof h.minifyCSS!=='function'){
+    throw Error('Invalid setting crossminify.advanced.html.minifyCSS: expected a boolean or Clean-CSS options.');
+  }
   if(h.minifyCSS&&typeof h.minifyCSS==='object'){
     const css={...h.minifyCSS,rebase:false,inline:['none'],sourceMap:false};
     h.minifyCSS=(text,type)=>{

@@ -8,6 +8,7 @@
 - Read and hash each text input together, and reuse created export directories.
 - Add native settings links and check all contributed controls and the VSIX documentation manifest.
 - Pin the development-only VSIX packager's glob dependency to a patched version.
+- Omit the unused Lightning CSS native bindings from the VSIX. Embedded CSS uses the same exact-value checks and optimizer as standalone stylesheets.
 - Coordinate private global JavaScript functions and variables across classic scripts, local modules and embedded scripts. Preserve names shared with legacy block functions and global object writes.
 - Default the native JavaScript compile constants to `window.PRODUCTION = true` across profiles. Editable constants drive Terser dead-code elimination and respect local bindings and property writes.
 - Shorten generated dictionary pathname lookups while preserving same-origin matching and the original request fallback.
