@@ -89,6 +89,7 @@ function summaryLines(report){
     'File candidates preserved: '+n(Object.keys(report.skippedFiles).length),
     'Explicitly omitted: '+n(report.omitted.length)+' | Other excluded inputs: '+n(report.excluded.length),
     'Recognized resource dependencies: '+n(report.resourceDependencies.length),
+    'Signature collisions resolved: '+n(report.signatureCollisions?.length||0),
     'Notes: '+n(report.notes.length),
     'Review preserved names, excluded inputs and notes before deploying. Static analysis does not prove complete behavioral equivalence.'
   ];return lines;

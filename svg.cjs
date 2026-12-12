@@ -116,14 +116,16 @@ function compactPath(source,tokens=pathTokens(source),canonical=geometryTokens(t
   return best;
 }
 // Compare XML events without executing content or loading external resources.
-function signature(source,paths=false,proposals){
+function signature(source,paths=false,proposals,graphicsWhitespace=false){
   const hash=createHash('sha256');let root=null;
+  const containers=new Set(['svg','g','defs','clipPath','mask']),elements=[];
   const event=value=>hash.update(JSON.stringify(value)).update('\n');
   const parser=new SaxesParser({xmlns:true});
   parser.on('doctype',()=>{throw Error('DTD is outside the supported SVG scope');});
   parser.on('error',e=>{throw e;});
   parser.on('opentag',tag=>{
     if(!root)root=tag;
+    if(graphicsWhitespace)elements.push(tag);
     const d=Object.hasOwn(tag.attributes,'d')?tag.attributes.d:null;
     const tokens=d&&paths&&tag.local==='path'?pathTokens(d.value):null;
     const geometry=geometryTokens(tokens);
@@ -135,17 +137,25 @@ function signature(source,paths=false,proposals){
       a.name,a.uri,a===d?(geometry??a.value):a.value
     ])]);
   });
-  parser.on('closetag',tag=>event(['close',tag.name]));
-  for(const name of ['text','cdata','comment','processinginstruction','xmldecl'])parser.on(name,value=>event([name,value]));
+  parser.on('closetag',tag=>{
+    if(graphicsWhitespace)elements.pop();
+    event(['close',tag.name]);
+  });
+  parser.on('text',value=>{
+    const owner=elements.at(-1);
+    if(!graphicsWhitespace||!owner||owner.uri!==root.uri||!containers.has(owner.local)||!/^[\t\r\n ]*$/.test(value))event(['text',value]);
+  });
+  for(const name of ['cdata','comment','processinginstruction','xmldecl'])parser.on(name,value=>event([name,value]));
   parser.write(source).close();
   if(root?.local!=='svg'||(root.uri&&root.uri!=='http://www.w3.org/2000/svg'))throw Error('Not a standalone SVG document');
   return hash.digest('hex');
 }
-function minifySVG(source,{paths=false}={}){
+function minifySVG(source,{paths=false,imageFormatting=false}={}){
   // The XML validation pass also discovers supported paths. Use the original
   // source spans for edits so unrelated serialization cannot change.
   const proposals=paths&&!/<(?:[\w-]+:)?(?:script|style|animate\w*|set|foreignObject)\b|\b(?:on[a-z]+|attributeName)\s*=/i.test(source)?[]:null;
-  const before=signature(source,Boolean(proposals),proposals),changes=[];
+  const graphicsWhitespace=Boolean(imageFormatting&&proposals&&!/<!--|<!\[CDATA\[|<\?xml-stylesheet|\bxml:space\s*=/i.test(source));
+  const before=signature(source,Boolean(proposals),proposals,graphicsWhitespace),changes=[];
   let index=0;
   scanMarkup(source,tag=>{
     if(tag.dynamic||tag.attrs.some(a=>a.value===null||!a.quote))throw Error('Unsupported SVG attribute syntax');
@@ -167,7 +177,11 @@ function minifySVG(source,{paths=false}={}){
     if(compact!==original)changes.push([tag.start,tag.end,compact]);
   },kind=>{if(kind==='malformed'||kind==='php')throw Error('Unsupported SVG structure');});
   const result=edits(source,changes);
-  if(result!==source&&signature(result,Boolean(proposals))!==before)throw Error('SVG XML events changed');
+  if(graphicsWhitespace){
+    const compact=result.replace(/>[\t\r\n ]+</g,'><');
+    if(compact!==result&&signature(compact,Boolean(proposals),undefined,true)===before)return compact;
+  }
+  if(result!==source&&signature(result,Boolean(proposals),undefined,graphicsWhitespace)!==before)throw Error('SVG XML events changed');
   return result;
 }
 module.exports={minifySVG,compactPath,pathTokens,geometryTokens};

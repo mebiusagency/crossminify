@@ -2,6 +2,9 @@
 
 ## 1.0.0 release candidate
 
+- Allocate deterministic four-character signatures for assets and eligible folders, with portable collision resolution and a private report of the extensions used.
+- Relocate Schema.org media URLs whose origin and mount match the project's declarations. Preserve page identities, external URLs, and protected paths.
+- Distinguish DOM and CSS syntax from filename and identifier homonyms. Compact formatting in isolated SVG images and word-to-string separation in verified PHP tokens.
 - Rename private dictionary files as a group and use direct expressions for finite path selectors. Keep open navigation inputs on their original request when they do not resolve to a mapped dictionary.
 - Shorten responsive source names and verify their filename tests against the exported names. Relocate verified fallback sources and preserve public asset URLs declared in structured data.
 - Resolve private identifiers in PHP-inlined SVG and compact exact SVG curve syntax and unobserved JSON-LD whitespace.

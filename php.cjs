@@ -262,6 +262,7 @@ function minifyPHP(source,onNote=()=>{}){
       if(prev.type==='T_COMMENT'&&/^(?:\/\/|#)/.test(prev.value))return t.value;
       const a=prev.value.slice(-1),b=next.value[0];
       if(/[;,()\[\]{}]/.test(a)||/[;,()\[\]{}]/.test(b))return '';
+      if(more&&(prev.type==='T_CONSTANT_ENCAPSED_STRING'||next.type==='T_CONSTANT_ENCAPSED_STRING'))return '';
       if(more&&(operator.test(a)!==operator.test(b)||a!=='$'&&b==='$'))return '';
       return ' ';
     }).join('');

@@ -11,6 +11,13 @@ const norm=p=>p.replaceAll('\\','/'),id=n=>n?.type==='Identifier'?n.name:undefin
 const literal=n=>n?.type==='Literal'&&typeof n.value==='string'?n.value:undefined;
 const nodeKey=n=>n&&n.type+':'+n.start+':'+n.end;
 const functions=new Set(['FunctionDeclaration','FunctionExpression','ArrowFunctionExpression']);
+const domLookups=new Set(['getElementById','querySelector','querySelectorAll']);
+function domLookupBinding(binding,parents){
+  const call=binding.init;
+  return binding.kind==='const'&&!binding.written&&!binding.ambiguous&&call?.type==='CallExpression'&&!call.optional&&
+    domLookups.has(member(call.callee))&&call.arguments.length===1&&literal(call.arguments[0])!==undefined&&
+    !binding.refs.some(ref=>parents.get(ref)?.shorthand);
+}
 const limit=128,finite=values=>values.length<=limit&&values.every(v=>typeof v==='string'&&v.length<=16384)?{kind:'strings',values:[...new Set(values)]}:null;
 const dom=tags=>({kind:'dom',tags}),collection=tags=>({kind:'collection',tags});
 function merge(a,b){if(!a||!b)return null;if(a.kind==='strings'&&b.kind==='strings')return finite([...a.values,...b.values]);if(a.kind===b.kind&&['dom','collection','media-url'].includes(a.kind))return {kind:a.kind,tags:[...new Set([...a.tags,...b.tags])]};if(a.kind===b.kind&&a.kind==='path')return a;if([a,b].every(v=>v.kind==='path'||v.kind==='strings'&&v.values.every(s=>!/[?#\\\s]/.test(s))))return {kind:'path'};return null;}
@@ -835,7 +842,12 @@ function analyzeScript(ast,file,context){
         readPaths:exclusive&&readPaths.length===b.refs.length?readPaths:[]});
     }
   }
+  const domBindings=new Map();
+  if(closed)for(const binding of bindings)if(domLookupBinding(binding,parents)&&bindingCounts.get(binding.token.name)===1&&
+    !externalUse(binding)&&value(binding.init)?.kind==='dom'){
+    domBindings.set(binding.token.name,[...new Set([binding.token,...binding.refs])].map(node=>[node.start,node.end]));
+  }
   if(budget<0)return {proofs:new Map(),idDomains:new Map(),selectorDomains:new Map(),edges:[],protectedPaths:new Set(),dictionaryCandidates:[],closed:false,diagnostics:{budgetExceeded:true}};
-  return {proofs,idDomains,selectorDomains,edges,protectedPaths,dictionaryCandidates,rewriteableDataset,derivedDataset,derivedRelocationClosed,mediaRelations,mediaMarkerTests,closed,diagnostics:{dormant:dormant.size,mediaClosed,unknownAttrs,dynamicGlobal,dynamicMarkup,globalAlias,builtinAlias,unsafeBuiltinMutation,unsafeComputedWrite,unsafeObjectWrite,unsafeMutation,escapedApi}};
+  return {proofs,idDomains,selectorDomains,edges,protectedPaths,dictionaryCandidates,rewriteableDataset,derivedDataset,derivedRelocationClosed,mediaRelations,mediaMarkerTests,domBindings,closed,diagnostics:{dormant:dormant.size,mediaClosed,unknownAttrs,dynamicGlobal,dynamicMarkup,globalAlias,builtinAlias,unsafeBuiltinMutation,unsafeComputedWrite,unsafeObjectWrite,unsafeMutation,escapedApi}};
 }
-module.exports={analyzeScript,lexical,nodeKey,privateObjectKeys};
+module.exports={analyzeScript,domLookupBinding,lexical,nodeKey,privateObjectKeys};

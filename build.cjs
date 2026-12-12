@@ -7,7 +7,7 @@ const {analyzeProject,phpAssetEdits}=require('./analysis.cjs');
 const {privateObjectKeys}=require('./flow.cjs');
 const {phpKeys,minifyPHP,phpInstructionSpans,maskPhpInstructions,locationSensitivePHP,obfuscatePhpLocals,obfuscatePhpPrivateMethods,withPhpAnalysis}=require('./php.cjs'),{minifyJSON,rewriteStructuredData}=require('./json.cjs'),{minifyCss,whitespaceSelectors,changesWhitespace}=require('./css-fidelity.cjs'),{minifySVG}=require('./svg.cjs');
 const postcss=require('postcss'), valueParser=require('postcss-value-parser');
-const {snapshot,verifySnapshot,createDigest}=require('./integrity.cjs'),{describeFile,summarizeFiles}=require('./report.cjs'),{requiresModule,withJavaScriptAnalysis}=require('./script-mode.cjs');
+const {snapshot,verifySnapshot,createDigest}=require('./integrity.cjs'),{describeFile,summarizeFiles}=require('./report.cjs'),{requiresModule,withJavaScriptAnalysis,releaseJavaScriptAnalysis}=require('./script-mode.cjs');
 function cssUrls(s){const out=[];const ast=postcss.parse(s,{map:false});const read=(value,isImport=false)=>{const v=valueParser(value);v.walk(n=>{if(n.type==='function'&&n.value.toLowerCase()==='url'){const a=n.nodes.filter(x=>x.type!=='space'&&x.type!=='comment');out.push(a.length===1?a[0].value:valueParser.stringify(a));return false;}});if(isImport){const n=v.nodes.find(x=>x.type!=='space'&&x.type!=='comment');if(n?.type==='string')out.push(n.value);}};ast.walkDecls(d=>read(d.value));ast.walkAtRules('import',n=>read(n.params,true));return new Set(out);}
 function canonicalCssUrl(value){
   // Clean-CSS can remove redundant leading ./ segments. Only normalize a
@@ -332,13 +332,15 @@ async function buildProject(root,out,engines,settings,log=()=>{},progress=()=>{}
   if(!cfg.allowTopLevelMangle)notes.push('CrossMinify disables top-level/property mangling for classic scripts by default to protect cross-file globals.');
   if(settings.css?.rebase!==false)notes.push('CSS URL rebasing disabled to preserve relative paths.');
   if(opts.js.sourceMap||opts.css.sourceMap)throw Error('Source maps are not supported in production builds.');
+  releaseJavaScriptAnalysis();
   progress('Minifying project files');
   const results=new Map();
   const cssMin=(s,p,options=opts.css)=>minifyCss(s,options,engines.CleanCSS,(before,after)=>verifyCssUrls(before,after,p),note=>notes.push(p+': '+note));
   for(const [p,s] of r.files){const e=suffix(p);let value=s;
     if(preservedSet.has(p)||noMinifySet.has(p)){if(codeExt.has(e)&&/sourceMappingURL\s*=/.test(s))throw Error(`${p}: Source map reference detected.`);results.set(p,s);continue;}
     if(e==='.json'&&enabled.json===true){try{value=minifyJSON(s);}catch{notes.push(p+': invalid JSON preserved without minification.');}}
-    else if(e==='.svg'&&enabled.svg===true){try{value=minifySVG(s,{paths:analysis.svgPathsSafe});}catch(error){notes.push(p+': SVG preserved without minification ('+error.message+').');}}
+    else if(e==='.svg'&&enabled.svg===true){try{value=minifySVG(s,{paths:analysis.svgPathsSafe,
+      imageFormatting:analysis.imageSvgFormatting.has(p.replaceAll('\\','/'))});}catch(error){notes.push(p+': SVG preserved without minification ('+error.message+').');}}
     else if(e==='.css'&&enabled.css!==false)value=cssMin(s,p);
     else if(['.js','.mjs','.cjs'].includes(e)&&enabled.javascript!==false){const q=await engines.terser.minify(s,safeJS(opts.js,e==='.js'&&requiresModule(s)?'.mjs':e,cfg.allowTopLevelMangle));if(typeof q.code!=='string')throw Error(`${p}: Terser produced no code.`);value=q.code;}
     else if(['.html','.htm','.php'].includes(e)&&(e==='.php'?enabled.php!==false:enabled.html!==false)){
@@ -398,6 +400,6 @@ async function buildProject(root,out,engines,settings,log=()=>{},progress=()=>{}
   }catch(e){await fs.rm(out,{recursive:true,force:true});throw e;}
 
   const summary=summarizeFiles(entries);
-  return {schemaVersion:1,features:{identifiers:cfg.enableIdentifiers!==false,fileRenaming:cfg.fileRenamingEnabled??Boolean(cfg.autoPrivateAssets||cfg.privateAssets?.length||cfg.privateDirectoryFamilies?.length),blockedByPreservedText:preservedText},layout:cfg.layout||'original',durationMs:Date.now()-started,summary,fileDetails:entries,renamed:r.map.size+scopedIdentifiers.length,scopedIdentifiers,skipped:r.skipped,skippedDetails:r.skippedDetails,profile:r.profile,notes,excluded,preserved,omitted,noMinify,keepPaths,aliases:[...aliases],files:files.length,map:Object.fromEntries(r.map),renamedFiles:summary.renamedOnly+summary.renamedAndMoved,movedFiles:summary.movedOnly+summary.renamedAndMoved,changedPaths:summary.pathChanged,fileMap:Object.fromEntries(asset.map),skippedFiles:asset.skipped,resourceDependencies:asset.dependencies||[],analysis:{...analysis.report,dictionaryApplied:autoDictionaryApplied&&!preservedText&&cfg.enableIdentifiers!==false}};
+  return {schemaVersion:1,features:{identifiers:cfg.enableIdentifiers!==false,fileRenaming:cfg.fileRenamingEnabled??Boolean(cfg.autoPrivateAssets||cfg.privateAssets?.length||cfg.privateDirectoryFamilies?.length),blockedByPreservedText:preservedText},layout:cfg.layout||'original',durationMs:Date.now()-started,summary,fileDetails:entries,renamed:r.map.size+scopedIdentifiers.length,scopedIdentifiers,skipped:r.skipped,skippedDetails:r.skippedDetails,profile:r.profile,notes,excluded,preserved,omitted,noMinify,keepPaths,aliases:[...aliases],files:files.length,map:Object.fromEntries(r.map),renamedFiles:summary.renamedOnly+summary.renamedAndMoved,movedFiles:summary.movedOnly+summary.renamedAndMoved,changedPaths:summary.pathChanged,fileMap:Object.fromEntries(asset.map),signatureCollisions:asset.signatureCollisions||[],skippedFiles:asset.skipped,resourceDependencies:asset.dependencies||[],analysis:{...analysis.report,dictionaryApplied:autoDictionaryApplied&&!preservedText&&cfg.enableIdentifiers!==false}};
 }
 module.exports={build,collect,minifyOptions,verifyCssUrls};

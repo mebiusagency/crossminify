@@ -64,17 +64,53 @@ function rewriteStructuredData(source,transform){
   });
   return edits(source,changes);
 }
-function structuredResourceURLs(source,paths){
-  let strings;
-  try{const template=jsonTemplate(source);if(!template)return [];strings=jsonStructure(template.text,{values:true}).strings;}catch{return [];}
-  const targets=[];
-  for(const reference of strings){
-    if(!/^(?:https?:\/\/|\/(?!\/))/i.test(reference)||reference.includes('CROSSMINIFY_JSON_SLOT_'))continue;
-    let target;
-    try{target=decodeURI(new URL(reference,'https://example.invalid').pathname).slice(1);}catch{continue;}
-    if(paths.has(target))targets.push({target,reference});
+const schemaContext=/^https?:\/\/schema\.org\/?$/i;
+const mediaProperties=new Set(['logo','image','thumbnail','thumbnailUrl','contentUrl','embedUrl','icon','screenshot']);
+const schemaType=(value,name)=>value===name||value==='https://schema.org/'+name||value==='http://schema.org/'+name;
+function structuredDocument(source){
+  try{
+    const template=jsonTemplate(source);
+    if(!template)return null;
+    const {keys,strings}=jsonStructure(template.text,{values:true});
+    const fields=new Map(strings.map(field=>[JSON.stringify(field.path),field.value]));
+    const contexts=keys.filter(key=>key.name==='@context');
+    const schema=contexts.length>0&&keys.length===new Set(keys.map(key=>JSON.stringify(key.path))).size&&
+      contexts.every(key=>schemaContext.test(fields.get(JSON.stringify(key.path))||''));
+    const fieldValue=(base,key)=>fields.get(JSON.stringify([...base,key]));
+    const sites=schema?strings.filter(({value,path})=>path.at(-1)==='url'&&
+      schemaType(fieldValue(path.slice(0,-1),'@type'),'WebSite')).map(field=>field.value):[];
+    const mediaKeys=schema?keys.filter(key=>mediaProperties.has(key.name)):[];
+    return {template,strings,sites,mediaKeys,media(field){
+      if(!schema)return false;
+      const propertyPath=field.path.slice();
+      while(typeof propertyPath.at(-1)==='number')propertyPath.pop();
+      const property=propertyPath.pop();
+      return mediaProperties.has(property)||property==='url'&&['ImageObject','VideoObject','AudioObject'].some(type=>
+        schemaType(fieldValue(propertyPath,'@type'),type));
+    }};
+  }catch{return null;}
+}
+function structuredResourceURLs(document,paths,site){
+  const targets=[],external=[];
+  for(const field of document?.strings||[]){
+    const reference=field.value;
+    if(!/^(?:https?:\/\/|\/)/i.test(reference)||reference.includes('CROSSMINIFY_JSON_SLOT_'))continue;
+    let address,pathname;
+    try{
+      address=new URL(reference,site?.origin||'https://example.invalid');
+      pathname=decodeURI(address.pathname);
+    }catch{continue;}
+    if(site&&address.origin!==site.origin){external.push(field);continue;}
+    const root=site?.prefix||'';
+    const within=pathname.startsWith(root+'/'),target=within?pathname.slice(root.length+1):null;
+    if(site&&!within){external.push(field);continue;}
+    if(target&&paths.has(target)){
+      const rewritable=Boolean(site&&document.media(field)&&!address.username&&!address.password&&
+        !/[\\?#]/.test(target)&&!target.split('/').includes('..')&&!/%(?:2f|5c)/i.test(address.pathname));
+      targets.push({target,reference,...(rewritable&&{field,path:address.pathname})});
+    }
   }
-  return targets;
+  return {targets,external};
 }
 // Use a grammar-aware tree for key edits, not a string/brace heuristic.
  // Keep original lexical spans: numbers, duplicate properties, escapes and
@@ -98,9 +134,9 @@ function jsonStructure(source,{values=false}={}){
     }else if(node.type==='array'){
       const children=node.children||[];
       for(let i=children.length-1;i>=0;i--)stack.push({node:children[i],path:[...path,i],depth:depth+1});
-    }else if(values&&node.type==='string')strings.push(node.value);
+    }else if(values&&node.type==='string')strings.push({value:node.value,path,offset:node.offset,length:node.length});
   }
   keys.sort((a,b)=>a.offset-b.offset);
   return {type:root.type,keys,...(values&&{strings})};
 }
-module.exports={minifyJSON,jsonStructure,jsonScript,structuredResourceURLs,rewriteStructuredData};
+module.exports={minifyJSON,jsonStructure,jsonScript,structuredDocument,structuredResourceURLs,rewriteStructuredData};

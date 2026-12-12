@@ -8,6 +8,13 @@ async function withJavaScriptAnalysis(run){
   try{return await analysisContext.run(cache,run);}
   finally{cache.module.clear();cache.script.clear();}
 }
+function releaseJavaScriptAnalysis(){
+  const cache=analysisContext.getStore();
+  // The graph and identifier passes are finished. Terser builds its own
+  // trees and does not need the intermediate versions retained here.
+  cache?.module.clear();
+  cache?.script.clear();
+}
 function parseAs(source,sourceType){
   const cache=analysisContext.getStore()?.[sourceType];
   if(cache?.has(source)){
@@ -65,4 +72,4 @@ function requiresModule(source){
   try{parseAs(source,'script');return false;}
   catch{try{parseAs(source,'module');return true;}catch{return false;}}
 }
-module.exports={requiresModule,parseJS,withJavaScriptAnalysis,syntaxIndex,walk};
+module.exports={requiresModule,parseJS,withJavaScriptAnalysis,releaseJavaScriptAnalysis,syntaxIndex,walk};

@@ -18,6 +18,7 @@ const propMethods=new Set(['setProperty','getPropertyValue','removeProperty','ge
 const attrMethods=new Set(['setAttribute','getAttribute','hasAttribute','removeAttribute','toggleAttribute']);
 const literal=n=>n?.type==='Literal'&&typeof n.value==='string';
 const member=n=>n?.type==='MemberExpression'?(n.computed?n.property.value:n.property.name):undefined;
+const visibilityKeyword=value=>typeof value==='string'&&/^(?:visible|hidden|collapse)$/i.test(value.trim());
 const staticValue=s=>s!=null&&!/[<&%{}\\]/.test(s);
 function rename(files,options={}){
   const symbols=new Map(), blocked=new Map(), notes=new Set(), protectedNames=new Set(options.keepIdentifiers||[]);
@@ -193,28 +194,64 @@ function rename(files,options={}){
   const trial=transform(provisional,true),residual=new Map();
   for(const [p,s] of trial){let parts=[s];if(scripts.has(ext(p))){
     parts=[];
-    const ast=parseJS(s),localDomNames=new Set(),analysis=options.analysis;
-    if(analysis?.flows.size===1&&analysis.flows.get(p.replaceAll('\\','/'))?.closed&&
-      [...symbols].some(([name,kinds])=>kinds.has('id')&&s.includes(name))){
+    const ast=parseJS(s),localDomNames=new Set(),analysis=options.analysis,flow=analysis?.flows.get(p.replaceAll('\\','/'));
+    let scopes;
+    if(analysis?.flows.size===1&&flow?.closed&&
+      ([...symbols].some(([name,kinds])=>kinds.has('id')&&s.includes(name))||s.includes('visibility'))){
       try{
-        const {bindings,resolve}=require('./flow.cjs').lexical(ast);
-        for(const binding of bindings){
+        const {domLookupBinding,lexical}=require('./flow.cjs');
+        scopes=lexical(ast);
+        for(const binding of scopes.bindings){
           const call=binding.init,method=call?.callee;
-          if(binding.kind==='const'&&!binding.written&&!binding.ambiguous&&symbols.get(binding.token.name)?.has('id')&&
-            call?.type==='CallExpression'&&!call.optional&&method?.object?.type==='Identifier'&&method.object.name==='document'&&
-            !resolve(method.object)&&['getElementById','querySelector','querySelectorAll'].includes(member(method))&&literal(call.arguments[0])){
+          if(symbols.get(binding.token.name)?.has('id')&&domLookupBinding(binding,scopes.parents)&&
+            (flow.domBindings?.has(binding.token.name)||method?.object?.name==='document'&&!scopes.resolve(method.object))){
             localDomNames.add(binding.token);
             for(const ref of binding.refs)localDomNames.add(ref);
           }
         }
-      }catch{localDomNames.clear();}
+      }catch{localDomNames.clear();scopes=undefined;}
     }
-    walk(ast,n=>{if(literal(n))parts.push(n.value);if(n.type==='TemplateElement')parts.push(n.value.cooked??n.value.raw);if(n.type==='Identifier'&&!options.assumeClosedWorld&&!localDomNames.has(n))parts.push(n.name);if(n.type==='Property'&&!n.computed&&n.key.type==='Identifier')parts.push(n.key.name);if(n.type==='MemberExpression'&&!n.computed&&n.property.type==='Identifier')parts.push(n.property.name);if(n.type==='Literal'&&n.regex)parts.push(n.regex.pattern);});
-  }else if(ext(p)==='css'){const a=postcss.parse(s,{map:false});a.walkComments(n=>n.remove());parts=[a.toString()];}
+    function styleKeyword(node,parent){
+      if(!scopes||!visibilityKeyword(node.value))return false;
+      const style=parent?.type==='AssignmentExpression'&&parent.operator==='='&&parent.right===node&&
+        member(parent.left)==='visibility'?parent.left.object:null;
+      const object=parent?.type==='Property'&&!parent.computed&&parent.value===node&&
+        (parent.key.name??parent.key.value)==='visibility'?scopes.parents.get(parent):null;
+      const call=object?.type==='ObjectExpression'?scopes.parents.get(object):null;
+      const assigned=call?.type==='CallExpression'&&call.arguments.slice(1).includes(object)&&member(call.callee)==='assign'&&
+        call.callee.object?.name==='Object'&&!scopes.resolve(call.callee.object)?call.arguments[0]:null;
+      const target=style||assigned,binding=member(target)==='style'&&scopes.resolve(target.object);
+      return binding?.token&&flow.domBindings?.has(binding.token.name);
+    }
+    walk(ast,(n,parent)=>{if(literal(n)&&!styleKeyword(n,parent))parts.push(n.value);if(n.type==='TemplateElement')parts.push(n.value.cooked??n.value.raw);if(n.type==='Identifier'&&!options.assumeClosedWorld&&!localDomNames.has(n))parts.push(n.name);if(n.type==='Property'&&!n.computed&&n.key.type==='Identifier')parts.push(n.key.name);if(n.type==='MemberExpression'&&!n.computed&&n.property.type==='Identifier')parts.push(n.property.name);if(n.type==='Literal'&&n.regex)parts.push(n.regex.pattern);});
+  }else if(ext(p)==='css'){
+    const a=postcss.parse(s,{map:false}),selectors=selector();
+    a.walkComments(n=>n.remove());
+    a.walkRules(rule=>{
+      if(![...rule.selector.matchAll(/:([\w-]+)/g)].some(match=>symbols.has(match[1])))return;
+      try{
+        const parsed=selectors.astSync(rule.selector);
+        parsed.walkPseudos(pseudo=>{if(!pseudo.value.startsWith(':--'))pseudo.value=':';});
+        rule.selector=parsed.toString();
+      }catch{}
+    });
+    a.walkDecls(declaration=>{if(declaration.prop.toLowerCase()==='visibility'&&visibilityKeyword(declaration.value))declaration.value='';});
+    parts=[a.toString()];
+  }
   else if(markup.has(ext(p))){
     const observable=rewriteStructuredData(s,body=>edits(body,jsonStructure(body).keys.map(({offset,length})=>[offset,offset+length,'""'])));
     parts=[observable.replace(/<!--[\s\S]*?-->/g,'')];
-  }else if(ext(p)==='json'){try{JSON.parse(s);for(const m of s.matchAll(/"(?:[^"\\]|\\[\s\S])*"/g))parts.push(JSON.parse(m[0]));}catch{}}
+  }else if(ext(p)==='json'){
+    try{
+      if(jsonFiles.has(p.replaceAll('\\','/'))&&options.analysis?.dictionaryOptions?.privateJsonFiles?.includes(p.replaceAll('\\','/'))){
+        parts=jsonStructure(s,{values:true}).keys.map(key=>key.name);
+        JSON.parse(s,(_key,value)=>{if(typeof value==='string'&&(!/\s/.test(value)||/[.#/<\\]/.test(value)))parts.push(value);return value;});
+      }else{
+        JSON.parse(s);
+        parts=[...s.matchAll(/"(?:[^"\\]|\\[\s\S])*"/g)].map(match=>JSON.parse(match[0]));
+      }
+    }catch{}
+  }
     const found=new Set(parts.flatMap(tokens));for(const n of fontNames)if(parts.some(x=>x.replace(/\s+/g,' ').toLowerCase().includes(n.replace(/\s+/g,' ').toLowerCase())))found.add(n);for(const n of attrKeys)if([...found].some(x=>x.toLowerCase()===n.toLowerCase()))found.add(n);for(const n of found)if(symbols.has(n)){if(!residual.has(n))residual.set(n,new Set());residual.get(n).add(p);}}
   const rewritten=new Set([...trial.values()].flatMap(tokens));const map=new Map(),skipped=[],skippedDetails=Object.create(null);
   for(const [n,k] of symbols){const why=[...(!rewritten.has(provisional.get(n))?['no recognized occurrence']:[]),...(protectedNames.has(n)?['public/reserved/ambiguous identifier']:[]),...(residual.has(n)?['unresolved occurrence']:[]),...[...k].flatMap(x=>[...(blocked.get(x)||[])])];if(why.length){skipped.push(n);skippedDetails[n]={kinds:[...k],reason:[...new Set(why)],files:[...(residual.get(n)||[])]};}else map.set(n,provisional.get(n));}

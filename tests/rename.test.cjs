@@ -28,7 +28,45 @@ test('static string evaluation does not execute calls or guess runtime identifie
 
 test('compact and flat relocate selected stylesheets and leaf assets and rewrite static URLs',()=>{for(const layout of ['compact','flat']){const f=new Map([['index.html','<img src="media/photos/cover.png"><link href="styles/theme.css" rel="stylesheet">'],['styles/theme.css','a{background:url(../media/photos/cover.png)}']]);const r=renameAssets(f,[...f.keys(),'media/photos/cover.png'],{layout,privateAssets:['media/photos/cover.png','styles/theme.css']});assert.equal(r.map.size,2,JSON.stringify(r.skipped));const next=r.map.get('media/photos/cover.png'),sheet=r.map.get('styles/theme.css');assert(next&&!next.startsWith('media/'));assert.equal(next.includes('/'),layout==='compact');assert(r.files.get('index.html').includes(next));assert(r.files.get('index.html').includes(sheet));const relative=require('node:path').posix.relative(require('node:path').posix.dirname(sheet),next);assert(r.files.get('styles/theme.css').includes('url('+relative+')'));}});
 test('relocation is conservative when local server configuration is present',()=>{const f=new Map([['index.html','<img src="media/cover.png">'],['.htaccess','RewriteEngine On']]);const r=renameAssets(f,[...f.keys(),'media/cover.png'],{layout:'flat',privateAssets:['media/cover.png']});assert.equal(r.map.size,0);});
-test('flat relocation avoids existing directory names and case insensitive collisions',()=>{const f=new Map([['index.html','<img src="media/cover.png">']]);const r=renameAssets(f,[...f.keys(),'media/cover.png','F0.PNG/other.txt'],{layout:'flat',privateAssets:['media/cover.png']});assert.equal(r.map.size,1);assert.notEqual(r.map.get('media/cover.png').toLowerCase(),'f0.png');});
+test('flat relocation extends a signature occupied by an existing directory on a case-insensitive filesystem',()=>{
+ const file='media/cover.png',f=new Map([['index.html','<img src="media/cover.png">']]);
+ const settings={layout:'flat',privateAssets:[file]};
+ const normal=renameAssets(f,[...f.keys(),file],settings).map.get(file);
+ const reserved=normal.toUpperCase()+'/other.txt';
+ const result=renameAssets(f,[reserved,file,...f.keys()],settings);
+ assert.match(normal,/^[a-z0-9]{4}\.png$/);
+ assert.match(result.map.get(file),new RegExp('^'+normal.slice(0,4)+'[a-z0-9]\\.png$'));
+ assert.deepEqual(result.signatureCollisions[0].conflicts,[{signature:normal.slice(0,4),path:normal,reason:'occupied-path'}]);
+ const longer=renameAssets(f,[reserved,result.map.get(file).toUpperCase()+'/other.txt',file,...f.keys()],settings);
+ assert.match(longer.map.get(file),new RegExp('^'+normal.slice(0,4)+'[a-z0-9]{2}\\.png$'));
+ assert.equal(longer.signatureCollisions[0].conflicts.length,2);
+});
+test('asset and directory signatures survive noncolliding additions, edits, deletions and input order',()=>{
+ const first='pictures/gallery/frame.svg',second='pictures/gallery/card.svg',third='media/untouched.png';
+ const original=new Map([['index.html','<img src="'+first+'"><img src="'+second+'">'],[first,'<svg/>'],[second,'<svg/>']]);
+ const changed=new Map([['index.html','<img src="'+third+'"><img src="'+first+'">'],[third,'bytes'],[first,'<svg><path/></svg>']]);
+ for(const layout of ['original','compact','flat']){
+  const settings={layout,privateAssets:[first,second,third]};
+  const before=renameAssets(original,[...original.keys()],settings);
+  const after=renameAssets(changed,[...changed.keys()].reverse(),{...settings,privateAssets:[...settings.privateAssets].reverse()});
+  const windows=renameAssets(original,[...original.keys()].map(file=>file.replaceAll('/','\\')),settings);
+  assert.equal(after.map.get(first),before.map.get(first));
+  assert.equal(windows.map.get(first),before.map.get(first));
+  assert.match(before.map.get(first).split('/').at(-1),/^[a-z0-9]{4}\.svg$/);
+  if(layout==='compact')assert(before.map.get(first).split('/').slice(0,-1).every(name=>/^[a-z0-9]{4}$/.test(name)));
+ }
+});
+test('two signatures with the same four characters resolve identically in either order',()=>{
+ const a='assets/sample-1025.svg',b='assets/sample-568.svg';
+ const docs=new Map([['index.html','<img src="'+b+'"><img src="'+a+'">'],[a,'<svg/>'],[b,'<svg/>']]);
+ const run=files=>renameAssets(docs,files,{layout:'flat',privateAssets:files.filter(file=>file.endsWith('.svg'))});
+ const before=run([...docs.keys()]),after=run([...docs.keys()].reverse());
+ assert.deepEqual(after.map,before.map);
+ assert.deepEqual(after.signatureCollisions,before.signatureCollisions);
+ assert.equal(before.map.get(a),'ar37.svg');
+ assert.match(before.map.get(b),/^ar37[a-z0-9]\.svg$/);
+ assert.deepEqual(before.signatureCollisions[0].conflicts,[{signature:'ar37',source:a}]);
+});
 
 test('static local path bindings are rewritten at the initializer without runtime code',()=>{const f=new Map([['index.html','<img src="/media/cover.png">'],['main.js','function load(){const directory="/media/";const resource=directory+"cover.png";return fetch(resource)}']]);const r=renameAssets(f,[...f.keys(),'media/cover.png'],{privateAssets:['media/cover.png']});assert.equal(r.map.size,1,JSON.stringify(r.skipped));assert(r.files.get('main.js').includes('const resource="/'+r.map.get('media/cover.png')+'"'));assert(r.files.get('main.js').includes('fetch(resource)'));});
 test('unknown, shared, global and eval-observable path bindings are preserved',()=>{for(const code of ['function load(id){const resource="/media/"+id+".png";return fetch(resource)}','function load(){const resource="/media/cover.png";console.log(resource);return fetch(resource)}','const resource="/media/cover.png";fetch(resource)','function load(){const resource="/media/cover.png";eval("resource");return fetch(resource)}']){const f=new Map([['index.html','<img src="/media/cover.png">'],['main.js',code]]);const r=renameAssets(f,[...f.keys(),'media/cover.png'],{privateAssets:['media/cover.png']});assert.equal(r.map.size,0,code);assert.equal(r.files.get('main.js'),code);}});
