@@ -58,12 +58,21 @@ async function main(vsix){
     await window.locator('.monaco-workbench').waitFor({timeout:15000});
     await window.keyboard.press('Control+,');
     const search=window.locator('.settings-editor .settings-header .search-container').first();
+    const searchEditor=search.locator('.monaco-editor').first();
     async function findSetting(id){
-      await search.click({timeout:15000});
+      await searchEditor.click({position:{x:8,y:8},timeout:15000});
       // Recent Monaco editors use EditContext with a read-only IME textarea.
+      await window.keyboard.press('Escape');
       await window.keyboard.press('Control+a');
-      await window.keyboard.type('@id:'+id);
-      return window.locator('.settings-editor [data-key="'+id+'"]').first();
+      await window.keyboard.press('Backspace');
+      await window.keyboard.insertText('@id:'+id);
+      const setting=window.locator('.settings-editor [data-key="'+id+'"]').first();
+      try{await setting.waitFor({timeout:15000});}
+      catch(error){
+        const query=await searchEditor.locator('.view-lines').innerText();
+        throw new Error(`Setting ${id} did not render for query ${JSON.stringify(query.trim())}`,{cause:error});
+      }
+      return setting;
     }
     for(const group of configuration)for(const [id,schema] of Object.entries(group.properties)){
       const setting=await findSetting(id),control=setting.locator('.setting-item-control');

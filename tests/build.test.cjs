@@ -282,7 +282,8 @@ test('source integrity full verification detects same-size changes regardless of
 });
 
 test('a source snapshot requires stable bytes when metadata changes during a read',async t=>{
-  const {root}=await fixture(t),{snapshot,digest}=require('../integrity.cjs');
+  const {root:fixtureRoot}=await fixture(t),{snapshot,digest}=require('../integrity.cjs');
+  const root=await fs.realpath(fixtureRoot);
   const file=path.join(root,'asset.bin');
   await fs.writeFile(file,Buffer.from([1,2,3]));
   let first=true;
