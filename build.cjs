@@ -140,7 +140,10 @@ async function buildProject(root,out,engines,settings,log=()=>{},progress=()=>{}
   for(const [key,values] of Object.entries(analysis.identifierOptions||{}))if(!Object.hasOwn(cfg,key))cross[key]=values;
   progress('Analyzing identifiers and resource paths');
   // Audit opaque SVG and metadata too. Existing .min variants are regenerated from their original.
-  const preservedText=preserved.some(p=>text.has(p));const untouched={files:text,map:new Map(),skipped:{},notes:[]};const asset=preservedText?untouched:renameAssets(text,files.map(f=>f.rel),cross);const r=(preservedText||cfg.enableIdentifiers===false)?{files:asset.files,map:new Map(),skipped:[],skippedDetails:{},notes:[],profile:'disabled'}:rename(asset.files,cross);
+  const preservedText=preserved.some(p=>text.has(p)),untouched={files:text,map:new Map(),skipped:{},notes:[]};
+  const asset=preservedText?untouched:renameAssets(text,files.map(f=>f.rel),cross);
+  if(asset.identifierEvidence)cross.analysis={...analysis,...asset.identifierEvidence};
+  const r=(preservedText||cfg.enableIdentifiers===false)?{files:asset.files,map:new Map(),skipped:[],skippedDetails:{},notes:[],profile:'disabled'}:rename(asset.files,cross);
   const phpKeyMap=new Map([...r.map].filter(([key])=>(cross.privateJsonKeys||[]).includes(key)));
   for(const [p,s] of text){
     if(suffix(p)!=='.php')continue;

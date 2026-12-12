@@ -31,6 +31,7 @@ function normalizeBinaryExtensions(values=[]){
 const urlAttrs=new Set(['src','href','poster','data','xlink:href','srcset','imagesrcset']);
 const member=n=>n?.type==='MemberExpression'?(n.computed?n.property.value:n.property.name):undefined;
 const literal=n=>n?.type==='Literal'&&typeof n.value==='string';
+const locationIndependentProofs=new Set(['finite-dom-url','canonical-url','derived-media-url','finite-fetch','path-suffix-fetch','unreferenced-function']);
 const esc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const derivedPairs=analysis=>(analysis?.report.flows||[]).flatMap(flow=>
   flow.provedUrls.flatMap(proof=>(proof.derivedPairs||[]).map(pair=>({consumer:flow.file,...pair}))));
@@ -205,32 +206,73 @@ function renameAssets(text,paths,options={}){
     // Only direct, recognizable DOM lookups are eligible for these rewrites.
     // Other object properties and unknown branches retain the existing guards.
     const documentAmbiguous=[...parents].some(([n,parent])=>n.type==='Identifier'&&n.name==='document'&&(!(parent?.type==='MemberExpression'&&parent.object===n)||['querySelector','getElementById'].includes(member(parent))&&!(parents.get(parent)?.type==='CallExpression'&&parents.get(parent).callee===parent)));
+    const flow=analysis?.flows.get(norm(p));
+    const currentScriptBases=new Map(),approvedCurrentScript=new Set();
+    if(flow?.closed&&!serverConfig&&!urlAmbiguous&&!documentAmbiguous){
+      walk(ast,node=>{
+        const [relative,address]=node.arguments||[],current=address?.object;
+        if(node.type!=='NewExpression'||node.callee.type!=='Identifier'||node.callee.name!=='URL'||
+          node.arguments.length!==2||!literal(relative)||!/^(?:\.\.?\/)+$/.test(relative.value)||
+          address?.computed||member(address)!=='src'||current?.computed||member(current)!=='currentScript'||
+          current.object?.type!=='Identifier'||current.object.name!=='document')return;
+        const directory=path.normalize(path.join(path.dirname(norm(p)),relative.value)).replace(/\/$/,'');
+        if(directory==='..'||directory.startsWith('../'))return;
+        currentScriptBases.set(node,{relative,directory});
+        approvedCurrentScript.add(current.property);
+      });
+      if([...parents.keys()].some(node=>(node.type==='Identifier'&&node.name==='currentScript'||
+        literal(node)&&node.value==='currentScript')&&!approvedCurrentScript.has(node))){
+        currentScriptBases.clear();
+        approvedCurrentScript.clear();
+      }
+    }
+    const blockScriptDynamic=(message,node)=>{
+      const proof=flow?.proofs.get(require('./flow.cjs').nodeKey(node));
+      if(currentScriptBases.size&&proof&&locationIndependentProofs.has(proof.kind)&&
+        (proof.kind!=='path-suffix-fetch'||proof.localOnly))return;
+      blockDynamic(p,message,node);
+    };
     const directDOM=n=>!documentAmbiguous&&n?.type==='CallExpression'&&n.callee.type==='MemberExpression'&&n.callee.object?.type==='Identifier'&&n.callee.object.name==='document'&&['querySelector','getElementById'].includes(member(n.callee))&&literal(n.arguments[0]);
     const rewriteAbsolute=n=>{const known=resolvedUrls(n);if(!known?.values.every(v=>v.startsWith('/')&&!v.startsWith('//')&&!/[\\%&{}<>\s'"]/.test(v)))return false;replace(n,false,undefined,known);return true;};
     const simpleUrlAttrs=new Set(['src','href','poster','data','xlink:href']);
     walk(ast,n=>{
       if(audit&&movingScripts){
-        if(n.type==='Identifier'&&['currentScript','scripts','importScripts','serviceWorker','Worker','SharedWorker','eval','Function'].includes(n.name))blockScripts(p+': potentially observable script location');
-        if(literal(n)&&/(?:^|[^a-z])(?:script|currentScript|importScripts|serviceWorker)(?:$|[^a-z])/i.test(n.value))blockScripts(p+': possible script discovery or location inspection');
+        if(n.type==='Identifier'&&!approvedCurrentScript.has(n)&&['currentScript','scripts','importScripts','serviceWorker','Worker','SharedWorker','eval','Function'].includes(n.name))blockScripts(p+': potentially observable script location');
+        const parent=parents.get(n);
+        const dormantCreation=currentScriptBases.size&&literal(n)&&n.value==='script'&&parent?.type==='CallExpression'&&
+          parent.arguments[0]===n&&member(parent.callee)==='createElement'&&parent.callee.object?.name==='document';
+        if(literal(n)&&!dormantCreation&&/(?:^|[^a-z])(?:script|currentScript|importScripts|serviceWorker)(?:$|[^a-z])/i.test(n.value))blockScripts(p+': possible script discovery or location inspection');
         if(n.type==='TemplateElement'&&/(?:^|[^a-z])(?:script|currentScript|importScripts|serviceWorker)(?:$|[^a-z])/i.test(n.value.cooked??n.value.raw))blockScripts(p+': possible script discovery or location inspection');
       }
       if(relocating&&n.type==='MetaProperty'&&n.meta?.name==='import'){const parent=parents.get(n),call=parents.get(parent);if(!(parent?.type==='MemberExpression'&&member(parent)==='url'&&call?.type==='NewExpression'&&call.callee?.type==='Identifier'&&call.callee.name==='URL'&&call.arguments[1]===parent))blockMove(p,p+': unsupported import.meta usage');}
       if(relocating&&n.type==='Identifier'&&['eval','Function','Worker','SharedWorker','require','__dirname','__filename'].includes(n.name))blockMove(p,p+': potentially location-dependent execution');
-      if(['ImportDeclaration','ExportNamedDeclaration','ExportAllDeclaration'].includes(n.type)&&n.source)replace(n.source);if(n.type==='ImportExpression')replace(n.source);if(n.type==='NewExpression'&&n.callee.type==='Identifier'&&n.callee.name==='URL'){const base=n.arguments[1];if(base?.type==='MemberExpression'&&base.object?.type==='MetaProperty'&&base.object.meta.name==='import'&&member(base)==='url'){if(urlAmbiguous){if(audit)block(p+': ambiguous URL constructor');}else replace(n.arguments[0],false);}else if(!literal(n.arguments[0])&&audit)blockDynamic(p,p+': dynamic URL constructor',n);}
+      if(['ImportDeclaration','ExportNamedDeclaration','ExportAllDeclaration'].includes(n.type)&&n.source)replace(n.source);if(n.type==='ImportExpression')replace(n.source);if(n.type==='NewExpression'&&n.callee.type==='Identifier'&&n.callee.name==='URL'){
+        const current=currentScriptBases.get(n),base=n.arguments[1];
+        if(current&&map.has(norm(p))){
+          const nextDir=path.dirname(map.get(norm(p)));
+          if(nextDir!==path.dirname(norm(p))){
+            const relative=path.relative(nextDir,current.directory);
+            const reference=relative.startsWith('..')?relative+'/':relative?'./'+relative+'/':'./';
+            changes.push([current.relative.start,current.relative.end,JSON.stringify(reference)]);
+          }
+        }else if(base?.type==='MemberExpression'&&base.object?.type==='MetaProperty'&&base.object.meta.name==='import'&&member(base)==='url'){
+          if(urlAmbiguous){if(audit)block(p+': ambiguous URL constructor');}else replace(n.arguments[0],false);
+        }else if(!literal(n.arguments[0])&&audit)blockScriptDynamic(p+': dynamic URL constructor',n);
+      }
       if(n.type==='CallExpression'&&((n.callee.type==='Identifier'&&['fetch','require'].includes(n.callee.name))||['fetch','open','setAttribute'].includes(member(n.callee)))){const m=member(n.callee)||n.callee.name;if(m==='require'){if(requireAmbiguous){if(audit)block(p+': ambiguous require binding');}else replace(n.arguments[0]);}else if(m==='setAttribute'){if(!literal(n.arguments[0])){if(audit)blockDynamic(p,p+': dynamic URL attribute',n);}else if(attrs.has(n.arguments[0].value)){if(directDOM(n.callee.object)&&simpleUrlAttrs.has(n.arguments[0].value)&&rewriteAbsolute(n.arguments[1])){}else if(!literal(n.arguments[1])&&audit)blockDynamic(p,p+': dynamic URL attribute',n);}}else if(m==='fetch'){
         const builtin=n.callee.type==='Identifier'&&!fetchAmbiguous;
         const proof=builtin&&!serverConfig?analysis?.flows.get(norm(p))?.proofs.get(require('./flow.cjs').nodeKey(n)):null;
         const argument=n.arguments[0],value=proof?.staticArgument;
         const known=resolvedUrls(argument)??(typeof value==='string'?{leaves:[{target:argument,value}],values:[value]}:null);
         if(!known){
-          if(!(builtin&&familyExpression(n.arguments[0],proof))&&audit)blockDynamic(p,p+': dynamic fetch',n);
+          if(!(builtin&&familyExpression(n.arguments[0],proof))&&audit)blockScriptDynamic(p+': dynamic fetch',n);
         }else if(builtin&&proof?.kind==='finite-fetch'&&proof.document){
           replace(n.arguments[0],false,proof.document,known);
         }else if(builtin&&known.values.every(value=>value.startsWith('/')&&!value.startsWith('//'))){
           replace(n.arguments[0],false,undefined,known);
-        }else if(!literal(n.arguments[0])&&audit)blockDynamic(p,p+': unresolved document-relative fetch',n);
+        }else if(!literal(n.arguments[0])&&audit)blockScriptDynamic(p+': unresolved document-relative fetch',n);
       }}
-      if(n.type==='AssignmentExpression'&&n.left.type==='MemberExpression'&&attrs.has(member(n.left))){if(n.operator==='='&&directDOM(n.left.object)&&simpleUrlAttrs.has(member(n.left))&&rewriteAbsolute(n.right)){}else if(!literal(n.right)&&audit)blockDynamic(p,p+': dynamic URL assignment',n);}});return edits(s,changes);}
+      if(n.type==='AssignmentExpression'&&n.left.type==='MemberExpression'&&attrs.has(member(n.left))){if(n.operator==='='&&directDOM(n.left.object)&&simpleUrlAttrs.has(member(n.left))&&rewriteAbsolute(n.right)){}else if(!literal(n.right)&&audit)blockScriptDynamic(p+': dynamic URL assignment',n);}});return edits(s,changes);}
   // Finite PHP URL values cannot be rewritten inside PHP instructions.
   // Record their edges and protect only the resolved original targets.
   function auditFiniteUrl(a,p){
@@ -277,12 +319,12 @@ function renameAssets(text,paths,options={}){
       // computed keys, standalone style values and all string occurrences.
       if(node.type==='MemberExpression'&&!node.computed&&node.property.name==='style'&&
         (parent?.type==='MemberExpression'&&parent.object===node&&!parent.computed||
-          parent?.type==='CallExpression'&&idOfObjectAssign(parent.callee)&&parent.arguments[0]===node)){
+          parent?.type==='CallExpression'&&isObjectAssign(parent.callee)&&parent.arguments[0]===node)){
         changes.push([offset+node.property.start,offset+node.property.end,'']);
       }
     });
   }
-  function idOfObjectAssign(node){return member(node)==='assign'&&node.object?.type==='Identifier'&&node.object.name==='Object';}
+  function isObjectAssign(node){return member(node)==='assign'&&node.object?.type==='Identifier'&&node.object.name==='Object';}
   for(const [p,s] of trial){
     const e=path.extname(p).toLowerCase(),changes=[];
     if(['.js','.mjs','.cjs'].includes(e))collectJS(s,changes);
@@ -319,7 +361,7 @@ function renameAssets(text,paths,options={}){
   // Rebuild using only the accepted candidates. Unmoved dependencies are
   // rebased against their original paths by url(); the independent edge
   // verification below remains mandatory for partial relocation plans.
-  let output=transform(map,false);
+  let output=transform(map,false),identifierEvidence;
   // Independently rescan the planned output using its virtual destination paths.
   // This verifies the actual supported edges, not just the requested mapping.
   if(map.size){
@@ -333,7 +375,18 @@ function renameAssets(text,paths,options={}){
     for(const {source,target,consumer} of related)if(map.has(source)&&!pairsAfter.some(pair=>pair.source===map.get(source)&&
       pair.target===map.get(target)&&pair.consumer===(map.get(consumer)||consumer)))missing.push({from:source,target});
     if(missing.length){for(const p of map.keys())skip[p]='Static reference verification rejected relocation';map.clear();output=new Map(text);notes.add('Relocation rolled back because recognized dependency edges were not preserved: '+missing.map(e=>e.from+' -> '+e.target).join('; '));}
+    else if(afterAnalysis){
+      for(const [file,source] of output){
+        const key=norm(file),flow=afterAnalysis.flows.get(map.get(key)||key);
+        if(source===text.get(file)||!analysis.flows.get(key)?.closed||!flow?.closed)continue;
+        // Keep proof offsets aligned with the actual input to identifier
+        // rewriting. The identifier pass still uses the original file keys.
+        identifierEvidence??={sources:new Map(analysis.sources),flows:new Map(analysis.flows)};
+        identifierEvidence.sources.set(key,source);
+        identifierEvidence.flows.set(key,flow);
+      }
+    }
   }
-  return {files:output,map,skipped:skip,notes:[...notes],dependencies:[...edges.values()]};
+  return {files:output,map,skipped:skip,notes:[...notes],dependencies:[...edges.values()],identifierEvidence};
 }
 module.exports={renameAssets,normalizeBinaryExtensions};

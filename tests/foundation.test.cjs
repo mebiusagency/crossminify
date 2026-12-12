@@ -461,6 +461,27 @@ test('known resource metadata and JavaScript syntax do not keep unrelated matchi
     assert(html.includes((result.fileMap['style.css']||'style.css')+'?v=1'));
   }
 });
+test('classic script relocation keeps a proven currentScript directory base',async t=>{
+  for(const observed of [false,true]){
+    const entry='runtime/bootstrap.js';
+    const source='document.title=new URL("../",document.currentScript.src).pathname;'+
+      (observed?'document.title+=document.currentScript.src;':'');
+    const {root,out}=await fixture(t,new Map([
+      ['index.html','<!doctype html><script src="'+entry+'"></script>'],[entry,source]
+    ]));
+    const result=await build(root,out,require('../engines.cjs'),{...settings,cross:{...settings.cross,layout:'flat'}});
+    assert.equal(Boolean(result.fileMap[entry]),!observed,JSON.stringify(result.skippedFiles));
+    const destination=result.fileMap[entry]||entry;
+    const script=await fs.readFile(path.join(out,destination),'utf8');
+    const vm=require('node:vm');
+    const inspect=(code,file)=>{
+      const document={currentScript:{src:'https://fixture.test/deploy/'+file+'?v=1'}};
+      vm.runInNewContext(code,{document,URL});
+      return document.title;
+    };
+    assert.equal(inspect(source,entry),inspect(script,destination));
+  }
+});
 test('exact SVG path compaction preserves decimal lexemes, colors, IDs and public references',()=>{
  const d='M 0 0 L 10.123456789 0.5000 L 10.123456789 -0.400 Z';const source='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path id="shape" fill="hsl(0,0%,90%)" d="'+d+'"/></svg>',out=minifySVG(source,{paths:true});assert(out.length<source.length);assert(out.includes('hsl(0,0%,90%)'));assert(out.includes('id="shape"'));assert.deepEqual(geometryTokens(pathTokens(d)),geometryTokens(pathTokens(compactPath(d))));assert(out.includes('10.123456789'));assert(out.includes('V-.4'));for(const d of ['M 0 0 L 3','M 0 0,'])assert.equal(compactPath(d),d);
 });

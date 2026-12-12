@@ -89,6 +89,8 @@ Bounded relative `fetch()` calls in a local script use the HTML document's URL b
 
 Compact and Flat can relocate standalone SVG images with supported local references. The relocation pass checks outgoing paths against the destination. SVGs with an explicit XML base, executable markup or unsupported presentation URLs keep their original location.
 
+Classic scripts can also move when a proven `new URL` expression uses `document.currentScript.src` solely as the base for a local directory. Its relative directory operand is adjusted to keep the resolved URL, including under a deployment subdirectory. A script that directly observes its own URL stays in place.
+
 Compact and Flat can also relocate a JSON dictionary with proven JavaScript loaders and modeled scalar reads. JSON with a public, opaque or location-dependent consumer retains its original path.
 
 ### Exclusions
