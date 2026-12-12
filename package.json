@@ -2,7 +2,7 @@
   "name": "crossminify",
   "displayName": "CrossMinify",
   "description": "Standalone project-wide minification and cross-file mangling for websites.",
-  "version": "0.6.0",
+  "version": "1.0.0",
   "publisher": "mebiusagency",
   "engines": {
     "vscode": "^1.101.0"
@@ -69,7 +69,7 @@
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Minify the HTML markup in complete PHP documents. PHP instructions are preserved during HTML minification. Separately configured cross-file key renaming may still update recognized PHP references."
+            "markdownDescription": "Minify complete HTML documents and supported PHP instruction whitespace without altering literal values. Unsupported or location-sensitive code is preserved."
           },
           "crossminify.minification.css": {
             "type": "boolean",
@@ -93,7 +93,7 @@
             "type": "boolean",
             "default": false,
             "scope": "resource",
-            "markdownDescription": "Compact XML attribute formatting in standalone SVG files. Text, geometry, precision, comments, namespaces and IDs are preserved by this pass. Unsupported XML is kept unchanged. Identifier mangling is controlled separately."
+            "markdownDescription": "Compact standalone SVG XML and supported path syntax without rounding coordinates or converting colors. Observable path data and unsupported commands are preserved. Identifier mangling is controlled separately."
           }
         }
       },
@@ -153,13 +153,20 @@
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Shorten local variable and function names where Terser can do so. Example: `function area(width) { return width * width; }` may become `function area(n){return n*n}`. This makes code smaller and harder to read. Global names in classic scripts are protected by default."
+            "markdownDescription": "Shorten local variable and function names with Terser. Private names shared by scripts are handled separately by Obfuscation: Identifiers."
           },
           "crossminify.javascript.removeConsole": {
             "type": "boolean",
             "default": false,
             "scope": "resource",
             "markdownDescription": "Remove calls such as `console.log(message)`. Keep disabled if logging is needed or its arguments have side effects."
+          },
+          "crossminify.javascript.compileConstants": {
+            "type": "array",
+            "items": { "type": "string" },
+            "default": [],
+            "scope": "resource",
+            "markdownDescription": "Replace free JavaScript names with constant values during minification. Add one `NAME = value` per item, for example `__DEV__ = false`. Values can be JSON strings, numbers, booleans or null. Code made unreachable by these values is removed. An empty list leaves development flags unchanged."
           }
         }
       },
@@ -219,7 +226,7 @@
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Rename supported identifiers consistently across HTML, CSS and JavaScript. Example: `.productCard` becomes `.m0` in the stylesheet, markup and recognized DOM selectors. Ambiguous names are preserved. This is not encryption."
+            "markdownDescription": "Rename supported identifiers consistently across HTML, CSS and JavaScript, including private functions and variables shared by scripts. Add public JavaScript names to Keep Identifiers. Ambiguous names are preserved. This is not encryption."
           },
           "crossminify.obfuscation.keepIdentifiers": {
             "type": "array",
@@ -332,7 +339,9 @@
             "type": "array",
             "default": [],
             "scope": "resource",
-            "items": {"type": "string"},
+            "items": {
+              "type": "string"
+            },
             "markdownDescription": "Explicit additional binary file suffixes to export unchanged, such as `.dat` or `.mesh`. Only declare deployment assets, not source files, configuration, or secrets. File Renaming and the Binary path control apply normally."
           },
           "crossminify.assets.renameBinary": {
@@ -361,13 +370,14 @@
         "order": 9,
         "properties": {
           "crossminify.exclusions.preserve": {
+            "title": "Preserve Files",
             "type": "array",
-            "default": [],
+            "default": [".htaccess", "web.config", "robots.txt", "sitemap*.xml", "manifest.json", "*.webmanifest", ".well-known/**"],
             "scope": "resource",
             "items": {
               "type": "string"
             },
-            "markdownDescription": "Copy matching supported files unchanged. Examples: `scripts/vendor.js`, `assets/**`. Preserved text files currently disable cross-file renaming to protect references; preserved binary files keep their original paths."
+            "markdownDescription": "Copy matching files with their original paths and bytes. Defaults: `.htaccess`, `web.config`, `robots.txt`, `sitemap*.xml`, `manifest.json`, `*.webmanifest`, and `.well-known/**`. A custom list replaces the defaults. Use Reset Setting to restore them. Recognized references protect affected targets. Use Omit for files to leave out of the export."
           },
           "crossminify.exclusions.skipMinification": {
             "type": "array",
@@ -418,7 +428,7 @@
             "type": "object",
             "default": {},
             "scope": "resource",
-            "markdownDescription": "Fine-tune [HTML Minifier Next options](https://github.com/j9t/html-minifier-next). JSON options override visual settings, subject to integrity constraints. Review rendered pages after changing these options."
+            "markdownDescription": "Fine-tune [HTML Minifier options](https://github.com/j9t/html-minifier). JSON options override visual settings, subject to integrity constraints. Review rendered pages after changing these options."
           },
           "crossminify.options": {
             "type": "object",
@@ -622,25 +632,38 @@
   ],
   "scripts": {
     "test": "node --test tests/*.test.cjs",
-    "test:integration": "node --test tests/integration.test.cjs tests/reference-sites.test.cjs tests/analysis.test.cjs",
+    "test:integration": "node --test tests/integration.test.cjs tests/reference-sites.test.cjs tests/analysis.test.cjs tests/css-fidelity.test.cjs tests/foundation.test.cjs",
     "package": "vsce package",
-    "test:unit": "node --test tests/rename.test.cjs tests/build.test.cjs tests/settings.test.cjs tests/analysis.test.cjs",
+    "test:unit": "node --test tests/rename.test.cjs tests/build.test.cjs tests/settings.test.cjs tests/analysis.test.cjs tests/css-fidelity.test.cjs tests/foundation.test.cjs",
     "test:vscode": "node scripts/vscode-smoke.cjs"
   },
   "dependencies": {
-    "acorn": "8.15.0",
+    "acorn": "8.19.2",
     "postcss": "8.5.34",
     "postcss-selector-parser": "6.1.6",
     "postcss-value-parser": "4.2.0",
     "clean-css": "5.3.3",
-    "terser": "5.46.0",
-    "html-minifier-next": "9.1.3",
-    "saxes": "6.0.0"
+    "terser": "5.51.4",
+    "html-minifier": "5.5.3",
+    "saxes": "6.0.0",
+    "jsonc-parser": "3.3.1",
+    "eslint-scope": "9.1.2",
+    "php-parser": "3.7.0",
+    "parse5": "8.1.1"
   },
   "devDependencies": {
     "@vscode/vsce": "4.1.1",
     "@vscode/test-electron": "2.5.2",
     "playwright": "1.56.1",
     "lightningcss": "1.33.0"
+  },
+  "overrides": {
+    "html-minifier": {
+      "svgo": {
+        ".": "4.1.0",
+        "css-select": "7.0.0",
+        "css-what": "8.1.0"
+      }
+    }
   }
 }

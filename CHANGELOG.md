@@ -1,5 +1,90 @@
 # Changelog
 
+## 1.0.0 release candidate
+
+- Coordinate private global JavaScript functions and variables across classic scripts, local modules and embedded scripts.
+- Add native JavaScript compile constants and pass them to Terser for dead-code elimination. Preserve local shadows and report known global conflicts.
+- Shorten generated dictionary pathname lookups while preserving same-origin matching and the original request fallback.
+- Allocate deterministic four-character signatures for assets and eligible folders, with portable collision resolution and a private report of the extensions used.
+- Relocate Schema.org media URLs whose origin and mount match the project's declarations. Preserve page identities, external URLs, and protected paths.
+- Distinguish DOM and CSS syntax from filename and identifier homonyms. Compact formatting in isolated SVG images and word-to-string separation in verified PHP tokens.
+- Rename private dictionary files as a group and use direct expressions for finite path selectors. Keep open navigation inputs on their original request when they do not resolve to a mapped dictionary.
+- Shorten responsive source names and verify their filename tests against the exported names. Relocate verified fallback sources and preserve public asset URLs declared in structured data.
+- Resolve private identifiers in PHP-inlined SVG and compact exact SVG curve syntax and unobserved JSON-LD whitespace.
+- Report renamed, moved and changed paths separately, with disjoint transformation outcomes per exported file.
+- Relocate responsive media and companions through verified DOM source selections, private function arguments, records and caches. Verify the resulting resource pairs independently of the original authorization.
+- Share the JavaScript syntax index across project analysis and rewriting. Reuse an audited export when its complete path plan is accepted.
+- Shorten additional private JavaScript bindings and compact multiline SVG path attributes and exact decimal spellings.
+- Relocate script-root dictionary URLs driven by navigation and coordinate their destinations with proven PHP readers.
+- Relocate companion files loaded through supported media events and private functions with finite media arguments. Verify source comparisons and literal filename predicates during relocation.
+- Shorten private JavaScript bindings for literal DOM lookups and select shorter SVG attribute quotes when the XML value remains exact.
+- Verify all seven Preserve Files defaults in the installed VS Code Settings editor on Linux and Windows.
+- Show the effective Preserve Files list and its configuration scope in the private report and Output channel.
+- Relocate proven PHP JSON and SVG reads alongside their markup and JavaScript references, including bounded dictionary families.
+- Resolve same-spelled DOM IDs and constant JavaScript bindings independently, and shorten private variables in a proven standalone PHP template.
+- Compact additional PHP whitespace and exact SVG integer path coordinates without rounding or changing significant PHP tokens.
+- Preserve fractional CSS times and typed zeros in external and embedded styles, including when advanced options request conversion.
+- Migrate the HTML engine to the maintained HTML Minifier 5.5.3 package. Preserve the existing settings key and shared embedded engines, and retain separate script and stylesheet elements.
+- Detect PHP instruction boundaries with the lexer before optimizing surrounding HTML. Preserve closing-tag spellings inside PHP literals and the line ending consumed by a PHP close tag.
+- Rewrite bounded relative fetch alternatives against the HTML document's URL base across Original, Compact and Flat layouts. Preserve query strings, fragments and binary payloads.
+- Reuse strict XML parsing for SVG path discovery. Remove the direct SVGO dependency and resolve its transitive selector advisories with locked versions.
+- Preserve HTML text whitespace where recognized stylesheet and inline declarations can make it visible.
+- Obfuscate proven private object keys in JavaScript and inline scripts by lexical binding. Preserve dynamic, escaping and mutable objects.
+- Obfuscate proven PHP locals inside named function and method scopes while preserving parameters, reflective scopes and interpolation.
+- Coordinate private PHP associative array keys across literal declarations and accesses. Reuse PHP syntax trees and instruction spans during a build.
+- Relocate eligible standalone SVG assets in Compact and Flat layouts while preserving outgoing resource references.
+- Share JavaScript syntax trees across build stages and skip residual filename scans when no path can change.
+- Infer nested JSON key groups for a sole local JavaScript reader, with protection for unknown paths and names shared with other branches.
+- Analyze isolated scripts alongside declaration-only companions, and retain root-relative path proofs when a script is shared across directory bases.
+- Rewrite literal string concatenations and templates containing one bounded conditional, retaining the condition's position and evaluation.
+- Support export of JSON-only and SVG-only projects without a separate code or markup entry point.
+- Relocate inferred JavaScript-only dictionaries in Compact and Flat layouts and validate the relocated loader.
+- Connect document entry modules to proven local declaration-only imports and retain independent DOM flow analysis.
+- Validate the checked-out revision's installed VSIX on the minimum declared VS Code version for all four package targets.
+- Obfuscate direct private instance methods in isolated PHP final classes with no recognized introspection.
+- Coordinate nested dictionary keys across independent JavaScript readers of the same local data, using file-specific bindings and preserving homonyms with different object paths.
+- Discover complete finite fetch directory families and move them atomically in Compact and Flat without manual directory contracts.
+- Compact supported SVG arc syntax without rounding radii, angles, flags or coordinates.
+- Synchronize classes, IDs and supported selector strings built from one bounded conditional.
+- Require a finite proof for every dynamic consumer before relocating an automatically inferred directory family.
+- Rename a proven media file and its derived binary companion as an atomic group, then verify the relationship at the output paths.
+- Follow declaration-only JavaScript module chains and propagate immutable strings through named reexports into supported fetch expressions.
+- Analyze bounded, markup-only PHP partials within their parent document and preserve their include paths.
+- Account for the requesting page when proving relative links and images in static PHP partials.
+- Resolve bounded fetch URLs from immutable constants in earlier parser-ordered classic scripts when every consuming page agrees.
+- Index JavaScript binding and observable name lookups to reduce repeated flow analysis work.
+- Preserve significant HTML whitespace when the analyzer detects computed CSSOM writes that can change its rendering.
+- Relocate a proven media companion when the page also has unrelated images.
+- Analyze finite PHP include variants and nested local markup partials while preserving request-relative resources.
+- Relocate groups of media companions with multiple compatible consumers across HTML pages.
+- Relocate isolated responsive image alternatives and their derived binary companions, including supported lazy-loading assignments from the image's own data attributes.
+- Assemble non-overlapping source edits in one pass to reduce repeated copying during project analysis.
+- Relocate static responsive picture sources and their fallback together with proven binary companions.
+- Verify the MEBIUS Agency publisher identity in the VSIX manifest and extension metadata.
+- Relocate picture sources loaded from the source element's own `data-srcset` with their proven binary companions.
+- Use the installed VSIX tests to qualify all four exact platform packages for an approved Marketplace release.
+- Preserve media groups when stylesheets can observe the original URL while allowing independent attribute selectors and embedded styles.
+- Preserve the media and companions reached by bounded image selectors without blocking independent assets in the same PHP page.
+- Coordinate bounded top-level fetch calls in compatible local module graphs.
+- Resolve shared string updates in parser-ordered classic scripts before bounded top-level fetches.
+- Obfuscate proven private object keys and eligible lexical constants in an isolated external script.
+- Distinguish known link metadata and named style access syntax from unresolved filename stems.
+- Compact exact SVG horizontal and vertical segments and remove redundant path number separators.
+- Stamp CI-built VSIX packages and private reports with the exact source revision.
+- Relocate classic scripts with a verified directory base and reuse fresh identifier analysis after rewriting resource references.
+- Verify SVG events incrementally and reuse parsed path tokens.
+- Prefill native Preserve Files with public metadata and configuration patterns, keep known secrets out of the export, and preserve recognized dependencies independently.
+- Reuse a build-local read buffer for integrity checks while retaining source and export SHA-256 verification.
+
+- Isolate lexical cross-script checks to scripts sharing a document context; retain conservative handling of shared scripts and ambiguous markup. Update the SVG export regression to assert the exact new path spelling and equivalent path tokens.
+
+- Integrate pinned Acorn, ESLint Scope, php-parser, parse5 and SVGO, retaining existing strict XML and exact CSS fidelity checks.
+- Use PHP AST source positions for dictionary references, and compact verified whitespace tokens in PHP instructions. Preserve location-sensitive sources.
+- Resolve JavaScript lexical bindings with ESLint Scope. Validate supported HTML source locations against parse5 and analyze bounded multi-document script contexts.
+- Infer private data attributes, font families, standalone SVG identifiers and finite dataset URL consumers where all modeled uses are compatible. Preserve uncertain or observed resource paths.
+- Add exact SVG path syntax compaction without numeric rounding or color conversion. Unsupported geometry and observable path strings remain unchanged.
+- Add independent synthetic foundation tests. Full platform validation is required before distributing this candidate.
+
 ## 0.4.0 - development candidate
 
 - Replaced project-specific fingerprints with a generic, conservative identifier engine and optional declarative project contracts.
@@ -10,6 +95,22 @@
 - Added automated regression tests and a gated CI/CD workflow.
 
 This candidate is not yet a public release.
+
+## 0.6.3 development candidate
+
+- Enforce exact CSS color values in all profiles, including style attributes and style elements. Disable Clean-CSS color conversion and numeric rounding even in advanced options.
+- Audit recognized color-sensitive declaration tokens and contexts independently. Restore original values only after a nonstructural pass with matching declaration identities; otherwise retry with reduced optimization or use formatting-only fallback. Report the reason for the fallback.
+- Add synthetic regression tests for modern color spaces, precision, custom properties, opacity, conditional contexts, embedded CSS, deliberately corrupted optimizer output and exact browser comparisons. No new runtime dependencies.
+
+## 0.6.2 development candidate
+
+- Promote the already locked jsonc-parser 3.3.1 dependency to production after initial qualification. Use strict JSON structural property locations and paths for synchronized key edits, preserving duplicate properties and exact value lexemes. Existing key eligibility and minification policies remain unchanged.
+- Record the first V1 qualification results, including the HTML minifier package migration and unresolved CSS equivalence concerns.
+
+## 0.6.1 development candidate
+
+- Align direct Terser with the already locked HTML Minifier Next dependency (5.51.4). Remove the duplicate package and its duplicate CLI dependency; assert shared resolution in unit and installed-package tests.
+- Begin V1 dependency qualification in a development-only workflow. No automatic candidate installation or parser selection occurs in the extension.
 
 ## 0.6.0 development candidate
 

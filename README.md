@@ -2,7 +2,7 @@
 
 **Project-wide minification and cross-file mangling for Visual Studio Code.**
 
-Developed by [MEBIUS Agency](https://mebius.cc).
+Developed by [MEBIUS Agency](https://mebius.cc). The extension identifier in VS Code is `mebiusagency.crossminify`.
 
 CrossMinify creates a separate production build of a local static or simple PHP website. It analyzes supported relationships across project files, synchronizes private identifiers and resource paths, and minifies content with embedded engines. The original source directory is never overwritten. Source files are verified against their original SHA-256 content hashes before and after export; timestamp-only updates do not cancel a build, but actual content or file identity changes do. The extension does not execute your website or add a runtime decoder.
 
@@ -20,11 +20,11 @@ The generated directory is a sibling of the source directory. Use **Open folder*
 | Feature | Behavior |
 | --- | --- |
 | HTML | Minify markup, with configurable comment and attribute-quote handling. |
-| PHP | Minify HTML in complete PHP documents; preserve PHP instructions except supported, synchronized dictionary key transformations. |
-| CSS | Compress styles, preserve relative URLs and protect supported modern math and color syntax. |
-| JavaScript | Compress with Terser and shorten eligible variable names. Classic script globals are protected by default. |
+| PHP | Minify HTML in complete PHP documents and compact PHP instruction whitespace when significant tokens are preserved. Recognized dictionary keys can be synchronized across files. |
+| CSS | Compress styles, preserve relative URLs and exact recognized color expressions, including modern color spaces, custom properties and embedded CSS. |
+| JavaScript | Compress with Terser, shorten local bindings, coordinate proven private globals across scripts and remove branches disabled by compile constants. |
 | JSON | Remove whitespace without reserializing numbers, strings or keys. |
-| SVG | Optional XML attribute formatting compaction; no geometry rounding. |
+| SVG | Optional XML attribute formatting and exact path compaction, including horizontal and vertical segments and redundant number separators. |
 | Cross-file identifiers | Synchronize supported classes, IDs, custom properties, keyframes, DOM selectors and ARIA references. Automatically infer supported dictionary relationships; optional private attributes, fonts and other keys support explicit compatibility contracts. |
 | Resource paths | Optional file renaming and relocation with static reference rewriting and collision checks. |
 | Media | Copy binary content byte-for-byte; optional path renaming. No media re-encoding. |
@@ -41,15 +41,45 @@ The **Optimization** category contains the global optimization profile: **Conser
 - **Files & Folders:** opt in to file renaming, select private paths or referenced candidates, and choose a layout.
 - **Assets:** independently retain image, font, video, audio, binary, code or data paths. Additional Binary Extensions accepts explicitly declared suffixes such as `.dat` or `.mesh`, which are exported byte-for-byte and use the normal binary path rules. Nonstandard binary formats are no longer implicitly included; declare only deployment resources, never source code or secrets.
 - **Exclusions:** preserve files unchanged, skip minification, keep paths or omit files.
-- **Advanced:** access embedded Clean-CSS, Terser and HTML Minifier Next options and explicit static-analysis contracts.
+- **Advanced:** access embedded Clean-CSS, Terser and HTML Minifier options and explicit static-analysis contracts.
+
+Existing `crossminify.advanced.html` settings carry over from HTML Minifier Next. Embedded CSS and JavaScript use CrossMinify's configured engines. URL rewriting by the HTML minifier, inline SVG optimization, and script or stylesheet merging are disabled to preserve project dependencies and element boundaries.
+
+HTML whitespace collapse respects recognized `white-space` and `white-space-collapse` declarations in local stylesheets, style elements and style attributes. Matching elements retain their text spacing, including content that inherits the property.
 
 Advanced JSON engine options override visual engine settings, except project integrity constraints. Minification and cross-file renaming are independent. Disabling minification alone does not prevent necessary reference rewrites.
+
+### JavaScript compile constants
+
+In **CrossMinify › JavaScript › Compile Constants**, use **Add Item** and enter `__DEV__ = false`. Names are configurable. Each item takes one identifier and one JSON string, finite number, boolean or `null` value. An empty list leaves the program's flags untouched. JavaScript minification must be enabled.
+
+```js
+if (typeof __DEV__ === 'undefined' || __DEV__) {
+  showDevelopmentTools();
+}
+```
+
+Terser substitutes the configured value and removes the unreachable branch in external scripts and statically readable embedded scripts. Local bindings still take precedence over a compile constant. A known classic global declaration or attempted write to the configured name is reported as a configuration conflict. Preserved files and JavaScript interleaved with PHP instructions are protected. Expert Terser `compress.global_defs` entries take precedence over a native entry with the same key. Console removal is controlled separately.
 
 ### Automatic project analysis
 
 CrossMinify inventories the project and builds a shared analysis of resource dependencies, PHP template output, dictionary consumers and JavaScript value flow before transforming files. Start with the normal visual settings; no project-specific declarations are required for supported patterns. It follows bounded constant expressions, simple DOM attribute flows, finite ID and fragment lookups, and recognized media-derived URL expressions. It can infer synchronized top-level JSON keys when a supported PHP loader and JavaScript dictionary consumer refer to the same local dictionaries. Advanced contracts remain optional.
 
-This first analysis increment is deliberately bounded. The richer JavaScript flow and automatic dictionary inference currently require one analyzed document and one local script, with no known incomplete inputs or unknown executable markup. PHP analysis recognizes a limited set of assignments, finite branches, local JSON reads, literal-key output and validated static SVG inclusion; other PHP is preserved conservatively. Dynamic resource names and their consumers remain unchanged when their dependencies are detected but cannot yet be rewritten together. Other architectures continue to use the established conservative analysis. No source code is executed during a build.
+JavaScript flow supports isolated documents and pages with compatible companion scripts. It follows local module chains, named reexports and compatible top-level fetch calls with bounded local URL expressions. Immutable imports and earlier parser-ordered classic scripts can resolve supported fetch URLs. Classic scripts can also assign bounded string values to shared lexical variables before a separate script issues top-level requests, provided every consuming document gives a consistent result. A shared script can prove root-relative paths across pages in different directories. Routes or script effects that leave the document base ambiguous preserve affected relative paths. PHP analysis recognizes supported assignments, finite branches, local JSON reads, literal-key output and static SVG inclusion. Local PHP includes in ordinary HTML containers can contribute identifiers, links and images from balanced partials. An entry template can select from a finite set of markup variants, and those variants can include other partials by literal local paths. Root-relative link and image paths can be rewritten as part of normal resource relocation. Include paths and resources reached by relative URLs from a partial stay in place. Unknown executable markup and unresolved dynamic resource paths can prevent transformations.
+
+Supported DOM selector calls can follow identifier changes through bounded string concatenations and templates with a single conditional. The original predicate stays at its evaluation site.
+
+Automatic cross-language dictionary inference requires one analyzed document and one local JavaScript consumer. Independent JavaScript readers can also obfuscate nested keys when they load the same local dictionaries and every modeled use is a static path to a scalar value. Key paths and reader bindings are checked separately. Names shared by distinct object branches are preserved, as are keys observed through an escaping container.
+
+Classic scripts on an analyzed page can share private functions, variables and constants with other classic scripts, local modules and static HTML or PHP script blocks. CrossMinify renames their declarations, reads and writes together and keeps local shadows and object shorthand keys independent. Local module import and export interfaces stay intact. Public or explicitly exposed names, names used through ambiguous event handler scopes, and bindings whose page loads unknown executable code are retained. Add names used by consumers outside the exported project to **Keep Identifiers**. The private report lists global mappings and reasons for preserving candidates.
+
+JavaScript also shortens properties of local object literals when all object uses are known property reads. Separate bindings can receive different names for identical source properties. Escaped objects, reflective and dynamic access, and properties reserved by settings are preserved. Scoped mappings are recorded in the private report.
+
+PHP can shorten local variables initialized by a direct assignment in a named function or method. Parameter names, including those used by named arguments, remain available. Functions with recognized reflection, dynamic variable names, includes or capturing closures keep their locals.
+
+Associative array literals can also use shorter top-level keys when a local array is accessed only through known string offsets. Returned arrays, dynamic lookups and externally consumed keys keep their spelling.
+
+An isolated PHP source can shorten private instance methods on final classes when all modeled calls are direct `$this` calls. Public methods, dynamic dispatch and recognized method introspection retain their names.
 
 ### Project layout
 
@@ -65,18 +95,44 @@ Compact and Flat support eligible media, stylesheets and JavaScript with resolve
 
 Compact can also move explicitly private leaf directory families referenced by supported dynamic absolute fetch expressions while preserving basenames. Only declare a family if all possible suffixes remain within that directory and external consumers do not rely on its original path.
 
+With Referenced file renaming enabled, Compact and Flat can discover a complete leaf directory when a bounded absolute fetch expression resolves to every member. The directory moves as one group and basenames remain stable. Incomplete directories, conflicting dependencies and destination collisions retain their original paths.
+
+Pages with isolated, compatible scripts can rename media and their binary companions together when a loader derives the companion path from `currentSrc`. The analysis combines verified DOM ancestry with literal `srcset` alternatives and assignments from an element's own `data-src` or `data-srcset` attribute. Load events, private function arguments, locally owned sequences of records, and private `Map` and `WeakMap` instances with a verified write site can carry the value. The analysis checks strict equality between tracked values, literal substring tests, and whether a fetch response is observed beyond reading its body. A verified fallback outside the replacement's extension family can move if its original path tests still give the same result. A bounded literal marker on native current-source URLs can be replaced in media filenames. The consumer recognizes the exact exported basenames as well as occurrences of the original substring in an incoming URL. Opaque consumers, public path reads, escaped state and unverified mutations preserve affected paths. Hooks supplied by code outside the scanned project are outside this scope. The build resolves the relationships again at the actual destinations. Original and Compact preserve companion directories relative to the media. Flat moves eligible groups to the root and updates the pathname replacements.
+
+Local stylesheets and embedded styles can use attribute-presence selectors and compare unrelated attribute values. A selector comparing an asset URL attribute value, or CSS whose access to that value cannot be ruled out, preserves the derived media group.
+
+A bounded image selector can also scope preservation for a derived resource the build cannot relocate. For example, `picture img` and `.gallery img` in supported static markup or bounded PHP may protect the selected images and their companions while allowing an unrelated logo to move. Unknown DOM reparenting and changes to a selector's ancestor class keep more candidates protected.
+
+Bounded relative `fetch()` calls in a local script use the HTML document's URL base when rewriting eligible paths. Supported forms include literal paths, conditional alternatives, single-use local string initializers and string templates with a single bounded conditional. The original condition is evaluated once. Recognized navigation changes and URL introspection preserve affected resources.
+
+Compact and Flat can relocate standalone SVG images with supported local references. The relocation pass checks outgoing paths against the destination. SVGs with an explicit XML base, executable markup or unsupported presentation URLs keep their original location.
+
+Classic scripts can also move when a proven `new URL` expression uses `document.currentScript.src` solely as the base for a local directory. Its relative directory operand is adjusted to keep the resolved URL, including under a deployment subdirectory. A script that directly observes its own URL stays in place.
+
+Compact and Flat can relocate and rename a complete private dictionary directory when its JavaScript and PHP readers have compatible paths. A finite selector is rewritten directly at the read. An open navigation selector can use a compact same-origin pathname lookup when the request uses the script's project root and the consumer only parses the JSON body. Known dictionaries use the exported paths. Unmatched inputs issue their original request, and other possible JSON targets keep their paths. Explicit directory contracts retain their basenames. Literal PHP reads of local JSON and inline SVG can follow the same relocation plan as JavaScript and markup references. Schema.org media URLs in JSON-LD can follow a relocation when a canonical page URL establishes the origin and the page or WebSite declaration establishes the mount. PHP canonicals using a proven request path require a matching WebSite declaration. Page URLs, JSON-LD identities, external URLs and URLs with ambiguous ownership retain their original references. Query strings and fragments are retained.
+
+File stems and eligible Compact directory names use a SHA-256 signature of the original project-relative path with normalized separators. Four lowercase base-36 characters are used by default. A derived media group shares the source file's signature so its existing stem relation survives. Directories and basenames required by a shared pathname expression or explicit directory contract retain that relative structure.
+
+Generated signatures are reserved in a deterministic order within the layout plan. Existing paths are checked case-insensitively, including occupied directory names and Windows device names. A conflict extends the signature one character at a time. The private report lists the original path, the conflicting signature or occupied path, and the final namespace allocation. Adding, removing or changing unrelated files leaves the signature stable. Adding or removing a conflicting candidate can change which path receives the shorter prefix, and changing a source path or a declared dependency group can change its destination. Changing layout can change the directory and the collisions considered.
+
 ### Exclusions
 
 Use project-relative patterns with `/` separators, such as `assets/**` or `**/*.min.js`.
 
 | Control | Effect |
 | --- | --- |
-| Preserve Files | Copy the file unchanged and keep its path. Preserved text currently disables cross-file renaming for the build. |
+| Preserve Files | Copy the original bytes at the original export path. Protect recognized dependencies from that file and continue independent transformations. |
 | Skip Minification | Keep formatting but allow supported identifier/reference updates. |
 | Keep Paths | Keep the original file path while allowing content changes. |
 | Omit | Do not export matching files. Known incoming static references block the build. Unknown or external consumers cannot be verified. |
 
+Preserve Files is prefilled in VS Code with `.htaccess`, `web.config`, `robots.txt`, `sitemap*.xml`, `manifest.json`, `*.webmanifest`, and `.well-known/**`. Editing the setting replaces the default list. Reset Setting restores it. The Output channel and private report show the effective patterns and scope, separately from the list of matching source files. Common public metadata and supported static markup contribute their references without blocking the whole build. Opaque executable content and server rules can still require broader preservation.
+
+Hidden inputs such as `.env`, known credential files, private-key formats, dependency directories, and source maps are excluded by the inventory even if a Preserve Files pattern matches them. Review the export before deployment.
+
 ### Advanced contracts
+
+Color fidelity is mandatory in every optimization profile. CSS color conversions and numeric rounding are disabled even for advanced engine options. CrossMinify compares the ordered tokens and contexts of recognized color-sensitive declarations, restores exact source values when safe, and reduces optimization or preserves formatting when the audit cannot establish equivalence. The report records these fallbacks. This is a conservative static check, not a proof of every possible runtime rendering.
 
 Use these only when the project has been audited. They declare facts about your project rather than overriding the laws of HTML, CSS or JavaScript.
 
@@ -113,7 +169,7 @@ Example:
 
 ## Build report
 
-The output channel ends with a compact success summary of web-text minification, cross-file identifiers and renamed files. Disabled options are explicitly marked. The detailed output also summarizes exported file counts, changed content, changed paths, actual uncompressed bytes before/after for web text, other resources and the entire exported project, renamed identifiers, preserved candidates and excluded inputs. The separate JSON report contains per-file measurements, mappings, recognized resource dependencies, automatic analysis evidence and reasons why transformations were skipped. The analysis inventory is not an exhaustive runtime dependency graph.
+The output channel ends with a compact success summary of web-text minification, cross-file identifiers and changed file paths. The detailed report counts basename changes in `renamedFiles`, directory changes in `movedFiles`, and their union in `changedPaths`. The breakdown separates renamed only, moved only, and both. Each exported file has one outcome, transformed, preserved by rule, or otherwise unchanged. A transformed file can have changed bytes, a changed path, or both. Disabled options are explicitly marked. The detailed output also summarizes exported file counts, changed content, changed paths, actual uncompressed bytes before/after for web text, other resources and the entire exported project, renamed identifiers, preserved candidates and excluded inputs. The separate JSON report contains per-file measurements, mappings, recognized resource dependencies, automatic analysis evidence and reasons why transformations were skipped. CI packages also record their source revision in the report. The analysis inventory is not an exhaustive runtime dependency graph.
 
 Review every warning and omission, then validate the resulting website. A preserved name is not necessarily a failure: it often means the engine could not establish a safe supported rewrite.
 
@@ -125,7 +181,7 @@ CrossMinify targets local UTF-8 static sites and simple PHP templates, not an ar
 
 Obfuscation increases resistance to reading and reverse engineering; it is not encryption or access control.
 
-The extension embeds its own engines. No separate Node.js or npm installation is required to use it. Desktop VS Code and trusted local folders only; remote/web workspaces are not supported. The manifest minimum VS Code version is provisional until the release compatibility matrix has been finalized.
+The extension embeds its own engines. No separate Node.js or npm installation is required to use it. The minimum desktop VS Code version is 1.101.0, with packages for Windows x64, Linux x64, and macOS Intel and Apple Silicon. Builds require a trusted local folder. Browser and remote workspaces are outside the supported scope.
 
 ## Development
 
@@ -135,3 +191,7 @@ For development, tests and packaging, see [CONTRIBUTING.md](https://github.com/m
 
 Private development candidate. Distribution license pending approval. Do not redistribute until the release is approved.
 
+
+## Bounded automatic analysis
+
+The development engine uses PHP syntax trees, lexical JavaScript scopes and HTML parser source positions. It recognizes additional private data attributes, local font families, standalone SVG references and finite dataset URL consumers when their modeled uses are compatible. These are conservative capabilities, not a guarantee of complete arbitrary-program analysis. PHP instruction whitespace and supported SVG path syntax can be compacted without numerical approximation. PHP location-sensitive constructs, unsupported markup or path commands, externally observed identifiers and uncertain dynamic paths remain protected. Verify the private report and the exported behavior before deployment.

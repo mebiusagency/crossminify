@@ -7,12 +7,125 @@ test('legacy pipeline preserves sources, PHP, binary assets, config, aliases and
 test('failed URL integrity aborts without output',async t=>{const{root,out}=await fixture(t);await fs.writeFile(path.join(root,'style.css'),'@font-face{font-family:a;src:url(fonts/a.woff2)}');await assert.rejects(build(root,out,{...passthrough,CleanCSS:class{minify(s){return {styles:s.replace('fonts/a.woff2','C:/broken/a.woff2'),errors:[],warnings:[]};}}},{css:{},js:{},html:{}}),/CSS URLs changed/);await assert.rejects(fs.stat(out),/ENOENT/);});
 test('no output inside source and no overwrite of existing output',async t=>{const{root,out}=await fixture(t);await fs.writeFile(path.join(root,'index.html'),'<p>Hello</p>');await assert.rejects(build(root,path.join(root,'out'),passthrough,{css:{},js:{},html:{}}),/outside/);await fs.mkdir(out);await fs.writeFile(path.join(out,'keep.txt'),'keep');await assert.rejects(build(root,out,passthrough,{css:{},js:{},html:{}}),/EEXIST/);assert.equal(await fs.readFile(path.join(out,'keep.txt'),'utf8'),'keep');});
 test('renamed resource bytes are unchanged and path is rewritten',async t=>{const{root,out}=await fixture(t);await fs.writeFile(path.join(root,'index.html'),'<img src="banner.png?v=2">');await fs.writeFile(path.join(root,'banner.png'),Buffer.from([1,2,3]));const r=await build(root,out,passthrough,{css:{},js:{},html:{},cross:{privateAssets:['banner.png']}});assert.equal(r.renamedFiles,1);const target=r.fileMap['banner.png'];assert.deepEqual(await fs.readFile(path.join(out,target)),Buffer.from([1,2,3]));assert((await fs.readFile(path.join(out,'index.html'),'utf8')).includes(target+'?v=2'));await assert.rejects(fs.stat(path.join(out,'banner.png')),/ENOENT/);assert.deepEqual(await fs.readFile(path.join(root,'banner.png')),Buffer.from([1,2,3]));});
+test('report outcomes and path operations count each exported file once',()=>{
+ const {describeFile,summarizeFiles}=require('../report.cjs');
+ const entries=[
+   ['media/card.svg','card.svg',false,false],
+   ['media/hero.svg','media/f0.svg',false,false],
+   ['media/back.svg','f1.svg',true,false],
+   ['index.html','index.html',true,false],
+   ['robots.txt','robots.txt',false,true],
+   ['other.txt','other.txt',false,false]
+ ].map(values=>({type:'svg',sourceBytes:1,outputBytes:1,...describeFile(...values)}));
+ const report=summarizeFiles(entries);
+ assert.deepEqual([report.renamedOnly,report.movedOnly,report.renamedAndMoved,report.pathChanged],[1,1,1,3]);
+ assert.deepEqual([report.transformed,report.preserved,report.unchanged,report.files],[4,1,1,6]);
+ assert.equal(report.contentChanged,2);
+});
 test('top-level and property mangling are disabled by default for classic scripts',async t=>{const{root,out}=await fixture(t);await fs.writeFile(path.join(root,'main.js'),'const globalState=1;');let checked=false;await build(root,out,{...passthrough,terser:{minify:async(s,o)=>{assert.equal(o.toplevel,false);assert.equal(o.mangle.toplevel,false);assert.equal(o.mangle.properties,false);checked=true;return{code:s};}}},{css:{},js:{toplevel:true,mangle:{toplevel:true,properties:{}}},html:{}});assert(checked);});
 test('local SRI fails before build',async t=>{const{root,out}=await fixture(t);await fs.writeFile(path.join(root,'index.html'),'<script src="main.js" integrity="sha256-abc"></script>');await fs.writeFile(path.join(root,'main.js'),'console.log(1)');await assert.rejects(build(root,out,passthrough,{css:{},js:{},html:{}}),/Subresource Integrity/);await assert.rejects(fs.stat(out),/ENOENT/);});
 
 test('a symlink or junction cannot redirect the output inside the sources',async t=>{const{root,out}=await fixture(t);await fs.writeFile(path.join(root,'index.html'),'<p>Hello</p>');const link=out+'-link';await fs.symlink(root,link,process.platform==='win32'?'junction':'dir');t.after(()=>fs.rm(link,{force:true,recursive:true}));await assert.rejects(build(root,path.join(link,'nested'),passthrough,{css:{},js:{},html:{}}),/outside/);await assert.rejects(fs.stat(path.join(root,'nested')),/ENOENT/);});
 
 test('preserved files are copied unchanged and prevent unsafe cross-file changes',async t=>{const{root,out}=await fixture(t);const source='<div class="brightPanel"></div>';await fs.writeFile(path.join(root,'index.html'),source);await fs.writeFile(path.join(root,'style.css'),'.brightPanel{color:red}');const r=await build(root,out,passthrough,{css:{},js:{},html:{},cross:{preserve:['index.html']}});assert.equal(r.renamed,0);assert.deepEqual(r.preserved,['index.html']);assert.equal(await fs.readFile(path.join(out,'index.html'),'utf8'),source);assert.equal(await fs.readFile(path.join(out,'style.css'),'utf8'),'.brightPanel{color:red}');});
+test('public preservation is byte-exact and protects only dependencies of known metadata',async t=>{
+  const {root,out}=await fixture(t);
+  const named=new Map([
+    ['.htaccess','Options -Indexes\r\n'],
+    ['web.config','<configuration><system.webServer><directoryBrowse enabled="false"/></system.webServer></configuration>'],
+    ['robots.txt','User-agent: *\r\nDisallow: /images/*-preview.png$\r\n'],
+    ['sitemap-static.xml','<urlset><url><loc>https://example.test/images/&#x63;atalog.png</loc></url></urlset>'],
+    ['manifest.json','{ "icons": [{ "src": "/images/\\u0069nstall.png" }] }\n'],
+    ['site.webmanifest','{ "icons": [{ "src": "/images/brand.png" }] }'],
+    ['.well-known/acme-challenge/sample-token','public verification token\n']
+  ]);
+  const images=['gallery-preview','catalog','install','brand','unrelated'];
+  const sources=new Map([...named,
+    ['index.html','<!doctype html><link rel="stylesheet" href="theme.css"><p class="independentPanel">'+
+      images.map(name=>'<img src="images/'+name+'.png">').join('')+'</p>'],
+    ['theme.css','.independentPanel{color:red}'],
+    ...images.map(name=>['images/'+name+'.png',Buffer.from([1,2,3])]),
+    ['.well-known/.env','PRIVATE=1'],
+    ['.well-known/credentials.json','{ "private": "token" }'],
+    ['.well-known/private.pem','secret key']
+  ]);
+  for(const [file,content] of sources){
+    const target=path.join(root,file);
+    await fs.mkdir(path.dirname(target),{recursive:true});
+    await fs.writeFile(target,content);
+  }
+  const options={css:{},js:{},html:{},enabled:{json:true},cross:{
+    autoPrivateAssets:true,layout:'flat'
+  }};
+  const result=await build(root,out,passthrough,options);
+  assert.deepEqual(new Set(result.preserved.map(file=>file.replaceAll('\\','/'))),new Set(named.keys()));
+  assert(!result.features.blockedByPreservedText);
+  assert(result.map.independentPanel);
+  assert(result.fileMap['images/unrelated.png']);
+  assert(result.fileMap['theme.css']);
+  for(const name of images.slice(0,-1))assert(!result.fileMap['images/'+name+'.png']);
+  for(const [file,original] of named)assert.deepEqual(await fs.readFile(path.join(out,file)),Buffer.from(original));
+  for(const file of ['.env','credentials.json','private.pem']){
+    assert(result.excluded.includes(path.join('.well-known',file)));
+    await assert.rejects(fs.stat(path.join(out,'.well-known',file)),/ENOENT/);
+  }
+  await assert.rejects(build(root,out+'-missing',passthrough,{
+    ...options,cross:{...options.cross,omit:['images/install.png']}
+  }),/Cannot omit referenced resources/);
+  const alternate=out+'-alternate';
+  t.after(()=>fs.rm(alternate,{force:true,recursive:true}));
+  const override=await build(root,alternate,passthrough,{
+    ...options,cross:{...options.cross,preserve:[],omit:['robots.txt']}
+  });
+  assert.equal(override.preserved.length,0);
+  assert.deepEqual(override.omitted,['robots.txt']);
+  await assert.rejects(fs.stat(path.join(alternate,'robots.txt')),/ENOENT/);
+  assert.equal(await fs.readFile(path.join(alternate,'manifest.json'),'utf8'),'{"icons":[{"src":"/images/\\u0069nstall.png"}]}');
+});
+test('a preserved static stylesheet protects its own selectors and resources only',async t=>{
+  const {root,out}=await fixture(t);
+  const retained='.fixedPanel{background:url(referenced.png)}';
+  await Promise.all([
+    fs.writeFile(path.join(root,'index.html'),'<link href="fixed.css" integrity="sha256-authored"><link href="theme.css">'+
+      '<p class="fixedPanel freshPanel"><img src="referenced.png"><img src="independent.png"></p>'),
+    fs.writeFile(path.join(root,'fixed.css'),retained),
+    fs.writeFile(path.join(root,'theme.css'),'.freshPanel{color:blue}'),
+    fs.writeFile(path.join(root,'referenced.png'),Buffer.from([1])),
+    fs.writeFile(path.join(root,'independent.png'),Buffer.from([2]))
+  ]);
+  const result=await build(root,out,passthrough,{css:{},js:{},html:{},
+    cross:{preserve:['fixed.css'],autoPrivateAssets:true,layout:'flat'}});
+  assert(result.map.freshPanel);
+  assert(!result.map.fixedPanel);
+  assert(!result.fileMap['referenced.png']);
+  assert(result.fileMap['independent.png']);
+  assert.equal(await fs.readFile(path.join(out,'fixed.css'),'utf8'),retained);
+});
+test('one build checksum buffer handles binary sizes and partial final reads',async t=>{
+  const {root,out}=await fixture(t);
+  const binaries=[Buffer.alloc(0),Buffer.alloc(128*1024+17,0xab),Buffer.from([1,2,3])];
+  await fs.writeFile(path.join(root,'index.html'),'<p>Local binary export</p>');
+  for(const [index,binary] of binaries.entries())await fs.writeFile(path.join(root,index+'.bin'),binary);
+  await build(root,out,passthrough,{css:{},js:{},html:{}});
+  for(const [index,binary] of binaries.entries())assert.deepEqual(await fs.readFile(path.join(out,index+'.bin')),binary);
+});
+test('a preserved HTML page protects entity-encoded references while independent paths move',async t=>{
+  const {root,out}=await fixture(t);
+  const retained='<img class="fixed&#80;anel" src="&#114;eferenced.png">';
+  await Promise.all([
+    fs.writeFile(path.join(root,'help.html'),retained),
+    fs.writeFile(path.join(root,'index.html'),'<p class="fixedPanel freshPanel"><img src="referenced.png"><img src="independent.png"></p>'),
+    fs.writeFile(path.join(root,'referenced.png'),Buffer.from([1])),
+    fs.writeFile(path.join(root,'independent.png'),Buffer.from([2]))
+  ]);
+  const result=await build(root,out,passthrough,{css:{},js:{},html:{},
+    cross:{preserve:['help.html'],autoPrivateAssets:true,layout:'flat'}});
+  assert(result.map.freshPanel);
+  assert(!result.map.fixedPanel);
+  assert(!result.fileMap['referenced.png']);
+  assert(result.fileMap['independent.png']);
+  assert.equal(await fs.readFile(path.join(out,'help.html'),'utf8'),retained);
+});
 
 test('JSON minification preserves exact numeric literals, duplicate keys, strings and escapes',async t=>{const{root,out}=await fixture(t);await fs.writeFile(path.join(root,'index.html'),'<p>Hello</p>');const source='{\n "number": 900719925474099312345, "key": "a  b\\n", "key": "\\u0061", "negative": -0, "exp": 1e+20\n}';await fs.writeFile(path.join(root,'data.json'),source);await fs.writeFile(path.join(root,'invalid.json'),'{bad}');const r=await build(root,out,passthrough,{css:{},js:{},html:{},enabled:{json:true}});assert.equal(await fs.readFile(path.join(out,'data.json'),'utf8'),'{"number":900719925474099312345,"key":"a  b\\n","key":"\\u0061","negative":-0,"exp":1e+20}');assert.equal(await fs.readFile(path.join(root,'data.json'),'utf8'),source);assert.equal(await fs.readFile(path.join(out,'invalid.json'),'utf8'),'{bad}');assert(r.notes.some(n=>n.includes('invalid.json')));});
 
@@ -21,7 +134,20 @@ test('flat layout copies binary bytes to a new location and preserves sources',a
 test('CSS math custom property compaction preserves required whitespace and unrelated values',()=>{const {compactMathCustomProperties}=require('../css-math.cjs');const css=':root{--gap:clamp(\n12px,\ncalc(2vw + max(\n4px,min(1vh,12px))),\n48px);--other:var(--x,\n 1px);--text:"a  b";--comment:calc(1px /* keep */ +\n 2px)}';const out=compactMathCustomProperties(css);assert(out.includes('--gap:clamp(12px,calc(2vw + max(4px,min(1vh,12px))),48px)'));assert(out.includes('--other:var(--x,\n 1px)'));assert(out.includes('--text:"a  b"'));assert(out.includes('/* keep */'));assert.equal(compactMathCustomProperties(css,{format:'beautify'}),css);assert.equal(compactMathCustomProperties(css,{level:{1:{removeWhitespace:false}}}),css);});
 
 test('SVG compaction preserves XML text, attribute values, comments, geometry and namespaces',()=>{const {minifySVG}=require('../svg.cjs');const input='<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" \n width = "12.123456" ><title> a  b </title><!--keep--><path \n d = "M 0 0 L 12.123456 2" /></svg>';const out=minifySVG(input);assert(out.length<input.length);assert(out.includes('<svg xmlns="http://www.w3.org/2000/svg" width="12.123456">'));assert(out.includes('<title> a  b </title><!--keep-->'));assert(out.includes('<path d="M 0 0 L 12.123456 2"/>'));assert.throws(()=>minifySVG('<!DOCTYPE svg [<!ENTITY x "x">]><svg>&x;</svg>'));assert.throws(()=>minifySVG('<svg><g></svg>'));});
-test('SVG minification is optional and sources remain unchanged',async t=>{const{root,out}=await fixture(t);const src='<svg xmlns="http://www.w3.org/2000/svg"><path \n d = "M 0 0" /></svg>';await fs.writeFile(path.join(root,'index.html'),'<img src="icon.svg">');await fs.writeFile(path.join(root,'icon.svg'),src);await build(root,out,passthrough,{css:{},js:{},html:{},cross:{enableIdentifiers:false},enabled:{svg:true}});assert.equal(await fs.readFile(path.join(out,'icon.svg'),'utf8'),'<svg xmlns="http://www.w3.org/2000/svg"><path d="M 0 0"/></svg>');assert.equal(await fs.readFile(path.join(root,'icon.svg'),'utf8'),src);});
+test('SVG minification is optional and sources remain unchanged',async t=>{const{root,out}=await fixture(t);const src='<svg xmlns="http://www.w3.org/2000/svg"><path \n d = "M 0 0" /></svg>';await fs.writeFile(path.join(root,'index.html'),'<img src="icon.svg">');await fs.writeFile(path.join(root,'icon.svg'),src);await build(root,out,passthrough,{css:{},js:{},html:{},cross:{enableIdentifiers:false},enabled:{svg:true}});const optimized=await fs.readFile(path.join(out,'icon.svg'),'utf8');assert.equal(optimized,'<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0"/></svg>');assert.deepEqual(require('../svg.cjs').pathTokens('M0 0'),require('../svg.cjs').pathTokens('M 0 0'));assert.equal(await fs.readFile(path.join(root,'icon.svg'),'utf8'),src);});
+test('JSON-only and SVG-only projects export without an HTML entry point',async t=>{
+  for(const [file,source,expected] of [
+    ['data.json','{ "exact": 900719925474099312345 }','{"exact":900719925474099312345}'],
+    ['logo.svg','<svg xmlns="http://www.w3.org/2000/svg"><path d = "M 0 0" /></svg>','<svg xmlns="http://www.w3.org/2000/svg"><path d="M 0 0"/></svg>']
+  ]){
+    const {root,out}=await fixture(t);
+    await fs.writeFile(path.join(root,file),source);
+    const report=await build(root,out,passthrough,{css:{},js:{},html:{},enabled:{json:true,svg:true}});
+    assert.equal(report.files,1);
+    assert.equal(await fs.readFile(path.join(out,file),'utf8'),expected);
+    assert.equal(await fs.readFile(path.join(root,file),'utf8'),source);
+  }
+});
 
 test('preserved binary files keep original paths without disabling unrelated identifier mangling',async t=>{const{root,out}=await fixture(t);await fs.mkdir(path.join(root,'media'));await fs.writeFile(path.join(root,'media','cover.png'),Buffer.from([1,2,3]));await fs.writeFile(path.join(root,'index.html'),'<img class="brightPanel" src="media/cover.png">');await fs.writeFile(path.join(root,'style.css'),'.brightPanel{color:red}');const r=await build(root,out,passthrough,{css:{},js:{},html:{},cross:{preserve:['media/cover.png'],autoPrivateAssets:true}});assert(r.map.brightPanel);assert(!r.fileMap['media/cover.png']);assert.deepEqual(await fs.readFile(path.join(out,'media','cover.png')),Buffer.from([1,2,3]));});
 test('omission blocks recognized references and permits unused assets',async t=>{const{root,out}=await fixture(t);await fs.writeFile(path.join(root,'index.html'),'<img src="cover.png">');await fs.writeFile(path.join(root,'cover.png'),Buffer.from([1]));await fs.writeFile(path.join(root,'draft.png'),Buffer.from([2]));await assert.rejects(build(root,out,passthrough,{css:{},js:{},html:{},cross:{omit:['cover.png']}}),/Cannot omit referenced resources/);const r=await build(root,out,passthrough,{css:{},js:{},html:{},cross:{omit:['draft.png']}});assert.deepEqual(r.omitted,['draft.png']);await assert.rejects(fs.access(path.join(out,'draft.png')));assert.deepEqual(await fs.readFile(path.join(root,'draft.png')),Buffer.from([2]));});
@@ -83,7 +209,7 @@ test('size reporting separates all web text from unchanged heavy resources witho
   assert.equal(summary.webText.outputBytes+summary.otherFiles.outputBytes,summary.outputBytes);
   const r={summary,renamed:0,skipped:[],skippedFiles:{},omitted:[],excluded:[],resourceDependencies:[],notes:[]};
   assert.equal(notificationText(r),'✅ Successfully CrossMinified');
-  assert.deepEqual(successLines(r),['✅ Successfully CrossMinified','📉 38.1% minification (CSS 0%, JS 80%, SVG 0%)','🔒 0 identifiers obfuscated','🏷️ 0 files renamed']);
+  assert.deepEqual(successLines(r),['✅ Successfully CrossMinified','📉 38.1% minification (CSS 0%, JS 80%, SVG 0%)','🔒 0 identifiers obfuscated','🏷️ 1 file path transformed']);
   assert(summaryLines(r).some(line=>line.includes('Other files')&&line.includes('unchanged')));
   assert(summaryLines(r).some(line=>line.includes('CSS:')&&line.includes('unchanged')));
 });
@@ -100,7 +226,7 @@ test('size reporting distinguishes growth, tiny reductions, empty categories and
 test('compact feedback distinguishes disabled options and aggregates HTML and JS variants',()=>{
   const {summarizeFiles,successLines}=require('../report.cjs');
   const summary=summarizeFiles([{type:'htm',sourceBytes:100,outputBytes:50},{type:'html',sourceBytes:100,outputBytes:70},{type:'mjs',sourceBytes:100,outputBytes:20},{type:'cjs',sourceBytes:100,outputBytes:40}]);
-  assert.deepEqual(successLines({summary,renamed:0,renamedFiles:0,features:{identifiers:false,fileRenaming:false}}),['✅ Successfully CrossMinified','📉 55.0% minification (HTML 40%, JS 70%)','🔒 0 identifiers obfuscated (disabled)','🏷️ 0 files renamed (disabled)']);
+  assert.deepEqual(successLines({summary,renamed:0,renamedFiles:0,features:{identifiers:false,fileRenaming:false}}),['✅ Successfully CrossMinified','📉 55.0% minification (HTML 40%, JS 70%)','🔒 0 identifiers obfuscated (disabled)','🏷️ 0 file paths transformed (disabled)']);
 });
 
 test('custom binary formats are opt-in, byte-preserving and follow binary path settings',async t=>{

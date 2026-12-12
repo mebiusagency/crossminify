@@ -15,6 +15,27 @@ async function serve(root){const types={'.html':'text/html','.css':'text/css','.
 test('real minifiers preserve files, import/URL graph and source', {skip:!engines}, async t=>{const{root,out,files}=await fixture(t);const r=await build(root,out,engines,settings);assert.equal(r.renamedFiles,3,JSON.stringify(r.skippedFiles));assert(r.renamed>=3);for(const [p,s] of Object.entries(files))assert.equal(await fs.readFile(path.join(root,p),'utf8'),s);const html=await fs.readFile(path.join(out,'index.html'),'utf8');assert(html.includes(r.fileMap['styles/theme.css']+'?v=1'));const css=await fs.readFile(path.join(out,r.fileMap['styles/theme.css']),'utf8');assert(css.includes('base.css'));assert(css.includes('../'+r.fileMap['assets/banner.svg']));assert.equal(await fs.readFile(path.join(out,r.fileMap['assets/banner.svg']),'utf8'),files['assets/banner.svg']);});
 test('Chromium behavior, computed styles, module imports and resource loading match', {skip:!engines||!playwright||process.env.REQUIRE_BROWSER!=='1'}, async t=>{const{root,out}=await fixture(t);await build(root,out,engines,settings);const a=await serve(root),b=await serve(out);t.after(()=>Promise.all([a.close(),b.close()]));const browser=await playwright.chromium.launch({headless:true});t.after(()=>browser.close());async function check(s){const page=await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(String(e)));await page.goto(s.url,{waitUntil:'networkidle'});const panel=page.getByText('Closed');assert.equal(await panel.evaluate(e=>getComputedStyle(e).color),'rgb(255, 0, 0)');await page.getByRole('button',{name:'Open'}).click();await page.getByText('Opened').waitFor();assert.equal(await page.getByText('Opened').evaluate(e=>getComputedStyle(e).color),'rgb(0, 128, 0)');assert(await page.locator('img').evaluate(e=>e.complete&&e.naturalWidth===10));assert.deepEqual(errors,[]);assert.deepEqual(s.missing.filter(p=>p!=='/favicon.ico'),[]);await page.close();}await check(a);await check(b);});
 test('PHP lint and real HTML minification preserve PHP execution', {skip:!engines||process.env.REQUIRE_PHP!=='1'}, async t=>{const{root,out}=await fixture(t);const php='<!doctype html><html><body><?php $dictionary=json_decode(file_get_contents(__DIR__."/strings.json"), true); ?><p data-copy="greetingKey"><?= $dictionary["greetingKey"] ?></p></body></html>';await fs.writeFile(path.join(root,'index.php'),php);await fs.writeFile(path.join(root,'strings.json'),'{"greetingKey":"Hello from PHP"}');const r=await build(root,out,engines,{...settings,cross:{assumeClosedWorld:true,privateJsonKeys:['greetingKey'],privateJsonFiles:['strings.json'],privatePhpJsonBindings:['dictionary'],jsonKeyAttributes:['data-copy']}});assert(r.map.greetingKey);execFileSync('php',['-l',path.join(out,'index.php')]);const result=execFileSync('php',[path.join(out,'index.php')],{encoding:'utf8'});assert(result.includes('Hello from PHP'));assert(!result.includes('greetingKey'));});
+test('real optimizers neither fetch referenced remote assets nor execute project scripts', {skip:!engines}, async t=>{
+  const {root,out}=await fixture(t);
+  let requests=0;
+  const server=http.createServer((request,response)=>{
+    requests++;
+    response.writeHead(200,{'Content-Type':'text/css'});
+    response.end('.unexpected{color:red}');
+  });
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  t.after(()=>new Promise(resolve=>server.close(resolve)));
+  const url='http://127.0.0.1:'+server.address().port+'/sentinel.css';
+  await fs.writeFile(path.join(root,'outside.css'),'@import "'+url+'"; p { color: blue; }');
+  await fs.writeFile(path.join(root,'offline.js'),'fetch('+JSON.stringify(url)+');');
+  await fs.writeFile(path.join(root,'offline.html'),'<!doctype html><html><head><style>@import "'+url+'";</style></head>'+
+    '<body><script>fetch('+JSON.stringify(url)+');</script></body></html>');
+  await build(root,out,engines,{...settings,html:{...settings.html,minifyCSS:true,minifyJS:true},cross:{enableIdentifiers:false}});
+  assert.equal(requests,0);
+  for(const name of ['outside.css','offline.js','offline.html']){
+    assert((await fs.readFile(path.join(out,name),'utf8')).includes(url));
+  }
+});
 
 test('real CSS level-2 optimization preserves modern border color and numeric precision', {skip:!engines}, async t=>{
   const {root,out}=await fixture(t);
@@ -61,7 +82,8 @@ test('real Compact dynamic directory family preserves binary bytes and runtime s
   await fs.mkdir(path.join(root,'media','luma'),{recursive:true});await fs.writeFile(path.join(root,'media','luma','one.bin'),Buffer.from([1,2,3]));await fs.writeFile(path.join(root,'media','luma','two.bin'),Buffer.from([4,5,6]));
   const js='function loadResource(id){const resource="/media/luma/"+id+".bin";return fetch(resource)}';await fs.writeFile(path.join(root,'main.js'),js);await fs.writeFile(path.join(root,'index.html'),'<script src="main.js"></script>');
   const r=await build(root,out,engines,{...settings,cross:{layout:'compact',privateDirectoryFamilies:['media/luma']}});
-  assert.equal(r.renamedFiles,2,JSON.stringify(r.skippedFiles));const dest=r.fileMap['media/luma/one.bin'];assert(dest.endsWith('/one.bin'));
+  assert.equal(r.renamedFiles,0);assert.equal(r.changedPaths,2,JSON.stringify(r.skippedFiles));
+  assert.equal(r.summary.movedOnly,2);const dest=r.fileMap['media/luma/one.bin'];assert(dest.endsWith('/one.bin'));
   const output=await fs.readFile(path.join(out,'main.js'),'utf8');assert(output.includes('/'+dest.slice(0,-'one.bin'.length)));assert(!output.includes('/media/luma/'));
   assert.deepEqual(await fs.readFile(path.join(out,dest)),Buffer.from([1,2,3]));assert.deepEqual(await fs.readFile(path.join(out,r.fileMap['media/luma/two.bin'])),Buffer.from([4,5,6]));assert.equal(await fs.readFile(path.join(root,'main.js'),'utf8'),js);
 });

@@ -1,8 +1,10 @@
 'use strict';
-const postcss=require('postcss'),acorn=require('acorn'),selector=require('postcss-selector-parser'),valueParser=require('postcss-value-parser');
+const postcss=require('postcss'),selector=require('postcss-selector-parser'),valueParser=require('postcss-value-parser');
+const {parseJS,walk}=require('./script-mode.cjs');
 const {scanMarkup,edits,finitePhpOutput,finiteMarkupValue}=require('./markup.cjs');
-const {staticString,singleUseLocalStrings,preserveMatcher}=require('./static-paths.cjs');
+const {finiteStringPlan,finiteStringEdits,singleUseLocalStrings,preserveMatcher}=require('./static-paths.cjs');
 const {phpKeys}=require('./php.cjs');
+const {jsonStructure,rewriteStructuredData}=require('./json.cjs');
 const ext=p=>p.split('.').pop().toLowerCase();
 const markup=new Set(['html','htm','php','svg']);const scripts=new Set(['js','mjs','cjs']);
 const safe=/^(?:--)?[A-Za-z_][\w-]*$/;
@@ -15,18 +17,8 @@ const selectorMethods=new Set(['querySelector','querySelectorAll','matches','clo
 const propMethods=new Set(['setProperty','getPropertyValue','removeProperty','getPropertyPriority']);
 const attrMethods=new Set(['setAttribute','getAttribute','hasAttribute','removeAttribute','toggleAttribute']);
 const literal=n=>n?.type==='Literal'&&typeof n.value==='string';
-// Only finite literal alternatives: retain the condition and its evaluation,
-// and fail closed for any branch whose string cannot be established.
-function stringLeaves(n,depth=0,valueOf=staticString){
-  if(depth>8)return null;
-  if(valueOf(n)!==undefined)return [n];
-  if(n?.type!=='ConditionalExpression')return null;
-  const a=stringLeaves(n.consequent,depth+1,valueOf),b=stringLeaves(n.alternate,depth+1,valueOf);
-  return a&&b&&a.length+b.length<=32?[...a,...b]:null;
-}
 const member=n=>n?.type==='MemberExpression'?(n.computed?n.property.value:n.property.name):undefined;
-function walk(n,fn,parent=null){if(!n||typeof n!=='object')return;if(typeof n.type==='string')fn(n,parent);for(const v of Object.values(n)){if(Array.isArray(v))v.forEach(x=>walk(x,fn,n));else if(v&&typeof v==='object')walk(v,fn,n);}}
-function parseJS(s){try{return acorn.parse(s,{ecmaVersion:'latest',sourceType:'module',allowHashBang:true});}catch{return acorn.parse(s,{ecmaVersion:'latest',sourceType:'script',allowHashBang:true});}}
+const visibilityKeyword=value=>typeof value==='string'&&/^(?:visible|hidden|collapse)$/i.test(value.trim());
 const staticValue=s=>s!=null&&!/[<&%{}\\]/.test(s);
 function rename(files,options={}){
   const symbols=new Map(), blocked=new Map(), notes=new Set(), protectedNames=new Set(options.keepIdentifiers||[]);
@@ -41,6 +33,8 @@ function rename(files,options={}){
   const jsonKeys=new Set((options.privateJsonKeys||[]).filter(n=>/^[A-Za-z_][A-Za-z0-9_]*$/.test(n)&&!['__proto__','prototype','constructor'].includes(n)));
   const jsonFiles=new Set((options.privateJsonFiles||[]).map(p=>p.replaceAll('\\','/')));
   const jsonBindings=new Set(options.privateJsonBindings||[]);
+  const inferredJsonBindings=options.inferredJsonBindingsByFile&&
+    new Map(Object.entries(options.inferredJsonBindingsByFile).map(([file,names])=>[file,new Set(names)]));
   const nestedJson=options.privateNestedJsonKeys===true;
   // The explicitly declared dictionaries form the contract. Determine which
   // known paths end at scalar values, and reject escaping containers.
@@ -49,14 +43,14 @@ function rename(files,options={}){
     for(const [p,source] of files)if(ext(p)==='json'&&jsonFiles.has(p.replaceAll('\\','/')))jsonTrees.push(JSON.parse(source));
     if(!jsonTrees.length||!jsonBindings.size||options.privatePhpJsonBindings?.length||options.jsonKeyAttributes?.length)block('json','Nested JSON mode requires declared JSON files and JS bindings without PHP or dynamic attribute bindings');
   }
-  const jsonPath=n=>{
+  const jsonPath=(n,bindings)=>{
     const parts=[];while(n?.type==='MemberExpression'){
       const k=member(n);if(typeof k!=='string'&&!(Number.isInteger(k)&&k>=0))return null;
       parts.unshift(String(k));n=n.object;
     }
-    return n?.type==='Identifier'&&jsonBindings.has(n.name)?parts:null;
+    return n?.type==='Identifier'&&bindings.has(n.name)?parts:null;
   };
-  const rootedInJson=n=>{while(n?.type==='MemberExpression')n=n.object;return n?.type==='Identifier'&&jsonBindings.has(n.name);};
+  const rootedInJson=(n,bindings)=>{while(n?.type==='MemberExpression')n=n.object;return n?.type==='Identifier'&&bindings.has(n.name);};
   const knownScalar=parts=>jsonTrees.length>0&&jsonTrees.every(root=>{
     let value=root;for(const k of parts){if(!value||typeof value!=='object'||!Object.hasOwn(value,k))return false;value=value[k];}return value===null||typeof value!=='object';
   });
@@ -67,7 +61,8 @@ function rename(files,options={}){
   const selectorBindings=new Set(options.trustedSelectorBindings||[]);
   const phpBindings=options.privatePhpJsonBindings||[];
   for(const n of attrKeys)add(n,'data');for(const n of fontNames){if(!symbols.has(n))symbols.set(n,new Set());symbols.get(n).add('font');}for(const n of jsonKeys)add(n,'json');
-  const keepId=(n,tag)=>{if(!options.renamePublicIds&&(anchors.has(tag)||tag==='svg'))protectedNames.add(n);};
+  const privateSvgId=(p,n)=>options.analysis?.privateSvgIds?.get(p.replaceAll('\\','/'))?.has(n);
+  const keepId=(n,tag,p)=>{if(!options.renamePublicIds&&(anchors.has(tag)||tag==='svg'&&!privateSvgId(p,n)))protectedNames.add(n);};
   function cssWalk(s,p,map,discover=false){const ast=postcss.parse(s,{from:p,map:false});const get=(n,k)=>symbols.get(n)?.has(k)&&map.has(n)?map.get(n):n;
     function selectors(str){return selector(root=>{root.walkClasses(t=>{if(discover)add(t.value,'class');else t.value=get(t.value,'class');});root.walkIds(t=>{if(discover)add(t.value,'id');else t.value=get(t.value,'id');});root.walkAttributes(t=>{const a=t.attribute;if(discover){if((a==='class'||a==='id')&&t.operator&&((a==='class'&&t.operator!=='~=')||(a==='id'&&t.operator!=='=')||t.insensitive))block(a,p+': partial or case-insensitive attribute selector');return;}if(a==='class'&&t.operator==='~='&&t.value)t.setValue(get(t.value,'class'),{quoteMark:t.quoteMark});if(a==='id'&&t.operator==='='&&t.value)t.setValue(get(t.value,'id'),{quoteMark:t.quoteMark});if(idValueAttrs.has(a)&&t.value&&t.operator==='=')t.setValue(get(t.value,'id'),{quoteMark:t.quoteMark});if(jsonKeyAttrs.has(a)&&t.value&&t.operator==='=')t.setValue(get(t.value,'json'),{quoteMark:t.quoteMark});if(attrKeys.has(a))t.attribute=get(a,'data');});}).processSync(str);}
     ast.walkRules(n=>{if(n.parent?.type==='atrule'&&/keyframes$/i.test(n.parent.name))return;const v=selectors(n.selector);if(!discover)n.selector=v;});
@@ -77,29 +72,34 @@ function rename(files,options={}){
       if(/^(?:-webkit-)?animation(?:-name)?$/i.test(n.prop))for(const t of val.nodes)if(t.type==='word'||t.type==='string')t.value=get(t.value,'keyframe');
       if(n.prop.toLowerCase()==='font-family'){const groups=[];let group=[];for(const t of val.nodes){if(t.type==='div'&&t.value===','){groups.push(group);groups.push([t]);group=[];}else group.push(t);}groups.push(group);val.nodes=groups.flatMap(g=>{const significant=g.filter(t=>t.type!=='space'&&t.type!=='comment');if(!significant.length||significant.some(t=>!['word','string'].includes(t.type)))return g;const name=significant.map(t=>t.value).join(' '),v=get(name,'font');return v===name?g:[{type:'word',value:v}];});}n.value=val.toString();});return ast.toString();}
   function jsWalk(s,p,map,audit=false){let ast;try{ast=parseJS(s);}catch(e){throw Error(p+': JavaScript parse failed: '+e.message);}const changes=[];const get=(n,k)=>symbols.get(n)?.has(k)&&map.has(n)?map.get(n):n;
+    const dictionaryBindings=inferredJsonBindings?(inferredJsonBindings.get(p.replaceAll('\\','/'))||new Set()):jsonBindings;
     const flow=options.analysis?.sources.get(p.replaceAll('\\','/'))===s?options.analysis.flows.get(p.replaceAll('\\','/')):null;
-    const bindings=singleUseLocalStrings(ast,walk),valueOf=n=>bindings.get(n)?.value??staticString(n);
+    const bindings=singleUseLocalStrings(ast,walk);
     const change=(n,v)=>{if(v!==s.slice(n.start,n.end))changes.push([n.start,n.end,v]);};
-    const rewriteLeaf=(n,v)=>change(bindings.get(n)?.node||n,JSON.stringify(v));
-    const arg=(n,k,fn)=>{const leaves=stringLeaves(n,0,valueOf);if(!leaves){if(audit)block(k,p+': unresolved '+k+' expression');return;}for(const leaf of leaves){const original=valueOf(leaf),v=fn(original);if(v!==original)rewriteLeaf(leaf,v);}};
-    const list=(n,k)=>arg(n,k,v=>v.split(/(\s+)/).map(w=>get(w,k)).join(''));
+    const stringPlan=n=>finiteStringPlan(n,bindings,8,32);
+    const rewriteStrings=(plan,fn)=>changes.push(...finiteStringEdits(plan,fn));
+    const arg=(n,k,fn,plan=stringPlan(n))=>{
+      if(plan)rewriteStrings(plan,fn);
+      else if(audit)block(k,p+': unresolved '+k+' expression');
+    };
+    const list=(n,k,plan)=>arg(n,k,v=>v.split(/(\s+)/).map(w=>get(w,k)).join(''),plan);
     const dataName=k=>'data-'+k.replace(/[A-Z]/g,c=>'-'+c.toLowerCase());
     const isDOMRef=n=>n?.type==='CallExpression'&&member(n.callee)==='getAttribute'&&(idrefs.has(n.arguments[0]?.value)||idValueAttrs.has(n.arguments[0]?.value));
     const isIdBinding=n=>n?.type==='Identifier'&&idBindings.has(n.name);
     const isJsonAttr=n=>n?.type==='MemberExpression'&&member(n.object)==='dataset'&&typeof member(n)==='string'&&jsonKeyAttrs.has(dataName(member(n)));
     const selectorBinding=n=>n?.type==='Identifier'&&selectorBindings.has(n.name);
     walk(ast,(n,parent)=>{
-      if(nestedJson&&audit&&n.type==='Identifier'&&jsonBindings.has(n.name)&&!(parent?.type==='MemberExpression'&&parent.object===n)&&!(parent?.type==='VariableDeclarator'&&parent.id===n))block('json',p+': JSON root binding escapes');
+      if(nestedJson&&audit&&n.type==='Identifier'&&dictionaryBindings.has(n.name)&&!(parent?.type==='MemberExpression'&&parent.object===n)&&!(parent?.type==='VariableDeclarator'&&parent.id===n))block('json',p+': JSON root binding escapes');
       if(n.type==='MemberExpression'){
         const k=member(n);
         if(n.object?.type==='Identifier'&&idKeyObjects.has(n.object.name)&&typeof k==='string'&&get(k,'id')!==k)change(n.property,n.computed?JSON.stringify(get(k,'id')):get(k,'id'));
-        if(nestedJson&&rootedInJson(n)){
-          const chain=jsonPath(n);if(!chain){if(audit)block('json',p+': unresolved nested JSON key');}
+        if(nestedJson&&rootedInJson(n,dictionaryBindings)){
+          const chain=jsonPath(n,dictionaryBindings);if(!chain){if(audit)block('json',p+': unresolved nested JSON key');}
           else{
             if(typeof k==='string'&&get(k,'json')!==k)change(n.property,n.computed?JSON.stringify(get(k,'json')):get(k,'json'));
             if(audit&&!(parent?.type==='MemberExpression'&&parent.object===n)&&(!knownScalar(chain)||parent?.type==='AssignmentExpression'&&parent.left===n||parent?.type==='UpdateExpression'||parent?.type==='UnaryExpression'&&parent.operator==='delete'))block('json',p+': nested JSON container escapes or is mutated');
           }
-        }else if(!nestedJson&&n.object?.type==='Identifier'&&jsonBindings.has(n.object.name)){if(typeof k!=='string'){if(audit&&!isJsonAttr(n.property))block('json',p+': unresolved JSON key');}else if(get(k,'json')!==k)change(n.property,n.computed?JSON.stringify(get(k,'json')):get(k,'json'));}
+        }else if(!nestedJson&&n.object?.type==='Identifier'&&dictionaryBindings.has(n.object.name)){if(typeof k!=='string'){if(audit&&!isJsonAttr(n.property))block('json',p+': unresolved JSON key');}else if(get(k,'json')!==k)change(n.property,n.computed?JSON.stringify(get(k,'json')):get(k,'json'));}
         if(member(n.object)==='dataset'){
           if(typeof k!=='string'){if(audit)block('data',p+': dynamic dataset access');}
           else{const name=dataName(k),next=get(name,'data');if(parent?.type==='AssignmentExpression'&&parent.left===n){if(jsonKeyAttrs.has(name))list(parent.right,'json');if(idValueAttrs.has(name))list(parent.right,'id');}if(next!==name){const camel=next.slice(5).replace(/-([a-z])/g,(_,x)=>x.toUpperCase());change(n.property,n.computed?JSON.stringify(camel):camel);}}
@@ -121,10 +121,14 @@ function rename(files,options={}){
       if(n.type!=='CallExpression'||n.callee.type!=='MemberExpression')return;
       const m=member(n.callee),a=n.arguments;
       if(selectorMethods.has(m)){
-        const leaves=stringLeaves(a[0],0,valueOf);if(!leaves){const known=flow?.selectorDomains.get(require('./flow.cjs').nodeKey(a[0]));if(known){if(audit)for(const name of known)protectedNames.add(name);return;}if(audit&&!selectorBinding(a[0])){block('class',p+': dynamic selector');block('id',p+': dynamic selector');block('data',p+': dynamic selector');}return;}
-        for(const leaf of leaves)try{const v=selector(root=>{root.walkClasses(t=>t.value=get(t.value,'class'));root.walkIds(t=>t.value=get(t.value,'id'));root.walkAttributes(t=>{const k=t.attribute;if(audit&&(k==='class'||k==='id')&&t.operator&&((k==='class'&&t.operator!=='~=')||(k==='id'&&t.operator!=='=')||t.insensitive))block(k,p+': partial or case-insensitive selector');if(k==='class'&&t.operator==='~='&&t.value)t.setValue(get(t.value,'class'),{quoteMark:t.quoteMark});if(k==='id'&&t.operator==='='&&t.value)t.setValue(get(t.value,'id'),{quoteMark:t.quoteMark});if(idValueAttrs.has(k)&&t.value&&t.operator==='=')t.setValue(get(t.value,'id'),{quoteMark:t.quoteMark});if(jsonKeyAttrs.has(k)&&t.value&&t.operator==='=')t.setValue(get(t.value,'json'),{quoteMark:t.quoteMark});t.attribute=get(k,'data');});}).processSync(valueOf(leaf));if(v!==valueOf(leaf))rewriteLeaf(leaf,v);}catch{if(audit){block('class',p+': unsupported selector');block('id',p+': unsupported selector');block('data',p+': unsupported selector');}}
+        const plan=stringPlan(a[0]);if(!plan){const known=flow?.selectorDomains.get(require('./flow.cjs').nodeKey(a[0]));if(known){if(audit)for(const name of known)protectedNames.add(name);return;}if(audit&&!selectorBinding(a[0])){block('class',p+': dynamic selector');block('id',p+': dynamic selector');block('data',p+': dynamic selector');}return;}
+        try{rewriteStrings(plan,value=>selector(root=>{root.walkClasses(t=>t.value=get(t.value,'class'));root.walkIds(t=>t.value=get(t.value,'id'));root.walkAttributes(t=>{const k=t.attribute;if(audit&&(k==='class'||k==='id')&&t.operator&&((k==='class'&&t.operator!=='~=')||(k==='id'&&t.operator!=='=')||t.insensitive))block(k,p+': partial or case-insensitive selector');if(k==='class'&&t.operator==='~='&&t.value)t.setValue(get(t.value,'class'),{quoteMark:t.quoteMark});if(k==='id'&&t.operator==='='&&t.value)t.setValue(get(t.value,'id'),{quoteMark:t.quoteMark});if(idValueAttrs.has(k)&&t.value&&t.operator==='=')t.setValue(get(t.value,'id'),{quoteMark:t.quoteMark});if(jsonKeyAttrs.has(k)&&t.value&&t.operator==='=')t.setValue(get(t.value,'json'),{quoteMark:t.quoteMark});t.attribute=get(k,'data');});}).processSync(value));}catch{if(audit){block('class',p+': unsupported selector');block('id',p+': unsupported selector');block('data',p+': unsupported selector');}}
       }
-      if(m==='getElementById'&&!isDOMRef(a[0])&&!isIdBinding(a[0])){const known=flow?.idDomains.get(require('./flow.cjs').nodeKey(a[0]));if(known){if(audit)for(const name of known)protectedNames.add(name);}else list(a[0],'id');}
+      if(m==='getElementById'&&!isDOMRef(a[0])&&!isIdBinding(a[0])){
+        const plan=stringPlan(a[0]),known=plan?null:flow?.idDomains.get(require('./flow.cjs').nodeKey(a[0]));
+        if(known){if(audit)for(const name of known)protectedNames.add(name);}
+        else list(a[0],'id',plan);
+      }
       if(m==='getElementsByClassName')list(a[0],'class');
       if(classMethods.has(m)&&member(n.callee.object)==='classList')for(const x of (m==='toggle'||m==='contains'?a.slice(0,1):a))list(x,'class');
       if(propMethods.has(m))list(a[0],'var');if(m==='registerProperty'&&audit)block('var',p+': CSS.registerProperty is not analyzed');
@@ -154,7 +158,7 @@ function rename(files,options={}){
           };
           if((idrefs.has(k)||idValueAttrs.has(k))&&!staticValue(v)&&!protectFinite('id')&&!options.assumeClosedWorld)block('id',p+': dynamic ID reference');
           if(jsonKeyAttrs.has(k)&&!staticValue(v)&&!protectFinite('json')&&!options.assumeClosedWorld)block('json',p+': dynamic dictionary key attribute');
-          if(k==='class'||k==='id'){if(!staticValue(v)){if(!protectFinite(k,true)&&!options.assumeClosedWorld)block(k,p+': dynamic '+k+' markup');continue;}for(const n of v.split(/\s+/)){add(n,k);if(k==='id')keepId(n,svg?'svg':tag.name);}}if(!options.renamePublicIds&&['href','xlink:href'].includes(k)&&v?.includes('#'))protectedNames.add(v.slice(v.lastIndexOf('#')+1));if(!options.assumeClosedWorld&&(/^on/i.test(k)||k==='style'))blockAll(p+': inline event/style attribute');continue;}
+          if(k==='class'||k==='id'){if(!staticValue(v)){if(!protectFinite(k,true)&&!options.assumeClosedWorld)block(k,p+': dynamic '+k+' markup');continue;}for(const n of v.split(/\s+/)){add(n,k);if(k==='id')keepId(n,svg?'svg':tag.name,p);}}if(!options.renamePublicIds&&['href','xlink:href'].includes(k)&&v?.includes('#')&&!(svg&&v.startsWith('#')&&privateSvgId(p,v.slice(1))))protectedNames.add(v.slice(v.lastIndexOf('#')+1));if(!options.assumeClosedWorld&&(/^on/i.test(k)||k==='style'))blockAll(p+': inline event/style attribute');continue;}
         if(attrKeys.has(k)&&get(k,'data')!==k)changes.push([a.start,a.end,get(k,'data')]);
         if(!staticValue(v))continue;let out=v;
         if(k==='class'||k==='id')out=list(v,k);else if(idrefs.has(k)||idValueAttrs.has(k))out=list(v,'id');else if(jsonKeyAttrs.has(k))out=list(v,'json');else if(['href','xlink:href'].includes(k)&&v.startsWith('#'))out='#'+get(v.slice(1),'id');else if(svg)out=v.replace(/url\(#([^\)]+)\)/g,(_,id)=>'url(#'+get(id,'id')+')');
@@ -167,17 +171,88 @@ function rename(files,options={}){
       if(kind==='style'&&tag){try{const out=cssWalk(body,p+' (inline style)',map,discover);if(!discover&&out!==body)changes.push([offset,offset+body.length,out]);}catch{if(discover||audit)blockAll(p+': inline CSS not parseable');}return;}
       if(discover&&['malformed','cdata','xmp','plaintext'].includes(kind)&&!options.assumeClosedWorld)blockAll(p+': opaque markup');
     });return edits(s,changes);}
-  for(const [p,s] of files){if(ext(p)==='css')cssWalk(s,p,new Map(),true);else if(markup.has(ext(p)))htmlWalk(s,p,new Map(),true);else if(scripts.has(ext(p)))parseJS(s);}
+  for(const [p,s] of files){if(ext(p)==='css')cssWalk(s,p,new Map(),true);else if(markup.has(ext(p))&&!options.preservedFiles?.has(p))htmlWalk(s,p,new Map(),true);else if(scripts.has(ext(p)))parseJS(s);}
   if(options.opaqueInputs?.length&&!options.assumeClosedWorld)blockAll('Excluded executable/template files: '+options.opaqueInputs.join(', '));
-  const occupied=new Set([...files.values()].flatMap(tokens));for(const [p,source] of files)if(ext(p)==='json'){try{JSON.parse(source);for(const m of source.matchAll(/"(?:[^"\\]|\\[\s\S])*"/g))for(const t of tokens(JSON.parse(m[0])))occupied.add(t);}catch{}}for(const n of symbols.keys())occupied.add(n);for(const [p,s] of files)if(scripts.has(ext(p)))walk(parseJS(s),n=>{if(literal(n))for(const t of tokens(n.value))occupied.add(t);});const provisional=new Map();let i=0;
-  for(const [n,k] of symbols){let v;do{v=(k.has('var')?'--':k.has('data')?'data-':'')+'m'+(i++).toString(36);}while(occupied.has(v));occupied.add(v);provisional.set(n,v);if(k.has('keyframe')&&keywords.has(n))protectedNames.add(n);}
-  // JSON keys are explicitly selected, top-level only. Only named JS bindings are rewritten; PHP remains opaque.
+  const occupied=new Set([...files.values()].flatMap(tokens));for(const [p,source] of files)if(ext(p)==='json'){try{JSON.parse(source);for(const m of source.matchAll(/"(?:[^"\\]|\\[\s\S])*"/g))for(const t of tokens(JSON.parse(m[0])))occupied.add(t);}catch{}}for(const n of symbols.keys())occupied.add(n);for(const [p,s] of files)if(scripts.has(ext(p)))walk(parseJS(s),n=>{if(literal(n))for(const t of tokens(n.value))occupied.add(t);if(n.type==='MemberExpression'&&member(n.object)==='dataset'&&typeof member(n)==='string')occupied.add('data-'+member(n).replace(/[A-Z]/g,c=>'-'+c.toLowerCase()));});const occupiedLower=new Set([...occupied].map(n=>n.toLowerCase()));const provisional=new Map();let i=0;
+  for(const [n,k] of symbols){let v;do{v=(k.has('var')?'--':k.has('data')?'data-':'')+'m'+(i++).toString(36);}while(occupied.has(v)||((k.has('font')||k.has('data'))&&occupiedLower.has(v.toLowerCase())));occupied.add(v);occupiedLower.add(v.toLowerCase());provisional.set(n,v);if(k.has('keyframe')&&keywords.has(n))protectedNames.add(n);}
+  // JSON keys come from inferred or explicitly declared dictionary contracts.
+  // Only eligible keys and recognized consumers are rewritten.
   // Residual occurrences veto the candidate, including references in opaque languages.
-  function json(s,map){const obj=JSON.parse(s);if(!obj||typeof obj!=='object'||(!nestedJson&&Array.isArray(obj)))return s;const changes=[];let depth=0;const lex=/"(?:[^"\\]|\\[\s\S])*"|[{}\[\]]/g;for(const m of s.matchAll(lex)){const t=m[0];if(t==='{'||t==='[')depth++;else if(t==='}'||t===']')depth--;else if((nestedJson?depth>0:depth===1)&&/^\s*:/.test(s.slice(m.index+t.length))){const k=JSON.parse(t);if(symbols.get(k)?.has('json')&&map.has(k))changes.push([m.index,m.index+t.length,JSON.stringify(map.get(k))]);}}return edits(s,changes);}
-  function transform(map,audit){const out=new Map();for(const [p,s] of files){const e=ext(p);out.set(p,e==='css'?cssWalk(s,p,map):scripts.has(e)?jsWalk(s,p,map,audit):markup.has(e)?htmlWalk(e==='php'?phpKeys(s,new Map([...map].filter(([k])=>symbols.get(k)?.has('json'))),phpBindings,msg=>{if(audit)block('json',p+': '+msg);}):s,p,map,false,audit):e==='json'&&jsonFiles.has(p.replaceAll('\\','/'))?json(s,map):s);}return out;}
+  function json(s,map){
+    // Retain the previous eligibility policy; only the syntactic discovery
+    // of editable property tokens changes in this increment.
+    const obj=JSON.parse(s);if(!obj||typeof obj!=='object'||(!nestedJson&&Array.isArray(obj)))return s;
+    let structure;try{structure=require('./json.cjs').jsonStructure(s);}catch{
+      block('json','JSON structural analysis could not resolve all property tokens');return s;
+    }
+    const changes=[];for(const {name,depth,offset,length} of structure.keys){
+      if((nestedJson||depth===1)&&symbols.get(name)?.has('json')&&map.has(name))changes.push([offset,offset+length,JSON.stringify(map.get(name))]);
+    }
+    return edits(s,changes);
+  }
+  function transform(map,audit){const out=new Map();for(const [p,s] of files){const e=ext(p);out.set(p,options.preservedFiles?.has(p)?s:e==='css'?cssWalk(s,p,map):scripts.has(e)?jsWalk(s,p,map,audit):markup.has(e)?htmlWalk(e==='php'?phpKeys(s,new Map([...map].filter(([k])=>symbols.get(k)?.has('json'))),phpBindings,msg=>{if(audit)block('json',p+': '+msg);}):s,p,map,false,audit):e==='json'&&jsonFiles.has(p.replaceAll('\\','/'))?json(s,map):s);}return out;}
   const trial=transform(provisional,true),residual=new Map();
-  for(const [p,s] of trial){let parts=[s];if(scripts.has(ext(p))){parts=[];walk(parseJS(s),n=>{if(literal(n))parts.push(n.value);if(n.type==='TemplateElement')parts.push(n.value.cooked??n.value.raw);if(n.type==='Identifier'&&!options.assumeClosedWorld)parts.push(n.name);if(n.type==='Property'&&!n.computed&&n.key.type==='Identifier')parts.push(n.key.name);if(n.type==='MemberExpression'&&!n.computed&&n.property.type==='Identifier')parts.push(n.property.name);if(n.type==='Literal'&&n.regex)parts.push(n.regex.pattern);});}else if(ext(p)==='css'){const a=postcss.parse(s,{map:false});a.walkComments(n=>n.remove());parts=[a.toString()];}else if(markup.has(ext(p)))parts=[s.replace(/<!--[\s\S]*?-->/g,'')];else if(ext(p)==='json'){try{JSON.parse(s);for(const m of s.matchAll(/"(?:[^"\\]|\\[\s\S])*"/g))parts.push(JSON.parse(m[0]));}catch{}}
-    const found=new Set(parts.flatMap(tokens));for(const n of fontNames)if(parts.some(x=>x.replace(/\s+/g,' ').includes(n.replace(/\s+/g,' '))))found.add(n);for(const n of found)if(symbols.has(n)){if(!residual.has(n))residual.set(n,new Set());residual.get(n).add(p);}}
+  for(const [p,s] of trial){let parts=[s];if(scripts.has(ext(p))){
+    parts=[];
+    const ast=parseJS(s),localDomNames=new Set(),analysis=options.analysis,flow=analysis?.flows.get(p.replaceAll('\\','/'));
+    let scopes;
+    if(analysis?.flows.size===1&&flow?.closed&&
+      ([...symbols].some(([name,kinds])=>kinds.has('id')&&s.includes(name))||s.includes('visibility'))){
+      try{
+        const {domLookupBinding,lexical}=require('./flow.cjs');
+        scopes=lexical(ast);
+        for(const binding of scopes.bindings){
+          const call=binding.init,method=call?.callee;
+          if(symbols.get(binding.token.name)?.has('id')&&domLookupBinding(binding,scopes.parents)&&
+            (flow.domBindings?.has(binding.token.name)||method?.object?.name==='document'&&!scopes.resolve(method.object))){
+            localDomNames.add(binding.token);
+            for(const ref of binding.refs)localDomNames.add(ref);
+          }
+        }
+      }catch{localDomNames.clear();scopes=undefined;}
+    }
+    function styleKeyword(node,parent){
+      if(!scopes||!visibilityKeyword(node.value))return false;
+      const style=parent?.type==='AssignmentExpression'&&parent.operator==='='&&parent.right===node&&
+        member(parent.left)==='visibility'?parent.left.object:null;
+      const object=parent?.type==='Property'&&!parent.computed&&parent.value===node&&
+        (parent.key.name??parent.key.value)==='visibility'?scopes.parents.get(parent):null;
+      const call=object?.type==='ObjectExpression'?scopes.parents.get(object):null;
+      const assigned=call?.type==='CallExpression'&&call.arguments.slice(1).includes(object)&&member(call.callee)==='assign'&&
+        call.callee.object?.name==='Object'&&!scopes.resolve(call.callee.object)?call.arguments[0]:null;
+      const target=style||assigned,binding=member(target)==='style'&&scopes.resolve(target.object);
+      return binding?.token&&flow.domBindings?.has(binding.token.name);
+    }
+    walk(ast,(n,parent)=>{if(literal(n)&&!styleKeyword(n,parent))parts.push(n.value);if(n.type==='TemplateElement')parts.push(n.value.cooked??n.value.raw);if(n.type==='Identifier'&&!options.assumeClosedWorld&&!localDomNames.has(n))parts.push(n.name);if(n.type==='Property'&&!n.computed&&n.key.type==='Identifier')parts.push(n.key.name);if(n.type==='MemberExpression'&&!n.computed&&n.property.type==='Identifier')parts.push(n.property.name);if(n.type==='Literal'&&n.regex)parts.push(n.regex.pattern);});
+  }else if(ext(p)==='css'){
+    const a=postcss.parse(s,{map:false}),selectors=selector();
+    a.walkComments(n=>n.remove());
+    a.walkRules(rule=>{
+      if(![...rule.selector.matchAll(/:([\w-]+)/g)].some(match=>symbols.has(match[1])))return;
+      try{
+        const parsed=selectors.astSync(rule.selector);
+        parsed.walkPseudos(pseudo=>{if(!pseudo.value.startsWith(':--'))pseudo.value=':';});
+        rule.selector=parsed.toString();
+      }catch{}
+    });
+    a.walkDecls(declaration=>{if(declaration.prop.toLowerCase()==='visibility'&&visibilityKeyword(declaration.value))declaration.value='';});
+    parts=[a.toString()];
+  }
+  else if(markup.has(ext(p))){
+    const observable=rewriteStructuredData(s,body=>edits(body,jsonStructure(body).keys.map(({offset,length})=>[offset,offset+length,'""'])));
+    parts=[observable.replace(/<!--[\s\S]*?-->/g,'')];
+  }else if(ext(p)==='json'){
+    try{
+      if(jsonFiles.has(p.replaceAll('\\','/'))&&options.analysis?.dictionaryOptions?.privateJsonFiles?.includes(p.replaceAll('\\','/'))){
+        parts=jsonStructure(s,{values:true}).keys.map(key=>key.name);
+        JSON.parse(s,(_key,value)=>{if(typeof value==='string'&&(!/\s/.test(value)||/[.#/<\\]/.test(value)))parts.push(value);return value;});
+      }else{
+        JSON.parse(s);
+        parts=[...s.matchAll(/"(?:[^"\\]|\\[\s\S])*"/g)].map(match=>JSON.parse(match[0]));
+      }
+    }catch{}
+  }
+    const found=new Set(parts.flatMap(tokens));for(const n of fontNames)if(parts.some(x=>x.replace(/\s+/g,' ').toLowerCase().includes(n.replace(/\s+/g,' ').toLowerCase())))found.add(n);for(const n of attrKeys)if([...found].some(x=>x.toLowerCase()===n.toLowerCase()))found.add(n);for(const n of found)if(symbols.has(n)){if(!residual.has(n))residual.set(n,new Set());residual.get(n).add(p);}}
   const rewritten=new Set([...trial.values()].flatMap(tokens));const map=new Map(),skipped=[],skippedDetails=Object.create(null);
   for(const [n,k] of symbols){const why=[...(!rewritten.has(provisional.get(n))?['no recognized occurrence']:[]),...(protectedNames.has(n)?['public/reserved/ambiguous identifier']:[]),...(residual.has(n)?['unresolved occurrence']:[]),...[...k].flatMap(x=>[...(blocked.get(x)||[])])];if(why.length){skipped.push(n);skippedDetails[n]={kinds:[...k],reason:[...new Set(why)],files:[...(residual.get(n)||[])]};}else map.set(n,provisional.get(n));}
   return {files:transform(map,false),map,skipped,skippedDetails,profile:'generic-conservative',notes:[...notes]};
