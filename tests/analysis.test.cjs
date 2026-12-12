@@ -73,7 +73,8 @@ test('real build automatically rewrites proven groups, preserves derived names a
  assert(!r.map.tileAlpha);assert(!r.map.tileBeta);assert(r.fileMap['fonts/display.woff2'],JSON.stringify(r.skippedFiles));assert(r.fileMap['assets/site-icon.ico']);assert(!r.fileMap['assets/view.jpg']);assert(!r.fileMap['assets/aux/view.bin']);assert(r.analysis.dictionaryApplied);
  for(const [p,s] of f)assert.equal(await fs.readFile(path.join(root,p),'utf8'),s);
  assert.deepEqual(await fs.readFile(path.join(out,'assets/aux/view.bin')),Buffer.from([1,2,3,4]));
- assert.deepEqual(JSON.parse(await fs.readFile(path.join(out,'translations/one.json'),'utf8')),{[r.map.pageTitle]:'First page',[r.map.headingLabel]:'Hello'});
+ assert.equal(r.fileMap['translations/one.json'],'one.json');
+ assert.deepEqual(JSON.parse(await fs.readFile(path.join(out,r.fileMap['translations/one.json']),'utf8')),{[r.map.pageTitle]:'First page',[r.map.headingLabel]:'Hello'});
  const dictionary=r.scopedIdentifiers.find(item=>item.kind==='php-template-local'&&item.original==='$dictionary');
  assert(dictionary,'The proven template dictionary binding is renamed independently of its keys');
  assert((await fs.readFile(path.join(out,'index.php'),'utf8')).includes(dictionary.replacement+'[\''+r.map.headingLabel+'\']'));
@@ -245,6 +246,110 @@ test('flat relocation keeps a bounded PHP dictionary family and JavaScript consu
  if(process.env.REQUIRE_PHP==='1')for(const [uri,title] of [['/','Gallery'],['/second','Studio']]){
    const run=file=>require('node:child_process').execFileSync('php',[file],{encoding:'utf8',env:{...process.env,REQUEST_URI:uri}});
    assert(run(path.join(out,'index.php')).includes(`<title>${title}</title>`));
+ }
+});
+test('script-root dictionary routing moves the known URLs and forwards unmatched navigation inputs',async t=>{
+ const php=`<?php
+ $route=parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH);
+ $locale=match($route){'/second'=>'two',default=>'one'};
+ $dictionary=json_decode(file_get_contents(__DIR__ . "/data/copy/$locale.json"), true);
+ ?><!doctype html><title><?= $dictionary['title'] ?></title><script src="logic/entry.js"></script>`;
+ const script=`const root=new URL('../',document.currentScript.src).pathname.replace(/\\/$/,'');
+ async function openEntry(route){
+   const data=await fetch(\`\${root}/data/copy/\${route}.json\`).then(response=>response.json());
+   document.title=data.title;
+ }
+ openEntry(location.pathname.slice(1));`;
+ const files=new Map([['index.php',php],['logic/entry.js',script],['outside.json','{"title":"Other"}'],
+   ['data/copy/one.json','{"title":"Gallery"}'],['data/copy/two.json','{"title":"Studio"}']]);
+ const {root,out}=await fixture(t,files,[]);
+ const view=await build(root,out,require('../engines.cjs'),opts);
+ assert.equal(view.fileMap['data/copy/one.json'],'one.json',JSON.stringify(view.skippedFiles));
+ assert.equal(view.fileMap['data/copy/two.json'],'two.json');
+ assert.equal(view.fileMap['outside.json'],undefined);
+ const origin='https://example.test',mount='/exhibit/';
+ const entry=view.fileMap['logic/entry.js']||'logic/entry.js';
+ const compiled=await fs.readFile(path.join(out,entry),'utf8');
+ for(const [route,expected] of [['one','one.json'],['%74wo','%74wo.json'],['./two','two.json'],
+   ['unknown','data/copy/unknown.json'],['../../outside','data/copy/../../outside.json']]){
+   const urls=[],location={origin,pathname:'/'+route},document={location,baseURI:origin+mount+'index.php',currentScript:{src:origin+mount+entry}};
+   await require('node:vm').runInNewContext(compiled,{URL,document,location,fetch(input){
+     urls.push(input);return Promise.resolve({json:()=>Promise.resolve({title:'Loaded'})});
+   }});
+   const relative=expected.startsWith('data/')?mount+expected:origin+mount+expected;
+   assert.deepEqual(urls,[relative]);
+ }
+});
+test('awaited media companions preserve current-source comparisons and filename predicates',async t=>{
+ const image='photos/card_narrow.png',companion='photos/data/card_narrow.bin';
+ const markup='<!doctype html><img id="card" src="'+image+'"><script src="logic/entry.js"></script>';
+ const script=String.raw`const image=document.getElementById('card');
+ image.addEventListener('load',async()=>{
+   const before=image.currentSrc;
+   const url=new URL(before,document.baseURI);
+   url.pathname=url.pathname.replace(/\/([^/]+)\.(png)$/,'/data/$1.bin');
+   const response=await fetch(url);
+   const bytes=await response.arrayBuffer();
+   const same=image.currentSrc===before;
+   const narrow=before.includes('_narrow');
+ });`;
+ for(const [suffix,canMove] of [['',true],[' const observed=response.url;',false]]){
+   const source=suffix?script.replace('const same=',suffix+' const same='):script;
+   const {root,out}=await fixture(t,new Map([['index.html',markup],['logic/entry.js',source]]),[image,companion]);
+   const result=await build(root,out,require('../engines.cjs'),opts);
+   assert.equal(Boolean(result.fileMap[image]),canMove,JSON.stringify(result.skippedFiles));
+   assert.equal(Boolean(result.fileMap[companion]),canMove);
+   if(canMove)assert(result.fileMap[image].includes('_narrow'));
+ }
+});
+test('a media event resolves a video source element and its derived companion',async t=>{
+ const movie='reels/teaser.mp4',companion='reels/data/teaser.bin';
+ const markup='<!doctype html><video id="reel"><source src="'+movie+'"></video><script src="logic/entry.js"></script>';
+ const js=String.raw`const video=document.querySelector('video');
+ video.addEventListener('loadeddata',event=>{
+   const media=event.currentTarget;
+   const url=new URL(media.currentSrc,document.baseURI);
+   url.pathname=url.pathname.replace(/\/([^/]+)\.(mp4)$/,'/data/$1.bin');
+   fetch(url);
+ });`;
+ const {root,out}=await fixture(t,new Map([['index.html',markup],['logic/entry.js',js]]),[movie,companion]);
+ const r=await build(root,out,require('../engines.cjs'),opts);
+ assert(r.fileMap[movie]&&r.fileMap[companion],JSON.stringify(r.skippedFiles));
+ const entry=r.fileMap['logic/entry.js']||'logic/entry.js';
+ const output=await fs.readFile(path.join(out,entry),'utf8');
+ const origin='https://example.test/',requests=[];
+ let handler;
+ const video={currentSrc:origin+r.fileMap[movie],addEventListener(name,fn){assert.equal(name,'loadeddata');handler=fn;}};
+ require('node:vm').runInNewContext(output,{URL,document:{baseURI:origin,querySelector:()=>video},fetch(url){requests.push(url.href);}});
+ handler({currentTarget:video});
+ assert.deepEqual(requests,[origin+r.fileMap[companion]]);
+});
+test('one private helper relocates companions for finite media arguments',async t=>{
+ const images=['gallery/north-card.png','gallery/south-card.png'];
+ const companions=['gallery/notes/north-card.bin','gallery/notes/south-card.bin'];
+ const markup='<!doctype html><img id="north" src="'+images[0]+'"><img id="south" src="'+images[1]+'"><script src="logic/entry.js"></script>';
+ const script=String.raw`function loadCompanion(media){
+   const url=new URL(media.currentSrc,document.baseURI);
+   url.pathname=url.pathname.replace(/\/([^/]+)\.(png)$/,'/notes/$1.bin');
+   fetch(url);
+ }
+ const north=document.getElementById('north'),south=document.getElementById('south');
+ north.addEventListener('load',()=>loadCompanion(north));
+ south.addEventListener('load',()=>loadCompanion(south));`;
+ for(const escape of ['', ' window.consume=loadCompanion;']){
+  const {root,out}=await fixture(t,new Map([['index.html',markup],['logic/entry.js',script+escape]]),[...images,...companions]);
+  const result=await build(root,out,require('../engines.cjs'),opts);
+  for(const file of [...images,...companions])assert.equal(Boolean(result.fileMap[file]),!escape,JSON.stringify(result.skippedFiles));
+  if(escape)continue;
+  const entry=result.fileMap['logic/entry.js']||'logic/entry.js';
+  const compiled=await fs.readFile(path.join(out,entry),'utf8');
+  const origin='https://example.test/',requests=[],handlers=[];
+  const lookup=Object.fromEntries(images.map((file,index)=>[result.map[path.basename(file,'-card.png')]||path.basename(file,'-card.png'),{
+   currentSrc:origin+result.fileMap[file],addEventListener(name,fn){assert.equal(name,'load');handlers[index]=fn;}
+  }]));
+  require('node:vm').runInNewContext(compiled,{URL,document:{baseURI:origin,getElementById:id=>lookup[id]},fetch(url){requests.push(url.href);}});
+  handlers.forEach(handle=>handle());
+  assert.deepEqual(requests,companions.map(file=>origin+result.fileMap[file]));
  }
 });
 test('multiple media consumers relocate distinct companions atomically and preserve explicitly kept groups',async t=>{

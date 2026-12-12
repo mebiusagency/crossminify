@@ -2,6 +2,10 @@
 
 ## 1.0.0 release candidate
 
+- Relocate script-root dictionary URLs driven by navigation and coordinate their destinations with proven PHP readers.
+- Relocate companion files loaded through supported media events and private functions with finite media arguments. Verify source comparisons and literal filename predicates during relocation.
+- Shorten private JavaScript bindings for literal DOM lookups and select shorter SVG attribute quotes when the XML value remains exact.
+- Verify all seven Preserve Files defaults in the installed VS Code Settings editor on Linux and Windows.
 - Show the effective Preserve Files list and its configuration scope in the private report and Output channel.
 - Relocate proven PHP JSON and SVG reads alongside their markup and JavaScript references, including bounded dictionary families.
 - Resolve same-spelled DOM IDs and constant JavaScript bindings independently, and shorten private variables in a proven standalone PHP template.

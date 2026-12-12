@@ -125,7 +125,16 @@ function minifySVG(source,{paths=false}={}){
     if(tag.dynamic||tag.attrs.some(a=>a.value===null||!a.quote))throw Error('Unsupported SVG attribute syntax');
     const original=source.slice(tag.start,tag.end),name=original.match(/^<([^\s/>]+)/)?.[1];if(!name)throw Error('Unsupported SVG element');
     const d=name==='path'&&tag.attrs.find(a=>a.rawName==='d'),proposal=d?proposals?.[index++]:null;
-    const compact='<'+name+tag.attrs.map(a=>{const value=a===d&&proposal?.old===a.value?proposal.next:a.value;return ' '+a.rawName+'='+a.quote+value+a.quote;}).join('')+(original.endsWith('/>')?'/>':'>');
+    const compact='<'+name+tag.attrs.map(a=>{
+      const value=a===d&&proposal?.old===a.value?proposal.next:a.value;
+      const alternative=a.quote==='"'?"'":'"';
+      const escaped=a.quote==='"'?/&quot;|&#0*34;|&#x0*22;/g:/&apos;|&#0*39;|&#x0*27;/g;
+      if(!value.includes(alternative)){
+        const shorter=value.replace(escaped,a.quote);
+        if(shorter.length<value.length)return ' '+a.rawName+'='+alternative+shorter+alternative;
+      }
+      return ' '+a.rawName+'='+a.quote+value+a.quote;
+    }).join('')+(original.endsWith('/>')?'/>':'>');
     if(compact!==original)changes.push([tag.start,tag.end,compact]);
   },kind=>{if(kind==='malformed'||kind==='php')throw Error('Unsupported SVG structure');});
   const result=edits(source,changes);

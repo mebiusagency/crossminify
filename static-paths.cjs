@@ -83,15 +83,20 @@ function finiteStringEdits(plan,transform){
 // Analyze only direct const declarations inside a function body. Restrict
 // rewriting to a uniquely named local binding with one use in the same body.
 // Other aliases, globals, mutable values and arbitrary code remain unknown.
-function singleUseLocalStrings(ast,walk){
-  const parents=new Map(),ids=new Map(),bodies=[];let opaque=false;
-  walk(ast,(n,parent)=>{
-    parents.set(n,parent);
+const localStringCache=new WeakMap();
+function singleUseLocalStrings(ast,walk,lexical){
+  if(localStringCache.has(ast))return localStringCache.get(ast);
+  const parents=lexical?.parents??new Map(),ids=new Map(),bodies=[];let opaque=false;
+  function collect(n){
     if(n.type==='WithStatement'||n.type==='Identifier'&&n.name==='eval')opaque=true;
     if(n.type==='Identifier'){const list=ids.get(n.name)||[];list.push(n);ids.set(n.name,list);}
     if(['FunctionDeclaration','FunctionExpression','ArrowFunctionExpression'].includes(n.type)&&n.body?.type==='BlockStatement')bodies.push(n.body);
-  });
-  const result=new Map();if(opaque)return result;
+  }
+  if(lexical)for(const node of lexical.nodes)collect(node);
+  else walk(ast,(node,parent)=>{parents.set(node,parent);collect(node);});
+  const result=new Map();
+  localStringCache.set(ast,result);
+  if(opaque)return result;
   const nearestFunctionBody=n=>{for(let p=parents.get(n);p;p=parents.get(p)){if(['FunctionDeclaration','FunctionExpression','ArrowFunctionExpression'].includes(p.type))return p.body;}return null;};
   for(const body of bodies){
     const declarations=new Map();

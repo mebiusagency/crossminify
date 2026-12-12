@@ -12,6 +12,11 @@ test('SVG compacts exact integer path coordinates without rounding',()=>{
   assert(output.includes('14.123456789'));
   assert.deepEqual(geometryTokens(pathTokens(output)),geometryTokens(pathTokens(source)));
 });
+test('SVG chooses a shorter attribute quote without changing the XML value',()=>{
+ const input='<svg xmlns="http://www.w3.org/2000/svg" data-title="Frame &quot;large&quot; &amp; small"/>';
+ const output=minifySVG(input);
+ assert(output.includes(`data-title='Frame "large" &amp; small'`));
+});
 async function fixture(t,files){const root=await fs.mkdtemp(path.join(os.tmpdir(),'crossminify-foundation-')),out=root+'-out';t.after(async()=>{await fs.rm(root,{recursive:true,force:true});await fs.rm(out,{recursive:true,force:true});});for(const [p,s] of files){const f=path.join(root,p);await fs.mkdir(path.dirname(f),{recursive:true});await fs.writeFile(f,s);}return{root,out};}
 test('source edits retain offsets, same-position ordering and overlap checks',()=>{
   assert.equal(edits('😀abc',[[4,5,'C'],[2,3,'A'],[2,2,'1'],[2,2,'2']]),'😀21AbC');
@@ -442,17 +447,19 @@ test('complete finite fetch directory families move without contracts or renamed
 test('isolated program bindings and object keys preserve their observable values',async t=>{
   for(const [suffix,rename] of [['',true],[';setTimeout("record.longPrivateLabel",1);',false],[';window.record=record;',false]]){
     const source='const record={longPrivateLabel:"same value"}, privateCaption="Title", publicLabel="Label";'+
-      'document.title=privateCaption+record.longPrivateLabel;window.form={publicLabel}'+suffix+';';
+      'const privateHeading=document.querySelector("h1");'+
+      'document.title=privateCaption+record.longPrivateLabel+privateHeading.textContent;window.form={publicLabel}'+suffix+';';
     const {root,out}=await fixture(t,new Map([
       ['index.html','<!doctype html><script src="logic.js"></script>'],['logic.js',source]
     ]));
     const result=await build(root,out,require('../engines.cjs'),settings);
     assert.equal(result.scopedIdentifiers.some(x=>x.kind==='js-property'&&x.original==='longPrivateLabel'),rename);
     assert.equal(result.scopedIdentifiers.some(x=>x.kind==='js-binding'&&x.original==='privateCaption'),!suffix.includes('setTimeout'));
+    assert.equal(result.scopedIdentifiers.some(x=>x.kind==='js-binding'&&x.original==='privateHeading'),!suffix.includes('setTimeout'));
     assert(!result.scopedIdentifiers.some(x=>x.kind==='js-binding'&&x.original==='publicLabel'));
     const script=await fs.readFile(path.join(out,result.fileMap['logic.js']||'logic.js'),'utf8');
     const vm=require('node:vm');
-    const inspect=s=>{const document={},window={};vm.runInNewContext(s,{document,window,setTimeout:()=>{}});return [document.title,window.form.publicLabel];};
+    const inspect=s=>{const document={querySelector:()=>({textContent:'Heading'})},window={};vm.runInNewContext(s,{document,window,setTimeout:()=>{}});return [document.title,window.form.publicLabel];};
     assert.deepEqual(inspect(source),inspect(script));
   }
 });

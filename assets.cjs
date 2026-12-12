@@ -43,6 +43,21 @@ const locationIndependentProofs=new Set(['finite-dom-url','canonical-url','deriv
 const esc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const derivedPairs=analysis=>(analysis?.report.flows||[]).flatMap(flow=>
   flow.provedUrls.flatMap(proof=>(proof.derivedPairs||[]).map(pair=>({consumer:flow.file,...pair}))));
+// Match known unreserved URL characters in their literal or escaped spelling.
+// The original request is passed through untouched if the URL is not mapped.
+function urlPathPattern(pathname){
+  return [...pathname].map(char=>char==='/'?'\\/':'(?:'+esc(char)+'|%'+
+    char.charCodeAt(0).toString(16).replace(/[a-f]/g,digit=>'['+digit+digit.toUpperCase()+']')+')').join('');
+}
+function routedDictionaryArgument(source,argument,route,plan){
+  const input=source.slice(argument.start,argument.end),base=source.slice(route.base.start,route.base.end);
+  const use=plan.target==='.'?'':plan.target+'/';
+  const names=plan.members.map(file=>urlPathPattern(path.basename(file,'.json'))).join('|');
+  const pattern=urlPathPattern('/'+route.directory+'/')+'((?:'+names+')'+urlPathPattern('.json')+')';
+  // Directory plans retain basenames. Capture the original escaped spelling
+  // of the matched file and keep its query and fragment on the URL object.
+  return `((s,b)=>{try{const u=new URL(s,document.baseURI);if(u.origin===document.location.origin&&u.pathname.startsWith(b+"/")){const m=/^${pattern}$/.exec(u.pathname.slice(b.length));if(m){u.pathname=b+${JSON.stringify('/'+use)}+m[1];return u.href}}}catch{}return s})(${input},${base})`;
+}
 function renameAssets(text,paths,options={}){
   const analysis=options.analysis;
   const autoPhp=p=>analysis?.sources.get(norm(p))===text.get(p)?analysis?.php.get(norm(p)):undefined;
@@ -107,6 +122,7 @@ function renameAssets(text,paths,options={}){
     for(const p of members){const next=path.join(target,path.basename(p));if(occupied.has(next.toLowerCase()))throw Error('Directory family path collision: '+next);occupied.add(next.toLowerCase());proposed.set(p,next);familyOf.set(p,dir);}
   }
   const related=[],relatedGroups=[],sourcesByFile=new Map(),pairGroups=new Map();
+  const routedArguments=new Map();
   const observedPairs=derivedPairs(analysis);
   for(const pair of observedPairs){
     if(!pairGroups.has(pair.source))pairGroups.set(pair.source,[]);
@@ -143,11 +159,15 @@ function renameAssets(text,paths,options={}){
       inferredEdges.some(edge=>edge.target===file&&edge.preserve!==false&&
         !(edge.kind==='derived-media-url'&&consumers.has(edge.from)))))continue;
     const dir=layout==='flat'?'.':layout==='compact'?relocateDir(sourceDir):sourceDir;
+    const markers=[...new Set(group.flatMap(pair=>pair.markers||[]))];
+    const markerSuffix=markers.filter(marker=>('/'+source).includes(marker)).join('_');
+    if(markerSuffix.length>64)continue;
     let destinations;
     do{
-      const stem='f'+(count++).toString(36);
+      const stem='f'+(count++).toString(36)+(markerSuffix?'_'+markerSuffix:'');
       destinations=members.map(file=>path.join(dir,layout==='flat'?'.':path.relative(sourceDir,path.dirname(file)),stem+tails.get(file)));
     }while(destinations.some(file=>occupied.has(file.toLowerCase())));
+    if(markers.some(marker=>('/'+source).includes(marker)!==('/'+destinations[0]).includes(marker)))continue;
     for(const [i,file] of members.entries()){
       proposed.set(file,destinations[i]);
       occupied.add(destinations[i].toLowerCase());
@@ -279,6 +299,16 @@ function renameAssets(text,paths,options={}){
         const builtin=n.callee.type==='Identifier'&&!fetchAmbiguous;
         const proof=builtin&&!serverConfig?analysis?.flows.get(norm(p))?.proofs.get(require('./flow.cjs').nodeKey(n)):null;
         const argument=n.arguments[0],value=proof?.staticArgument;
+        const route=proof?.dictionaryRoute,plan=route&&familyPlans.get(route.directory);
+        if(plan&&route.targets.length===plan.members.length&&plan.members.every(file=>route.targets.includes(file)&&map.has(file))){
+          const output=routedDictionaryArgument(s,argument,route,plan);
+          changes.push([argument.start,argument.end,output]);
+          const entries=routedArguments.get(norm(p))||[];
+          entries.push({output,targets:[...route.targets.map(file=>map.get(file)),...route.fallbackTargets]});
+          routedArguments.set(norm(p),entries);
+          if(audit)familyHits.add(route.directory);
+          return;
+        }
         const known=resolvedUrls(argument)??(typeof value==='string'?{leaves:[{target:argument,value}],values:[value]}:null);
         if(!known){
           if(!(builtin&&familyExpression(n.arguments[0],proof))&&audit)blockScriptDynamic(p+': dynamic fetch',n);
@@ -324,7 +354,7 @@ function renameAssets(text,paths,options={}){
         blockMove(p,p+': SVG has unsupported location-dependent markup');
       }
       if(t.name==='base'&&audit)block(p+': HTML base URL');if(audit&&(options.autoPrivateAssets||familyPlans.size||movingScripts)&&t.name==='script'&&t.attrs.some(a=>a.name==='src'&&/^(?:[a-z][\w+.-]*:|\/\/)/i.test(a.value||'')))block(p+': external script may reference internal assets');if(audit&&layout!=='original'&&t.name==='script'&&t.attrs.some(a=>a.name==='type'&&a.value?.toLowerCase()==='importmap'))block(p+': import map may depend on module locations');if(audit&&layout!=='original'&&t.attrs.some(a=>a.name==='style'||/^on/.test(a.name)))block(p+': unresolved inline attribute paths');if(t.dynamic&&audit&&!options.assumeClosedWorld){if(autoPhp(p)?.pathSafe&&t.dynamicPhp&&!t.dynamicOther){}else if(isTrustedPhp(p)&&t.dynamicPhp&&!t.dynamicOther)blockDynamic(p,p+': dynamic PHP markup');else block(p+': dynamic markup');}for(const a of t.attrs){if(!attrs.has(a.name)||a.value==null)continue;if(/[<>{}%]/.test(a.value)){if(audit&&!auditFiniteUrl(a,p)&&!options.assumeClosedWorld){if(autoPhp(p)?.safeUrls.has(a.value)){}else if(isTrustedPhp(p)&&a.value.includes('<?'))blockDynamic(p,p+': dynamic PHP URL markup');else block(p+': dynamic URL markup');}continue;}const v=a.name.endsWith('srcset')?srcset(a.value,p,map,audit):url(a.value,p,map,audit);if(v!==a.value)changes.push([a.valueStart,a.valueEnd,v]);}},(kind,body,t,offset)=>{if(kind==='php'&&audit&&!options.assumeClosedWorld&&finitePhpOutput(body)===null){if(autoPhp(p)?.pathSafe){}else if(isTrustedPhp(p))blockDynamic(p,p+': opaque PHP paths');else block(p+': opaque PHP paths');}if(kind==='style'){const v=css(body,p,map,audit);if(v!==body)changes.push([offset,offset+body.length,v]);}if(kind==='script'&&body.trim()&&!t.attrs.some(a=>a.name==='src')&&(!t.attrs.some(a=>a.name==='type')||t.attrs.some(a=>a.name==='type'&&/^(?:module|text\/javascript|application\/javascript)$/i.test(a.value||'')))){try{const v=js(body,p,map,audit);if(v!==body)changes.push([offset,offset+body.length,v]);}catch{if(audit)block(p+': unsupported inline script');}}});return edits(s,changes);}
-  function transform(map,audit){return new Map([...text].map(([p,s])=>{const e=path.extname(p).toLowerCase();return [p,preservedFiles.has(p)?s:e==='.css'?css(s,p,map,audit):['.html','.htm','.php','.svg'].includes(e)?html(s,p,map,audit):['.js','.mjs','.cjs'].includes(e)?js(s,p,map,audit):s];}));}
+  function transform(map,audit){routedArguments.clear();return new Map([...text].map(([p,s])=>{const e=path.extname(p).toLowerCase();return [p,preservedFiles.has(p)?s:e==='.css'?css(s,p,map,audit):['.html','.htm','.php','.svg'].includes(e)?html(s,p,map,audit):['.js','.mjs','.cjs'].includes(e)?js(s,p,map,audit):s];}));}
   for(const e of inferredEdges){const reference=e.reference||e.target;edges.set(JSON.stringify([e.from,e.target,reference]),{from:e.from,target:e.target,reference});}
   const trial=transform(proposed,true),map=new Map();
   // Audits without candidates need the dependency scan, but cannot reject or
@@ -353,7 +383,13 @@ function renameAssets(text,paths,options={}){
   function isObjectAssign(node){return member(node)==='assign'&&node.object?.type==='Identifier'&&node.object.name==='Object';}
   for(const [p,s] of trial){
     const e=path.extname(p).toLowerCase(),changes=[];
-    if(['.js','.mjs','.cjs'].includes(e))collectJS(s,changes);
+    if(['.js','.mjs','.cjs'].includes(e)){
+      let residual=s;
+      for(const {output} of routedArguments.get(norm(p))||[])residual=residual.replace(output,'null');
+      collectJS(residual,changes);
+      residualText.push(edits(residual,changes));
+      continue;
+    }
     else if(['.html','.htm','.php','.svg'].includes(e))scanMarkup(s,tag=>{
       if(tag.name!=='link')return;
       const rel=tag.attrs.find(attribute=>attribute.name==='rel');
@@ -426,6 +462,20 @@ function renameAssets(text,paths,options={}){
     const afterAnalysis=analysis?require('./analysis.cjs').analyzeProject(virtual,targets):undefined;
     const rescanned=renameAssets(virtual,targets,{auditOnly:true,assetUrlAttributes:options.assetUrlAttributes||[],analysis:afterAnalysis,metadataEdges:options.metadataEdges});
     const after=new Set((rescanned.dependencies||[]).map(e=>JSON.stringify([e.from,e.target])));
+    // The fallback still issues its original request. Check each rewritten
+    // fetch argument at the output site before admitting its explicit edges.
+    const destinations=new Set(targets);
+    for(const [source,routes] of routedArguments){
+      const file=map.get(source)||source,content=virtual.get(file),argumentsFound=new Set();
+      walk(parseJS(content),node=>{
+        if(node.type==='CallExpression'&&node.callee?.type==='Identifier'&&node.callee.name==='fetch'&&node.arguments.length===1){
+          argumentsFound.add(content.slice(node.arguments[0].start,node.arguments[0].end));
+        }
+      });
+      for(const route of routes)if(argumentsFound.has(route.output))for(const target of route.targets){
+        if(destinations.has(target))after.add(JSON.stringify([file,target]));
+      }
+    }
     const missing=[...edges.values()].filter(e=>!after.has(JSON.stringify([map.get(e.from)||e.from,map.get(e.target)||e.target])));
     const pairsAfter=derivedPairs(afterAnalysis);
     for(const {source,target,consumer} of related)if(map.has(source)&&!pairsAfter.some(pair=>pair.source===map.get(source)&&

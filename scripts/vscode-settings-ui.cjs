@@ -17,20 +17,30 @@ async function main(vsix){
     await fs.mkdir(workspace);
     const executablePath=await downloadAndUnzipVSCode(process.env.CROSSMINIFY_VSCODE_VERSION||'stable');
     const [cli,...args]=resolveCliArgsFromVSCodeExecutablePath(executablePath);
-    const install=spawnSync(cli,[...args,'--user-data-dir',user,'--extensions-dir',extensions,'--install-extension',path.resolve(vsix),'--force'],{stdio:'inherit'});
+    const install=spawnSync(cli,[...args,'--user-data-dir',user,'--extensions-dir',extensions,'--install-extension',path.resolve(vsix),'--force'],{stdio:'inherit',shell:process.platform==='win32'});
     assert.equal(install.status,0,'Native extension installation failed');
     app=spawn(executablePath,[workspace,'--user-data-dir',user,'--extensions-dir',extensions,'--remote-debugging-port=0',
       '--disable-workspace-trust','--disable-gpu','--no-sandbox','--skip-welcome','--skip-release-notes'],{stdio:['ignore','ignore','pipe']});
     const endpoint=await new Promise((resolve,reject)=>{
-      const timer=setTimeout(()=>reject(Error('VS Code did not start its local renderer probe')),30000);
+      const finish=(error,address)=>{
+        clearTimeout(timer);clearInterval(poll);
+        if(error)reject(error);else resolve(address);
+      };
+      const timer=setTimeout(()=>finish(Error('VS Code did not start its local renderer probe')),30000);
+      // Code.exe may not print the Chromium endpoint to stderr on Windows.
+      const poll=setInterval(async()=>{
+        const info=await fs.readFile(path.join(user,'DevToolsActivePort'),'utf8').catch(()=>null);
+        const [port,route]=info?.trim().split(/\r?\n/)||[];
+        if(/^\d+$/.test(port)&&/^\/devtools\/browser\/[0-9a-f-]+$/i.test(route))finish(null,`ws://127.0.0.1:${port}${route}`);
+      },250);
       let output='';
       app.stderr.on('data',data=>{
         output=(output+data.toString()).slice(-4000);
-        const address=output.match(/DevTools listening on (ws:\/\/127\.0\.0\.1:[0-9]+\/[^\s]+)\s/);
-        if(address){clearTimeout(timer);resolve(address[1]);}
+        const address=output.match(/DevTools listening on (ws:\/\/(?:127\.0\.0\.1|\[::1\]):[0-9]+\/[^\s]+)\s/);
+        if(address)finish(null,address[1]);
       });
-      app.once('exit',code=>{clearTimeout(timer);reject(Error('VS Code exited before the renderer probe: '+code+'\n'+output));});
-      app.once('error',error=>{clearTimeout(timer);reject(error);});
+      app.once('exit',code=>finish(Error('VS Code exited before the renderer probe: '+code+'\n'+output)));
+      app.once('error',finish);
     });
     browser=await chromium.connectOverCDP(endpoint,{timeout:15000});
     const context=browser.contexts()[0];
@@ -57,11 +67,11 @@ async function main(vsix){
     const values=await control.evaluate(element=>[element.innerText,...Array.from(element.querySelectorAll('input'),input=>input.value)].join('\n'));
     for(const pattern of preserveDefaults)assert(values.includes(pattern),'Missing pattern in native list control: '+pattern);
     assert.match(await row.innerText(),/A custom list replaces the defaults/);
-    console.log('The installed VS Code Settings editor displays all six Preserve Files defaults.');
+    console.log(`The installed VS Code Settings editor on ${process.platform} displays all ${preserveDefaults.length} Preserve Files defaults.`);
   }finally{
     await browser?.close();
     app?.kill();
-    await fs.rm(root,{recursive:true,force:true});
+    await fs.rm(root,{recursive:true,force:true,maxRetries:5,retryDelay:200});
   }
 }
 main(process.argv[2]).catch(error=>{console.error(error);process.exitCode=1;});
