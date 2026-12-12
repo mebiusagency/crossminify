@@ -56,18 +56,29 @@ async function main(vsix){
     await window.locator('.monaco-workbench').waitFor({timeout:15000});
     await window.keyboard.press('Control+,');
     const search=window.locator('.settings-editor .settings-header .search-container').first();
-    await search.click({timeout:15000});
-    // Recent Monaco editors use EditContext with a read-only IME textarea.
-    // Type through the focused native control instead of filling that node.
-    await window.keyboard.press('Control+a');
-    await window.keyboard.type('@id:crossminify.exclusions.preserve');
-    const row=window.locator('.settings-editor [data-key="crossminify.exclusions.preserve"]').first();
+    async function findSetting(id){
+      await search.click({timeout:15000});
+      // Recent Monaco editors use EditContext with a read-only IME textarea.
+      await window.keyboard.press('Control+a');
+      await window.keyboard.type('@id:'+id);
+      return window.locator('.settings-editor [data-key="'+id+'"]').first();
+    }
+    const row=await findSetting('crossminify.exclusions.preserve');
     const control=row.locator('.setting-item-control');
     await control.waitFor({timeout:15000});
     const values=await control.evaluate(element=>[element.innerText,...Array.from(element.querySelectorAll('input'),input=>input.value)].join('\n'));
     for(const pattern of preserveDefaults)assert(values.includes(pattern),'Missing pattern in native list control: '+pattern);
     assert.match(await row.innerText(),/A custom list replaces the defaults/);
     console.log(`The installed VS Code Settings editor on ${process.platform} displays all ${preserveDefaults.length} Preserve Files defaults.`);
+    const constants=await findSetting('crossminify.javascript.compileConstants');
+    await constants.getByRole('button',{name:'Add Item',exact:true}).click({timeout:15000});
+    const input=constants.locator('.setting-item-control input').first();
+    await input.fill('__DEV__ = false');
+    await input.press('Enter');
+    await constants.getByText('__DEV__ = false',{exact:true}).first().waitFor({timeout:15000});
+    assert.deepEqual(JSON.parse(await fs.readFile(path.join(user,'User','settings.json'),'utf8'))['crossminify.javascript.compileConstants'],
+      ['__DEV__ = false']);
+    console.log(`The installed VS Code Settings editor on ${process.platform} saves Compile Constants through its native list control.`);
   }finally{
     await browser?.close();
     app?.kill();

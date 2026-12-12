@@ -2,6 +2,9 @@
 
 ## 1.0.0 release candidate
 
+- Coordinate private global JavaScript functions and variables across classic scripts, local modules and embedded scripts.
+- Add native JavaScript compile constants and pass them to Terser for dead-code elimination. Preserve local shadows and report known global conflicts.
+- Shorten generated dictionary pathname lookups while preserving same-origin matching and the original request fallback.
 - Allocate deterministic four-character signatures for assets and eligible folders, with portable collision resolution and a private report of the extensions used.
 - Relocate Schema.org media URLs whose origin and mount match the project's declarations. Preserve page identities, external URLs, and protected paths.
 - Distinguish DOM and CSS syntax from filename and identifier homonyms. Compact formatting in isolated SVG images and word-to-string separation in verified PHP tokens.

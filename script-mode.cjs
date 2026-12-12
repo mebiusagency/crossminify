@@ -4,7 +4,7 @@ const acorn=require('acorn');
 const analysisContext=new AsyncLocalStorage();
 
 async function withJavaScriptAnalysis(run){
-  const cache={module:new Map(),script:new Map(),indices:new WeakMap()};
+  const cache={module:new Map(),script:new Map(),indices:new WeakMap(),scopes:new WeakMap()};
   try{return await analysisContext.run(cache,run);}
   finally{cache.module.clear();cache.script.clear();}
 }
@@ -66,10 +66,18 @@ function walk(ast,visit){
   const {nodes,ancestors}=syntaxIndex(ast);
   for(let i=0;i<nodes.length;i++)visit(nodes[i],ancestors[i]);
 }
+function scopeIndex(ast){
+  const cache=analysisContext.getStore()?.scopes;
+  if(cache?.has(ast))return cache.get(ast);
+  for(const node of syntaxIndex(ast).nodes)if(!node.range)node.range=[node.start,node.end];
+  const manager=require('eslint-scope').analyze(ast,{ecmaVersion:2022,sourceType:ast.sourceType,optimistic:false,ignoreEval:false});
+  cache?.set(ast,manager);
+  return manager;
+}
 // Use module semantics only when the file is explicitly an ES module or
 // cannot be parsed as a classic script but is valid module syntax.
 function requiresModule(source){
   try{parseAs(source,'script');return false;}
   catch{try{parseAs(source,'module');return true;}catch{return false;}}
 }
-module.exports={requiresModule,parseJS,withJavaScriptAnalysis,releaseJavaScriptAnalysis,syntaxIndex,walk};
+module.exports={requiresModule,parseAs,parseJS,withJavaScriptAnalysis,releaseJavaScriptAnalysis,scopeIndex,syntaxIndex,walk};

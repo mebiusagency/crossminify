@@ -5,6 +5,7 @@ const {renameAssets,normalizeBinaryExtensions,isServerConfig,passiveServerConfig
 const {scanMarkup,edits}=require('./markup.cjs');
 const {analyzeProject,phpAssetEdits}=require('./analysis.cjs');
 const {privateObjectKeys}=require('./flow.cjs');
+const {compileEmbeddedConstants,projectGlobals,withCompileConstants}=require('./globals.cjs');
 const {phpKeys,minifyPHP,phpInstructionSpans,maskPhpInstructions,locationSensitivePHP,obfuscatePhpLocals,obfuscatePhpPrivateMethods,withPhpAnalysis}=require('./php.cjs'),{minifyJSON,rewriteStructuredData}=require('./json.cjs'),{minifyCss,whitespaceSelectors,changesWhitespace}=require('./css-fidelity.cjs'),{minifySVG}=require('./svg.cjs');
 const postcss=require('postcss'), valueParser=require('postcss-value-parser');
 const {snapshot,verifySnapshot,createDigest}=require('./integrity.cjs'),{describeFile,summarizeFiles}=require('./report.cjs'),{requiresModule,withJavaScriptAnalysis,releaseJavaScriptAnalysis}=require('./script-mode.cjs');
@@ -138,6 +139,17 @@ function metadataTargets(from,references,paths){
   return result;
 }
 function minifyOptions(settings,root){return {css:{...substitute(copy(settings.css),root),rebase:false,inline:['none']},js:copy(settings.js),html:copy(settings.html)};}
+function phpScriptFragments(source){
+  const fragments=[];
+  scanMarkup(source,()=>{},(kind,body,tag,offset)=>{
+    if(kind!=='script'||!/<\?(?:php\s+|=)CROSSMINIFY_PHP_+\d+__\?>/i.test(body))return;
+    const end=offset+body.length,closing=/^<\/script\s*>/i.exec(source.slice(end));
+    if(!closing)return;
+    const block=source.slice(tag.start,end+closing[0].length);
+    fragments.push(new RegExp(block.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'g'));
+  });
+  return fragments;
+}
 function safeJS(options,ext,allow){const cfg=copy(options);if(ext==='.mjs')cfg.module=true;if(!allow&&ext!=='.mjs'){cfg.toplevel=false;cfg.module=false;if(cfg.mangle&&typeof cfg.mangle==='object')cfg.mangle={...cfg.mangle,toplevel:false,properties:false};if(cfg.compress&&typeof cfg.compress==='object')cfg.compress={...cfg.compress,toplevel:false};}else if(!allow&&cfg.mangle&&typeof cfg.mangle==='object')cfg.mangle={...cfg.mangle,properties:false};return cfg;}
 function protectHtmlWhitespace(source,options,projectRules){
   if(!options.collapseWhitespace)return;
@@ -321,6 +333,15 @@ async function buildProject(root,out,engines,settings,log=()=>{},progress=()=>{}
     if(expected!==actual&&JSON.stringify(phpBlocks(expected))!==JSON.stringify(phpBlocks(actual)))throw Error(`${p}: PHP block changed; build cancelled.`);
   }
   const scopedIdentifiers=cfg.enableIdentifiers===false||preservedText?[]:rewriteScopedIdentifiers(r.files,cross,r.map);
+  const definitions=enabled.javascript===false?{}:settings.compileConstants;
+  const javascriptOptions=[settings.js,settings.html?.minifyJS];
+  const reservedNames=javascriptOptions.flatMap(options=>[...(options?.mangle?.reserved||[]),
+    ...Object.keys(options?.compress?.global_defs||{}).map(name=>name.replace(/^@/,'').split('.')[0])]);
+  const globals=projectGlobals(r.files,asset.map,cross,{enabled:cfg.enableIdentifiers!==false&&!preservedText&&
+    !opaqueInputs.length&&!omitted.length&&!aliases.size,definitions,immutable:preservedSet,reservedNames,
+    keepFunctions:javascriptOptions.some(options=>options?.keep_fnames||options?.mangle?.keep_fnames||options?.compress?.keep_fnames)});
+  const sharedGlobalFiles=new Set(globals.renamed.flatMap(item=>item.files));
+  scopedIdentifiers.push(...globals.renamed);
   const notes=[...r.notes,...asset.notes];if(preservedText)notes.push('Cross-file renaming disabled because preserved files have unresolved references: '+opaquePreserved.join(', ')+'.');if(omitted.length)notes.push('Explicitly omitted files passed recognized static reference checks; external or unresolved dynamic consumers are not covered.');
   const opts=minifyOptions(settings,root);
   const whitespaceRules=[];
@@ -329,7 +350,7 @@ async function buildProject(root,out,engines,settings,log=()=>{},progress=()=>{}
     if(/\.[mc]?js$/i.test(p)&&changesWhitespace(s))whitespaceRules.push([]);
   }
   if(files.some(f=>['.gz','.br'].includes(f.e)))notes.push('Precompressed resources detected. Verify Content-Encoding on the production server.');
-  if(!cfg.allowTopLevelMangle)notes.push('CrossMinify disables top-level/property mangling for classic scripts by default to protect cross-file globals.');
+  if(!cfg.allowTopLevelMangle)notes.push('Classic script globals are renamed only by the project analysis. Unproven names are protected from per-file mangling.');
   if(settings.css?.rebase!==false)notes.push('CSS URL rebasing disabled to preserve relative paths.');
   if(opts.js.sourceMap||opts.css.sourceMap)throw Error('Source maps are not supported in production builds.');
   releaseJavaScriptAnalysis();
@@ -342,28 +363,34 @@ async function buildProject(root,out,engines,settings,log=()=>{},progress=()=>{}
     else if(e==='.svg'&&enabled.svg===true){try{value=minifySVG(s,{paths:analysis.svgPathsSafe,
       imageFormatting:analysis.imageSvgFormatting.has(p.replaceAll('\\','/'))});}catch(error){notes.push(p+': SVG preserved without minification ('+error.message+').');}}
     else if(e==='.css'&&enabled.css!==false)value=cssMin(s,p);
-    else if(['.js','.mjs','.cjs'].includes(e)&&enabled.javascript!==false){const q=await engines.terser.minify(s,safeJS(opts.js,e==='.js'&&requiresModule(s)?'.mjs':e,cfg.allowTopLevelMangle));if(typeof q.code!=='string')throw Error(`${p}: Terser produced no code.`);value=q.code;}
+    else if(['.js','.mjs','.cjs'].includes(e)&&enabled.javascript!==false){
+      const module=globals.moduleFiles.has(p)||e==='.js'&&requiresModule(s);
+      const options=safeJS(opts.js,module?'.mjs':e,cfg.allowTopLevelMangle&&!sharedGlobalFiles.has(p));
+      const q=await engines.terser.minify(s,withCompileConstants(options,definitions,s));
+      if(typeof q.code!=='string')throw Error(`${p}: Terser produced no code.`);value=q.code;
+    }
     else if(['.html','.htm','.php'].includes(e)&&(e==='.php'?enabled.php!==false:enabled.html!==false)){
       if(e==='.php'&&locationSensitivePHP(s)){notes.push(`${p}: PHP location-sensitive code preserved without minification.`);value=s;}
-      else if(e==='.php'&&!/<(?:!doctype\s+html|html\b)/i.test(s)){notes.push(`${p}: PHP fragment receives token-only minification; HTML tags preserved.`);value=minifyPHP(s,note=>notes.push(p+': '+note));}
+      else if(e==='.php'&&!/<(?:!doctype\s+html|html\b)/i.test(s)){notes.push(`${p}: PHP fragment receives token-only PHP minification; HTML tags preserved.`);value=minifyPHP(await compileEmbeddedConstants(s,definitions,engines.terser),note=>notes.push(p+': '+note));}
       else{const h={...opts.html};for(const k of ['ignoreCustomFragments','ignoreCustomComments','customEventAttributes','customAttrAssign','customAttrSurround'])if(Array.isArray(h[k]))h[k]=h[k].map(x=>typeof x==='string'?new RegExp(x):x);
         protectHtmlWhitespace(s,h,whitespaceRules);
         const masked=e==='.php'?maskPhpInstructions(s):null;
         const php=e==='.php'?(masked?.blocks??[]):processingInstructions(s);
-        h.ignoreCustomFragments=[...(masked?[masked.pattern]:[]),...(h.ignoreCustomFragments??[]),/<\?[\s\S]*?(?:\?>|$)/g];
+        h.ignoreCustomFragments=[...(masked?[...phpScriptFragments(masked.masked),masked.pattern]:[]),...(h.ignoreCustomFragments??[]),/<\?[\s\S]*?(?:\?>|$)/g];
         if(enabled.css===false)h.minifyCSS=false;if(enabled.javascript===false)h.minifyJS=false;
         if(h.minifyCSS===true)h.minifyCSS={...opts.css,rebase:false,inline:['none']};else if(h.minifyCSS&&typeof h.minifyCSS==='object')h.minifyCSS={...h.minifyCSS,rebase:false,inline:['none']};
         if(h.minifyJS===true)h.minifyJS=safeJS(opts.js,'.js',cfg.allowTopLevelMangle);else if(h.minifyJS&&typeof h.minifyJS==='object')h.minifyJS=safeJS(h.minifyJS,'.js',cfg.allowTopLevelMangle);
         const input=masked?.masked??s;
         const compactData=enabled.json===true&&analysis.structuredTextSafe&&
           (e!=='.php'||analysis.php.get(p.replaceAll('\\','/'))?.pathSafe);
-        value=await engines.htmlMinify(compactData?rewriteStructuredData(input,minifyJSON):input,h,note=>notes.push(p+': '+note));
+        value=await engines.htmlMinify(compactData?rewriteStructuredData(input,minifyJSON):input,h,note=>notes.push(p+': '+note),definitions);
         if(masked)value=masked.restore(value);
         const actual=e==='.php'?phpBlocks(value):processingInstructions(value);
         if(JSON.stringify(actual)!==JSON.stringify(php))throw Error(`${p}: PHP fragments changed; build cancelled.`);
         if(e==='.php')value=minifyPHP(value,note=>notes.push(p+': '+note));
       }
     }
+    else if(['.html','.htm','.php'].includes(e)&&!(e==='.php'&&locationSensitivePHP(s)))value=await compileEmbeddedConstants(value,definitions,engines.terser);
     // Never publish source map directives, even if input already contains one.
     if(codeExt.has(e)&&/sourceMappingURL\s*=/.test(value))throw Error(`${p}: Source map reference detected.`);
     results.set(p,value);log(`${p} (${Buffer.byteLength(s)} to ${Buffer.byteLength(value)} bytes)`);
@@ -400,6 +427,6 @@ async function buildProject(root,out,engines,settings,log=()=>{},progress=()=>{}
   }catch(e){await fs.rm(out,{recursive:true,force:true});throw e;}
 
   const summary=summarizeFiles(entries);
-  return {schemaVersion:1,features:{identifiers:cfg.enableIdentifiers!==false,fileRenaming:cfg.fileRenamingEnabled??Boolean(cfg.autoPrivateAssets||cfg.privateAssets?.length||cfg.privateDirectoryFamilies?.length),blockedByPreservedText:preservedText},layout:cfg.layout||'original',durationMs:Date.now()-started,summary,fileDetails:entries,renamed:r.map.size+scopedIdentifiers.length,scopedIdentifiers,skipped:r.skipped,skippedDetails:r.skippedDetails,profile:r.profile,notes,excluded,preserved,omitted,noMinify,keepPaths,aliases:[...aliases],files:files.length,map:Object.fromEntries(r.map),renamedFiles:summary.renamedOnly+summary.renamedAndMoved,movedFiles:summary.movedOnly+summary.renamedAndMoved,changedPaths:summary.pathChanged,fileMap:Object.fromEntries(asset.map),signatureCollisions:asset.signatureCollisions||[],skippedFiles:asset.skipped,resourceDependencies:asset.dependencies||[],analysis:{...analysis.report,dictionaryApplied:autoDictionaryApplied&&!preservedText&&cfg.enableIdentifiers!==false}};
+  return {schemaVersion:1,features:{identifiers:cfg.enableIdentifiers!==false,fileRenaming:cfg.fileRenamingEnabled??Boolean(cfg.autoPrivateAssets||cfg.privateAssets?.length||cfg.privateDirectoryFamilies?.length),blockedByPreservedText:preservedText},layout:cfg.layout||'original',durationMs:Date.now()-started,summary,fileDetails:entries,renamed:r.map.size+scopedIdentifiers.length,scopedIdentifiers,skipped:r.skipped,skippedDetails:r.skippedDetails,globalIdentifiersPreserved:globals.preserved,profile:r.profile,notes,excluded,preserved,omitted,noMinify,keepPaths,aliases:[...aliases],files:files.length,map:Object.fromEntries(r.map),renamedFiles:summary.renamedOnly+summary.renamedAndMoved,movedFiles:summary.movedOnly+summary.renamedAndMoved,changedPaths:summary.pathChanged,fileMap:Object.fromEntries(asset.map),signatureCollisions:asset.signatureCollisions||[],skippedFiles:asset.skipped,resourceDependencies:asset.dependencies||[],analysis:{...analysis.report,dictionaryApplied:autoDictionaryApplied&&!preservedText&&cfg.enableIdentifiers!==false}};
 }
 module.exports={build,collect,minifyOptions,verifyCssUrls};

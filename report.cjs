@@ -86,6 +86,7 @@ function summaryLines(report){
     'Web text includes all exported files in supported minification formats, even when minification is disabled or no change is possible.',
     'Other resources are not re-encoded. Renaming a file does not reduce its content size.',
     'Identifiers renamed: '+n(report.renamed)+' | Identifier candidates preserved: '+n(report.skipped.length),
+    'Global identifier candidates preserved: '+n(report.globalIdentifiersPreserved?.length||0),
     'File candidates preserved: '+n(Object.keys(report.skippedFiles).length),
     'Explicitly omitted: '+n(report.omitted.length)+' | Other excluded inputs: '+n(report.excluded.length),
     'Recognized resource dependencies: '+n(report.resourceDependencies.length),

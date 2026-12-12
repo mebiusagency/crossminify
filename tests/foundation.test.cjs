@@ -211,7 +211,7 @@ test('private JavaScript object keys use lexical identity and preserve escaped o
   const run=s=>{const context={};require('node:vm').runInNewContext(s,context);return JSON.stringify(context);};
   assert.equal(run(candidate),run(script));
   assert.equal(run(markup.match(/<script>([\s\S]*?)<\/script>/)[1]),run(inline));
-  assert.equal(result.renamed,4);
+  assert.equal(result.scopedIdentifiers.filter(entry=>entry.kind==='js-property').length,4);
   const homonyms=result.scopedIdentifiers.filter(entry=>entry.original==='privateLabel');
   assert.equal(homonyms.length,2);
   assert.notEqual(homonyms[0].bindingOffset,homonyms[1].bindingOffset);

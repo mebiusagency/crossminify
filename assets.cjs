@@ -62,11 +62,14 @@ function routedDictionaryArgument(source,argument,route,plan,map){
   }
   const renamed=plan.members.some(file=>path.basename(file)!==path.basename(map.get(file)));
   if(route.decode&&renamed){
-    const table=Object.fromEntries(plan.members.map(file=>[path.basename(file),path.basename(map.get(file),'.json')]));
+    const table=folder=>JSON.stringify(Object.fromEntries(plan.members.map(file=>[
+      folder+path.basename(file),path.basename(map.get(file),'.json')
+    ])));
+    const short='p.startsWith('+JSON.stringify(prefix)+')&&'+table('')+'[p.slice('+prefix.length+')]';
+    const full=table(prefix)+'[p]';
     return '((s,b)=>{try{const u=new URL(s,document.baseURI);if(u.origin===document.location.origin&&u.pathname.startsWith(b+"/")){'+
-      'const p=decodeURI(u.pathname.slice(b.length));if(p.startsWith('+JSON.stringify(prefix)+')){const f='+
-      JSON.stringify(table)+'[p.slice('+prefix.length+')];if(typeof f==="string"){u.pathname=b+'+
-      JSON.stringify('/'+use)+'+f+".json";return u.href}}}}catch{}return s})('+input+','+base+')';
+      'const p=decodeURI(u.pathname.slice(b.length)),f='+(full.length<short.length?full:short)+';'+
+      'if(typeof f==="string"){u.pathname=b+'+JSON.stringify('/'+use)+'+f+".json";return u.href}}}catch{}return s})('+input+','+base+')';
   }
   const names=plan.members.map(file=>urlPathPattern(path.basename(file,'.json'))).join('|');
   const pattern=urlPathPattern('/'+route.directory+'/')+'((?:'+names+')'+urlPathPattern('.json')+')';

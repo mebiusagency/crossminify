@@ -12,6 +12,15 @@ test('all primary settings have native types and concise English descriptions',(
 
 test('JSON minification defaults on and can be disabled',()=>{assert.equal(readSettings(config({})).enabled.json,true);assert.equal(readSettings(config({'minification.json':false})).enabled.json,false);});
 
+test('native compile constants accept JSON scalars and reject ambiguous or executable inputs',()=>{
+  const key='javascript.compileConstants';
+  assert.deepEqual({...readSettings(config({})).compileConstants},{});
+  assert.deepEqual({...readSettings(config({[key]:['DEBUG = false','ROUTE = "/posts"','TIMEOUT = 80','EMPTY = null']})).compileConstants},
+    {DEBUG:false,ROUTE:'/posts',TIMEOUT:80,EMPTY:null});
+  for(const list of [['DEBUG = working()'],['debug.flag = false'],['DEBUG = {}'],['DEBUG = 1e500'],['DEBUG = true','DEBUG = false'],
+    ['__proto__ = false'],['in = false']])assert.throws(()=>readSettings(config({[key]:list})),/compile\s?constant/i);
+});
+
 test('layout defaults to original and does not implicitly opt in assets',()=>{assert.equal(readSettings(config({})).cross.layout,'original');const b=readSettings(config({'obfuscation.layout':'flat'}));assert.equal(b.cross.layout,'flat');assert.deepEqual(b.cross.privateAssets,[]);});
 
 test('automatic asset selection requires explicit file renaming opt-in',()=>{assert.equal(readSettings(config({'obfuscation.fileRenamingScope':'referenced'})).cross.autoPrivateAssets,false);assert.equal(readSettings(config({'obfuscation.fileRenaming':true,'obfuscation.fileRenamingScope':'referenced'})).cross.autoPrivateAssets,true);assert.equal(readSettings(config({})).cross.autoPrivateAssets,false);});

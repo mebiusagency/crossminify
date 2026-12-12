@@ -5,7 +5,7 @@ const {staticString,staticConditionalString,singleUseLocalStrings}=require('./st
 const {pathObservations}=require('./path-observations.cjs');
 const {field,localStorage}=require('./storage-flow.cjs');
 const {mediaEffects}=require('./media-effects.cjs');
-const {syntaxIndex,walk}=require('./script-mode.cjs');
+const {scopeIndex,syntaxIndex,walk}=require('./script-mode.cjs');
 const path=require('node:path').posix;
 const norm=p=>p.replaceAll('\\','/'),id=n=>n?.type==='Identifier'?n.name:undefined,member=n=>n?.type==='MemberExpression'?(n.computed?n.property.value:n.property.name):undefined;
 const literal=n=>n?.type==='Literal'&&typeof n.value==='string'?n.value:undefined;
@@ -24,10 +24,7 @@ function merge(a,b){if(!a||!b)return null;if(a.kind==='strings'&&b.kind==='strin
 function lexical(ast){
   const {parents,nodes}=syntaxIndex(ast),bindings=[],declared=new Set(),byNode=new Map(),knownNames=new Set();
   const nearest=(n,test)=>{for(let p=n;p;p=parents.get(p))if(test(p))return p;return ast;};
-  // ESLint Scope uses source ranges for reference ordering. Acorn's offsets
-  // are authoritative; attach ranges without changing AST node identity.
-  for(const n of nodes)if(Number.isInteger(n.start)&&Number.isInteger(n.end)&&!n.range)n.range=[n.start,n.end];
-  const manager=require('eslint-scope').analyze(ast,{ecmaVersion:2022,sourceType:ast.sourceType||'script',optimistic:false,ignoreEval:false});
+  const manager=scopeIndex(ast);
   for(const scope of manager.scopes)for(const v of scope.variables){
     knownNames.add(v.name);for(const token of v.identifiers)declared.add(token);
     const token=v.identifiers[0];if(!token)continue;

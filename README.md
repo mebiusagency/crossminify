@@ -22,7 +22,7 @@ The generated directory is a sibling of the source directory. Use **Open folder*
 | HTML | Minify markup, with configurable comment and attribute-quote handling. |
 | PHP | Minify HTML in complete PHP documents and compact PHP instruction whitespace when significant tokens are preserved. Recognized dictionary keys can be synchronized across files. |
 | CSS | Compress styles, preserve relative URLs and exact recognized color expressions, including modern color spaces, custom properties and embedded CSS. |
-| JavaScript | Compress with Terser and shorten eligible variable names. Classic script globals are protected by default. |
+| JavaScript | Compress with Terser, shorten local bindings, coordinate proven private globals across scripts and remove branches disabled by compile constants. |
 | JSON | Remove whitespace without reserializing numbers, strings or keys. |
 | SVG | Optional XML attribute formatting and exact path compaction, including horizontal and vertical segments and redundant number separators. |
 | Cross-file identifiers | Synchronize supported classes, IDs, custom properties, keyframes, DOM selectors and ARIA references. Automatically infer supported dictionary relationships; optional private attributes, fonts and other keys support explicit compatibility contracts. |
@@ -49,6 +49,18 @@ HTML whitespace collapse respects recognized `white-space` and `white-space-coll
 
 Advanced JSON engine options override visual engine settings, except project integrity constraints. Minification and cross-file renaming are independent. Disabling minification alone does not prevent necessary reference rewrites.
 
+### JavaScript compile constants
+
+In **CrossMinify › JavaScript › Compile Constants**, use **Add Item** and enter `__DEV__ = false`. Names are configurable. Each item takes one identifier and one JSON string, finite number, boolean or `null` value. An empty list leaves the program's flags untouched. JavaScript minification must be enabled.
+
+```js
+if (typeof __DEV__ === 'undefined' || __DEV__) {
+  showDevelopmentTools();
+}
+```
+
+Terser substitutes the configured value and removes the unreachable branch in external scripts and statically readable embedded scripts. Local bindings still take precedence over a compile constant. A known classic global declaration or attempted write to the configured name is reported as a configuration conflict. Preserved files and JavaScript interleaved with PHP instructions are protected. Expert Terser `compress.global_defs` entries take precedence over a native entry with the same key. Console removal is controlled separately.
+
 ### Automatic project analysis
 
 CrossMinify inventories the project and builds a shared analysis of resource dependencies, PHP template output, dictionary consumers and JavaScript value flow before transforming files. Start with the normal visual settings; no project-specific declarations are required for supported patterns. It follows bounded constant expressions, simple DOM attribute flows, finite ID and fragment lookups, and recognized media-derived URL expressions. It can infer synchronized top-level JSON keys when a supported PHP loader and JavaScript dictionary consumer refer to the same local dictionaries. Advanced contracts remain optional.
@@ -59,7 +71,9 @@ Supported DOM selector calls can follow identifier changes through bounded strin
 
 Automatic cross-language dictionary inference requires one analyzed document and one local JavaScript consumer. Independent JavaScript readers can also obfuscate nested keys when they load the same local dictionaries and every modeled use is a static path to a scalar value. Key paths and reader bindings are checked separately. Names shared by distinct object branches are preserved, as are keys observed through an escaping container.
 
-JavaScript also shortens properties of local object literals when all object uses are known property reads. In an isolated external script with compatible project analysis, it can also shorten eligible program-scope constants and their references. Separate bindings can receive different names for identical source properties. Escaped objects, reflective and dynamic access, and properties reserved by settings are preserved. Scoped mappings are recorded in the private report.
+Classic scripts on an analyzed page can share private functions, variables and constants with other classic scripts, local modules and static HTML or PHP script blocks. CrossMinify renames their declarations, reads and writes together and keeps local shadows and object shorthand keys independent. Local module import and export interfaces stay intact. Public or explicitly exposed names, names used through ambiguous event handler scopes, and bindings whose page loads unknown executable code are retained. Add names used by consumers outside the exported project to **Keep Identifiers**. The private report lists global mappings and reasons for preserving candidates.
+
+JavaScript also shortens properties of local object literals when all object uses are known property reads. Separate bindings can receive different names for identical source properties. Escaped objects, reflective and dynamic access, and properties reserved by settings are preserved. Scoped mappings are recorded in the private report.
 
 PHP can shorten local variables initialized by a direct assignment in a named function or method. Parameter names, including those used by named arguments, remain available. Functions with recognized reflection, dynamic variable names, includes or capturing closures keep their locals.
 

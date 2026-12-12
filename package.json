@@ -153,13 +153,20 @@
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Shorten local variable and function names where Terser can do so. Example: `function area(width) { return width * width; }` may become `function area(n){return n*n}`. This makes code smaller and harder to read. Global names in classic scripts are protected by default."
+            "markdownDescription": "Shorten local variable and function names with Terser. Private names shared by scripts are handled separately by Obfuscation: Identifiers."
           },
           "crossminify.javascript.removeConsole": {
             "type": "boolean",
             "default": false,
             "scope": "resource",
             "markdownDescription": "Remove calls such as `console.log(message)`. Keep disabled if logging is needed or its arguments have side effects."
+          },
+          "crossminify.javascript.compileConstants": {
+            "type": "array",
+            "items": { "type": "string" },
+            "default": [],
+            "scope": "resource",
+            "markdownDescription": "Replace free JavaScript names with constant values during minification. Add one `NAME = value` per item, for example `__DEV__ = false`. Values can be JSON strings, numbers, booleans or null. Code made unreachable by these values is removed. An empty list leaves development flags unchanged."
           }
         }
       },
@@ -219,7 +226,7 @@
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Rename supported identifiers consistently across HTML, CSS and JavaScript. Example: `.productCard` becomes `.m0` in the stylesheet, markup and recognized DOM selectors. Ambiguous names are preserved. This is not encryption."
+            "markdownDescription": "Rename supported identifiers consistently across HTML, CSS and JavaScript, including private functions and variables shared by scripts. Add public JavaScript names to Keep Identifiers. Ambiguous names are preserved. This is not encryption."
           },
           "crossminify.obfuscation.keepIdentifiers": {
             "type": "array",
