@@ -4,6 +4,7 @@ const {spawn,spawnSync}=require('node:child_process');
 const fs=require('node:fs/promises');
 const os=require('node:os');
 const path=require('node:path');
+const {setTimeout:delay}=require('node:timers/promises');
 const {downloadAndUnzipVSCode,resolveCliArgsFromVSCodeExecutablePath}=require('@vscode/test-electron');
 const {chromium}=require('playwright');
 const {preserveDefaults}=require('../settings.cjs');
@@ -70,14 +71,23 @@ async function main(vsix){
     for(const pattern of preserveDefaults)assert(values.includes(pattern),'Missing pattern in native list control: '+pattern);
     assert.match(await row.innerText(),/A custom list replaces the defaults/);
     console.log(`The installed VS Code Settings editor on ${process.platform} displays all ${preserveDefaults.length} Preserve Files defaults.`);
-    const constants=await findSetting('crossminify.javascript.compileConstants');
+    const compileKey='crossminify.javascript.compileConstants';
+    const constants=await findSetting(compileKey);
     await constants.getByRole('button',{name:'Add Item',exact:true}).click({timeout:15000});
     const input=constants.locator('.setting-item-control input').first();
     await input.fill('__DEV__ = false');
     await input.press('Enter');
     await constants.getByText('__DEV__ = false',{exact:true}).first().waitFor({timeout:15000});
-    assert.deepEqual(JSON.parse(await fs.readFile(path.join(user,'User','settings.json'),'utf8'))['crossminify.javascript.compileConstants'],
-      ['__DEV__ = false']);
+    // VS Code renders the edited row before its asynchronous settings write.
+    const settingsFile=path.join(user,'User','settings.json');
+    let saved;
+    for(let i=0;i<80;i++){
+      try{saved=JSON.parse(await fs.readFile(settingsFile,'utf8'))[compileKey];}
+      catch(error){if(error.code!=='ENOENT')throw error;}
+      if(saved)break;
+      await delay(125);
+    }
+    assert.deepEqual(saved,['__DEV__ = false']);
     console.log(`The installed VS Code Settings editor on ${process.platform} saves Compile Constants through its native list control.`);
   }finally{
     await browser?.close();
