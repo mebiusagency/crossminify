@@ -370,7 +370,7 @@
             "items": {
               "type": "string"
             },
-            "markdownDescription": "Copy matching files to their original export paths with their original bytes. Edit the list to change the project-relative patterns. Recognized references in preserved files keep the affected targets stable. Unresolved executable or server configuration may restrict dependent transformations. Use Omit for files to leave out of the export."
+            "markdownDescription": "Copy matching files with their original paths and bytes. Defaults: `.htaccess`, `web.config`, `robots.txt`, `sitemap*.xml`, `manifest.json`, `*.webmanifest`, and `.well-known/**`. A custom list replaces the defaults. Use Reset Setting to restore them. Recognized references protect affected targets. Use Omit for files to leave out of the export."
           },
           "crossminify.exclusions.skipMinification": {
             "type": "array",

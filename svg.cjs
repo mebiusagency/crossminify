@@ -8,6 +8,12 @@ function exactNumber(value){
   const m=/^([+-]?)(\d*)(?:\.(\d*))?([eE][+-]?\d+)?$/.exec(value);if(!m)return value;
   let whole=m[2].replace(/^0+(?=\d)/,''),fraction=(m[3]||'').replace(/0+$/,'');
   if(fraction&&/^0*$/.test(whole))whole='';
+  // Both spellings denote the same small integer exactly, including in a
+  // single-precision path parser. Keep negative zero and fractional input.
+  if(!fraction&&m[4]===undefined&&/^[1-9]\d{3,6}$/.test(whole)){
+    const zeros=whole.match(/0{3,}$/)?.[0].length;
+    if(zeros)return m[1]+whole.slice(0,-zeros)+'e'+zeros;
+  }
   return m[1]+(fraction?whole+'.'+fraction:whole||'0')+(m[4]||'');
 }
 function pathTokens(source){

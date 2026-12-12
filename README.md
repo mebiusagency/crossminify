@@ -95,7 +95,7 @@ Compact and Flat can relocate standalone SVG images with supported local referen
 
 Classic scripts can also move when a proven `new URL` expression uses `document.currentScript.src` solely as the base for a local directory. Its relative directory operand is adjusted to keep the resolved URL, including under a deployment subdirectory. A script that directly observes its own URL stays in place.
 
-Compact and Flat can also relocate a JSON dictionary with proven JavaScript loaders and modeled scalar reads. JSON with a public, opaque or location-dependent consumer retains its original path.
+Compact and Flat can also relocate JSON dictionaries with proven JavaScript or PHP loaders. A complete directory of bounded PHP filename variants can move together while keeping its basenames. Literal PHP reads of local JSON and inline SVG can follow the same relocation plan as JavaScript and markup references. JSON with a public, opaque or location-dependent consumer retains its original path.
 
 ### Exclusions
 
@@ -108,7 +108,7 @@ Use project-relative patterns with `/` separators, such as `assets/**` or `**/*.
 | Keep Paths | Keep the original file path while allowing content changes. |
 | Omit | Do not export matching files. Known incoming static references block the build. Unknown or external consumers cannot be verified. |
 
-Preserve Files is prefilled in VS Code with `.htaccess`, `web.config`, `robots.txt`, `sitemap*.xml`, `manifest.json`, `*.webmanifest`, and `.well-known/**`. Editing the setting replaces the default list. Common public metadata and supported static markup contribute their references without blocking the whole build. Opaque executable content and server rules can still require broader preservation.
+Preserve Files is prefilled in VS Code with `.htaccess`, `web.config`, `robots.txt`, `sitemap*.xml`, `manifest.json`, `*.webmanifest`, and `.well-known/**`. Editing the setting replaces the default list. Reset Setting restores it. The Output channel and private report show the effective patterns and scope, separately from the list of matching source files. Common public metadata and supported static markup contribute their references without blocking the whole build. Opaque executable content and server rules can still require broader preservation.
 
 Hidden inputs such as `.env`, known credential files, private-key formats, dependency directories, and source maps are excluded by the inventory even if a Preserve Files pattern matches them. Review the export before deployment.
 

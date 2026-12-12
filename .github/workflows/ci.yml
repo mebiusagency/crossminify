@@ -148,6 +148,9 @@ jobs:
       - name: Smoke test installed standalone VSIX (Windows and macOS)
         if: runner.os != 'Linux'
         run: node scripts/vscode-smoke.cjs crossminify-test-${{ steps.platform.outputs.target }}.vsix
+      - name: Verify the installed settings editor (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a node scripts/vscode-settings-ui.cjs crossminify-test-${{ steps.platform.outputs.target }}.vsix
       - name: Smoke test minimum declared VS Code version
         shell: bash
         env:

@@ -98,7 +98,7 @@ function staticPhpPartial(source){
   return valid&&!open.size&&!close.size&&!expected.size?{tags,operands}:null;
 }
 function phpProof(file,source,files,all=new Set(files.keys())){
-  const vars=new Map(),edges=[],safeUrls=new Set(),tags=[],raw=[],top=new Set(),keyUses=[],partials=new Map(),blocks=[...source.matchAll(/<\?(?!xml\b)[\s\S]*?\?>/gi)];
+  const vars=new Map(),edges=[],assetReads=[],safeUrls=new Set(),tags=[],raw=[],top=new Set(),keyUses=[],partials=new Map(),blocks=[...source.matchAll(/<\?(?!xml\b)[\s\S]*?\?>/gi)];
   if(!blocks.length||blocks.length>2048||source.length>2_000_000)return null;
   try{require('./php.cjs').parsePHP(source);}catch{return null;}
   // Refuse ambiguous delimiters and incomplete fragments.
@@ -106,6 +106,19 @@ function phpProof(file,source,files,all=new Set(files.keys())){
   scanMarkup(source,t=>tags.push(t),(kind,body,t,offset)=>{if(kind==='php'&&!t&&Number.isInteger(offset))top.add(offset);else if(t&&Number.isInteger(offset))raw.push({kind,body,t,start:offset,end:offset+body.length});});
   const get=n=>vars.get(n),addEdge=(target,kind)=>edges.push({from:file,target,kind});
   const resolveDisk=s=>resolvePhpDisk(file,s,files,get);
+  function recordAssetRead(target,kind,operand,start){
+    const adjustable=/^__DIR__\s*\.\s*(['"])\/[A-Za-z0-9_./-]+\1$/.test(operand);
+    edges.push({from:file,target,kind,preserve:!adjustable});
+    if(adjustable)assetReads.push({target,start,end:start+operand.length});
+  }
+  function recordDictionaryRead(targets,operand,start){
+    const template=/^__DIR__\s*\.\s*"\/[A-Za-z0-9_/-]+\/\$([A-Za-z_][A-Za-z0-9_]*)\.json"$/.exec(operand);
+    const directory=path.dirname(targets[0]);
+    if(template&&directory!=='.'&&targets.every(target=>path.dirname(target)===directory)){
+      for(const target of targets)edges.push({from:file,target,kind:'php-json-read',preserve:true,familyDirectory:directory});
+      assetReads.push({targets,start,end:start+operand.length,selector:template[1]});
+    }else for(const target of targets)recordAssetRead(target,'php-json-read',operand,start);
+  }
   const executablePartials=new Set();
   function collectPartial(target,ancestors){
     if(target===file||ext(target)!=='.php'||partials.has(target)||partials.size>=max||ancestors.length>=16)return false;
@@ -149,10 +162,13 @@ function phpProof(file,source,files,all=new Set(files.keys())){
     if(m){const d=expr(m[1],depth+1);return d&&['strings','json'].includes(d.kind)?strings(d.values.map(v=>JSON.stringify(v))):null;}
     return null;
   };
-  function setup(body){
-    const code=body.replace(/^<\?php\s+/i,'').slice(0,-2).trim();
-    if(!/^<\?php\s/i.test(body)||!code.endsWith(';'))return false;
+  function setup(body,offset){
+    const prefix=/^<\?php\s+/i.exec(body)?.[0];
+    if(!prefix)return false;
+    const code=body.slice(prefix.length,-2).trimEnd();
+    if(!code.endsWith(';'))return false;
     const statements=code.slice(0,-1).split(';');if(statements.length>max)return false;
+    let position=offset+prefix.length;
     for(const stmt of statements){const m=rx('\\s*\\$(' +ident+')\\s*=\\s*([\\s\\S]+?)\\s*').exec(stmt);if(!m||vars.has(m[1]))return false;let d=null,s=m[2];
       // A URL path is opaque. It can select a finite match arm, but its raw
       // output is accepted only in an explicitly external double-quoted URL
@@ -160,10 +176,10 @@ function phpProof(file,source,files,all=new Set(files.keys())){
       if(/^parse_url\(\s*\$_SERVER\s*\[\s*(['"])REQUEST_URI\1\s*\]\s*,\s*PHP_URL_PATH\s*\)$/.test(s))d={kind:'request-uri-path'};
       else {let a=rx('match\\s*\\(\\s*\\$(' +ident+')\\s*\\)\\s*\\{([\\s\\S]+)\\}').exec(s);
         if(a&&get(a[1])){const t=table(a[2]);if(t?.has('default'))d=strings([...t.values()]);}
-        else if((a=/^json_decode\(\s*file_get_contents\(\s*([\s\S]+?)\s*\)\s*,\s*true\s*\)$/.exec(s))){const targets=resolveDisk(a[1]);if(targets&&targets.every(p=>ext(p)==='.json'))try{const values=targets.map(p=>JSON.parse(files.get(p)));if(values.every(v=>v&&typeof v==='object'&&!Array.isArray(v))){d={kind:'dict',values,targets};for(const p of targets)addEdge(p,'php-json-read');}}catch{}}
+        else if((a=/^json_decode\(\s*file_get_contents\(\s*([\s\S]+?)\s*\)\s*,\s*true\s*\)$/d.exec(s))){const targets=resolveDisk(a[1]);if(targets&&targets.every(p=>ext(p)==='.json'))try{const values=targets.map(p=>JSON.parse(files.get(p)));if(values.every(v=>v&&typeof v==='object'&&!Array.isArray(v))){d={kind:'dict',values,targets};recordDictionaryRead(targets,a[1],position+stmt.lastIndexOf(s)+a.indices[1][0]);}}catch{}}
         else d=expr(s);
       }
-      if(!d)return false;vars.set(m[1],d);
+      if(!d)return false;vars.set(m[1],d);position+=stmt.length+1;
     }return true;
   }
   const outputs=new Map(),uriContexts=[];let pathSafe=true,partialSlots;
@@ -189,9 +205,17 @@ function phpProof(file,source,files,all=new Set(files.keys())){
       if(!paths?.length||!includesSlot(start,end)||!paths.every(target=>collectPartial(target,[file])))return null;
       continue;
     }
-    if(start===blocks[0].index&&!source.slice(0,start).trim()&&!tag&&!rawContext&&/^<\?php\s/i.test(body)&&!/^<\?php\s+echo\b/i.test(body)){if(!setup(body))return null;continue;}
-    const include=/^<\?php\s+readfile\(\s*([\s\S]+?)\s*\)\s*;\s*\?>$/i.exec(body);
-    if(include&&!tag&&!rawContext){const targets=resolveDisk(include[1]);if(!targets||targets.length!==1||ext(targets[0])!=='.svg')return null;const svg=files.get(targets[0]);if(/<\?(?!xml\b)|<!DOCTYPE/i.test(svg)||!/^\s*(?:<\?xml[^?]*\?>\s*)?<svg\b[\s\S]*<\/svg>\s*$/i.test(svg))return null;try{require('./svg.cjs').minifySVG(svg);}catch{return null;}addEdge(targets[0],'php-inline-svg');continue;}
+    if(start===blocks[0].index&&!source.slice(0,start).trim()&&!tag&&!rawContext&&/^<\?php\s/i.test(body)&&!/^<\?php\s+echo\b/i.test(body)){if(!setup(body,start))return null;continue;}
+    const include=/^<\?php\s+readfile\(\s*([\s\S]+?)\s*\)\s*;\s*\?>$/id.exec(body);
+    if(include&&!tag&&!rawContext){
+      const targets=resolveDisk(include[1]);
+      if(!targets||targets.length!==1||ext(targets[0])!=='.svg')return null;
+      const [target]=targets,svg=files.get(target);
+      if(/<\?(?!xml\b)|<!DOCTYPE/i.test(svg)||!/^\s*(?:<\?xml[^?]*\?>\s*)?<svg\b[\s\S]*<\/svg>\s*$/i.test(svg))return null;
+      try{require('./svg.cjs').minifySVG(svg);}catch{return null;}
+      recordAssetRead(target,'php-inline-svg',include[1],start+include.indices[1][0]);
+      continue;
+    }
     const echo=/^<\?(?:=\s*|php\s+echo\s+)([\s\S]*?)\s*;?\s*\?>$/i.exec(body);if(!echo)return null;
     const d=expr(echo[1]);if(!d)return null;
     if(d.kind==='request-uri-path'){
@@ -219,7 +243,29 @@ function phpProof(file,source,files,all=new Set(files.keys())){
     for(const v of vals){if(!v||v.startsWith('#'))continue;if(/^https?:\/\//i.test(v)){try{const u=new URL(v);if(/[%\\]/.test(u.pathname)){safe=false;break;}for(const p of all)if(u.pathname.endsWith('/'+p))addEdge(p,'php-url');continue;}catch{safe=false;break;}}const target=localPath(file,v);if(!target||!all.has(target)){safe=false;break;}addEdge(target,'php-url');}
     if(safe)safeUrls.add(a.value);else pathSafe=false;
   }
-  return {edges,keyUses,safeUrls,pathSafe,partials,executablePartials,dictionaryBindings:[...vars].filter(([,d])=>d.kind==='dict').map(([binding,d])=>({binding,files:d.targets,keys:Object.keys(d.values[0]).filter(k=>d.values.every(o=>Object.hasOwn(o,k)))})),uriContexts:uriContexts.length,variables:[...vars].map(([name,d])=>({name,kind:d.kind,values:d.kind==='strings'?d.values.length:d.kind==='dict'?d.values.length:null}))};
+  return {edges,assetReads,keyUses,safeUrls,pathSafe,partials,executablePartials,dictionaryBindings:[...vars].filter(([,d])=>d.kind==='dict').map(([binding,d])=>({binding,files:d.targets,keys:Object.keys(d.values[0]).filter(k=>d.values.every(o=>Object.hasOwn(o,k)))})),uriContexts:uriContexts.length,variables:[...vars].map(([name,d])=>({name,kind:d.kind,values:d.kind==='strings'?d.values.length:d.kind==='dict'?d.values.length:null}))};
+}
+function phpAssetEdits(file,reads,map){
+  const changes=[];
+  const base=path.dirname(norm(file));
+  for(const {target,targets,selector,start,end} of reads||[]){
+    if(targets){
+      const next=targets.map(p=>map.get(p));
+      if(next.some((p,i)=>!p||path.basename(p)!==path.basename(targets[i])))continue;
+      const directory=path.dirname(next[0]);
+      if(next.some(p=>path.dirname(p)!==directory))continue;
+      const relative=path.relative(base,directory);
+      if(relative==='..'||relative.startsWith('../'))continue;
+      changes.push([start,end,'__DIR__."/'+(relative?relative+'/':'')+'$'+selector+'.json"']);
+      continue;
+    }
+    const to=map.get(target);
+    if(!to)continue;
+    const relative=path.relative(base,to);
+    if(!relative||relative==='..'||relative.startsWith('../'))continue;
+    changes.push([start,end,"__DIR__.'/"+relative+"'"]);
+  }
+  return changes;
 }
 function visit(n,fn,parent=null){if(!n||typeof n!=='object')return;if(typeof n.type==='string')fn(n,parent);for(const v of Object.values(n)){if(Array.isArray(v))for(const x of v)visit(x,fn,n);else if(v&&typeof v==='object')visit(v,fn,n);}}
 const member=n=>n?.type==='MemberExpression'?(n.computed?n.property.value:n.property.name):undefined;
@@ -797,4 +843,4 @@ function analyzeProject(text,paths,options={}){
   }
   return {php,flows,sources:files,protectedPaths,assetAttributes,rewriteableAssetAttributes,dictionaryOptions,identifierOptions,svgPathsSafe,privateSvgIds,report:{version:1,files:all.size,directories:dirs.size,phpTemplates:[...php].map(([file,p])=>({file,pathSafe:p.pathSafe,uriContexts:p.uriContexts,variables:p.variables})),dictionaries,edges:[...new Map(edges.map(e=>[JSON.stringify(e),e])).values()],inferredDictionary:dictionaryOptions,inferredIdentifiers:identifierOptions,rewriteableAssetAttributes:[...rewriteableAssetAttributes],svgPathsSafe,privateSvgIds:[...privateSvgIds].map(([file,ids])=>({file,ids:[...ids]})),documents:[...documentContexts].map(([file,d])=>({file,scripts:d.scripts,tags:d.tags.length})),flows:[...flows].map(([file,f])=>({file,closed:f.closed,diagnostics:f.diagnostics,provedUrls:[...f.proofs.values()],idLookups:[...f.idDomains].map(([node,values])=>({node,values})),selectorLookups:[...f.selectorDomains].map(([node,values])=>({node,values}))})),keyUses:[...new Map([...php.values()].flatMap(p=>p.keyUses).map(e=>[JSON.stringify(e),e])).values()],unresolved:issues}};
 }
-module.exports={analyzeProject,phpProof};
+module.exports={analyzeProject,phpProof,phpAssetEdits};

@@ -191,7 +191,26 @@ function rename(files,options={}){
   }
   function transform(map,audit){const out=new Map();for(const [p,s] of files){const e=ext(p);out.set(p,options.preservedFiles?.has(p)?s:e==='css'?cssWalk(s,p,map):scripts.has(e)?jsWalk(s,p,map,audit):markup.has(e)?htmlWalk(e==='php'?phpKeys(s,new Map([...map].filter(([k])=>symbols.get(k)?.has('json'))),phpBindings,msg=>{if(audit)block('json',p+': '+msg);}):s,p,map,false,audit):e==='json'&&jsonFiles.has(p.replaceAll('\\','/'))?json(s,map):s);}return out;}
   const trial=transform(provisional,true),residual=new Map();
-  for(const [p,s] of trial){let parts=[s];if(scripts.has(ext(p))){parts=[];walk(parseJS(s),n=>{if(literal(n))parts.push(n.value);if(n.type==='TemplateElement')parts.push(n.value.cooked??n.value.raw);if(n.type==='Identifier'&&!options.assumeClosedWorld)parts.push(n.name);if(n.type==='Property'&&!n.computed&&n.key.type==='Identifier')parts.push(n.key.name);if(n.type==='MemberExpression'&&!n.computed&&n.property.type==='Identifier')parts.push(n.property.name);if(n.type==='Literal'&&n.regex)parts.push(n.regex.pattern);});}else if(ext(p)==='css'){const a=postcss.parse(s,{map:false});a.walkComments(n=>n.remove());parts=[a.toString()];}else if(markup.has(ext(p)))parts=[s.replace(/<!--[\s\S]*?-->/g,'')];else if(ext(p)==='json'){try{JSON.parse(s);for(const m of s.matchAll(/"(?:[^"\\]|\\[\s\S])*"/g))parts.push(JSON.parse(m[0]));}catch{}}
+  for(const [p,s] of trial){let parts=[s];if(scripts.has(ext(p))){
+    parts=[];
+    const ast=parseJS(s),localDomNames=new Set(),analysis=options.analysis;
+    if(analysis?.flows.size===1&&analysis.flows.get(p.replaceAll('\\','/'))?.closed&&
+      [...symbols].some(([name,kinds])=>kinds.has('id')&&s.includes(name))){
+      try{
+        const {bindings,resolve}=require('./flow.cjs').lexical(ast);
+        for(const binding of bindings){
+          const call=binding.init,method=call?.callee;
+          if(binding.kind==='const'&&!binding.written&&!binding.ambiguous&&symbols.get(binding.token.name)?.has('id')&&
+            call?.type==='CallExpression'&&!call.optional&&method?.object?.type==='Identifier'&&method.object.name==='document'&&
+            !resolve(method.object)&&['getElementById','querySelector','querySelectorAll'].includes(member(method))&&literal(call.arguments[0])){
+            localDomNames.add(binding.token);
+            for(const ref of binding.refs)localDomNames.add(ref);
+          }
+        }
+      }catch{localDomNames.clear();}
+    }
+    walk(ast,n=>{if(literal(n))parts.push(n.value);if(n.type==='TemplateElement')parts.push(n.value.cooked??n.value.raw);if(n.type==='Identifier'&&!options.assumeClosedWorld&&!localDomNames.has(n))parts.push(n.name);if(n.type==='Property'&&!n.computed&&n.key.type==='Identifier')parts.push(n.key.name);if(n.type==='MemberExpression'&&!n.computed&&n.property.type==='Identifier')parts.push(n.property.name);if(n.type==='Literal'&&n.regex)parts.push(n.regex.pattern);});
+  }else if(ext(p)==='css'){const a=postcss.parse(s,{map:false});a.walkComments(n=>n.remove());parts=[a.toString()];}else if(markup.has(ext(p)))parts=[s.replace(/<!--[\s\S]*?-->/g,'')];else if(ext(p)==='json'){try{JSON.parse(s);for(const m of s.matchAll(/"(?:[^"\\]|\\[\s\S])*"/g))parts.push(JSON.parse(m[0]));}catch{}}
     const found=new Set(parts.flatMap(tokens));for(const n of fontNames)if(parts.some(x=>x.replace(/\s+/g,' ').toLowerCase().includes(n.replace(/\s+/g,' ').toLowerCase())))found.add(n);for(const n of attrKeys)if([...found].some(x=>x.toLowerCase()===n.toLowerCase()))found.add(n);for(const n of found)if(symbols.has(n)){if(!residual.has(n))residual.set(n,new Set());residual.get(n).add(p);}}
   const rewritten=new Set([...trial.values()].flatMap(tokens));const map=new Map(),skipped=[],skippedDetails=Object.create(null);
   for(const [n,k] of symbols){const why=[...(!rewritten.has(provisional.get(n))?['no recognized occurrence']:[]),...(protectedNames.has(n)?['public/reserved/ambiguous identifier']:[]),...(residual.has(n)?['unresolved occurrence']:[]),...[...k].flatMap(x=>[...(blocked.get(x)||[])])];if(why.length){skipped.push(n);skippedDetails[n]={kinds:[...k],reason:[...new Set(why)],files:[...(residual.get(n)||[])]};}else map.set(n,provisional.get(n));}

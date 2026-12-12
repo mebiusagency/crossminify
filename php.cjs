@@ -123,8 +123,8 @@ function privatePhpArrayKeys(source,assignment,references,keepNames){
   }
   return plans;
 }
-function obfuscatePhpLocals(source,keepNames){
-  if(!/\bfunction\b/i.test(source)||locationSensitivePHP(source))return {source,mappings:[]};
+function obfuscatePhpLocals(source,keepNames,templateBindings=new Set()){
+  if((!templateBindings.size&&!/\bfunction\b/i.test(source))||locationSensitivePHP(source))return {source,mappings:[]};
   let ast;
   try{ast=parsePHP(source);}catch{return {source,mappings:[]};}
   const changes=[],mappings=[];
@@ -136,19 +136,21 @@ function obfuscatePhpLocals(source,keepNames){
     'call_user_func_array','forward_static_call','forward_static_call_array']);
   const simpleName=n=>n?.kind==='variable'&&typeof n.name==='string'&&!n.curly?n.name:null;
   walkPHP(ast,scope=>{
-    if(!['function','method'].includes(scope.kind)||!scope.body?.children)return;
-    const parameters=new Set(scope.arguments.map(argument=>argument.name.name));
+    const template=scope.kind==='program'&&templateBindings.size>0;
+    const body=template?scope:scope.body;
+    if((!template&&!['function','method'].includes(scope.kind))||!body?.children)return;
+    const parameters=new Set((scope.arguments||[]).map(argument=>argument.name.name));
     const occurrences=new Map(),assignments=new Map(),ineligible=new Set();
     let opaque=false;
-    for(const statement of scope.body.children){
+    for(const statement of body.children){
       const expression=statement.kind==='expressionstatement'?statement.expression:statement;
       if(expression.kind==='assign'&&expression.operator==='='){
         const name=simpleName(expression.left);
-        if(name&&!assignments.has(name))assignments.set(name,{expression,end:statement.loc.end.offset});
+        if(name&&(!template||templateBindings.has(name))&&!assignments.has(name))assignments.set(name,{expression,end:statement.loc.end.offset});
       }
     }
     if(!assignments.size)return;
-    walkPHP(scope.body,(node,parent)=>{
+    walkPHP(body,(node,parent)=>{
       if(scopeKinds.has(node.kind)||opaqueKinds.has(node.kind))opaque=true;
       if(node.kind==='string'&&reflective.has(node.value.split('\\').at(-1).toLowerCase()))opaque=true;
       if(node.kind==='call'){
@@ -175,8 +177,8 @@ function obfuscatePhpLocals(source,keepNames){
       const refs=occurrences.get(name);
       if(!refs||refs.length<2||parameters.has(name)||implicit.has(name)||ineligible.has(name)||
         refs.filter(({start})=>start<assignment.end).length!==1)continue;
-      const location={binding:scope.name.name,bindingOffset:assignment.expression.left.loc.start.offset};
-      for(const plan of privatePhpArrayKeys(source,assignment.expression,refs,keepNames)){
+      const location={binding:template?name:scope.name.name,bindingOffset:assignment.expression.left.loc.start.offset};
+      for(const plan of template?[]:privatePhpArrayKeys(source,assignment.expression,refs,keepNames)){
         changes.push(...plan.changes);
         mappings.push({kind:'php-array-key',...location,original:plan.original,replacement:plan.replacement});
       }
@@ -185,7 +187,7 @@ function obfuscatePhpLocals(source,keepNames){
       do{next='m'+(counter++).toString(36);}while(occupied.has(next)||keepNames.has(next)||keepNames.has('$'+next));
       if(next.length>=name.length)continue;
       for(const {start,end} of refs)changes.push([start,end,'$'+next]);
-      mappings.push({kind:'php-local',...location,original:'$'+name,replacement:'$'+next});
+      mappings.push({kind:template?'php-template-local':'php-local',...location,original:'$'+name,replacement:'$'+next});
     }
   });
   if(!changes.length)return {source,mappings:[]};
@@ -252,17 +254,25 @@ function minifyPHP(source,onNote=()=>{}){
     // Preserve all comments, literal content, PHP delimiters, and emitted HTML.
     // In particular, do not remove line terminators after // or # comments.
     if(tokens.some(t=>['T_START_HEREDOC','T_END_HEREDOC'].includes(t.type)))return source;
-    const output=tokens.map((t,i)=>{
+    const operator=/[=+*%|^!~?:.<>&/-]/;
+    const compact=more=>tokens.map((t,i)=>{
       if(t.type!=='T_WHITESPACE')return t.value;
       const prev=tokens[i-1],next=tokens[i+1];
       if(!prev||!next)return t.value;
       if(prev.type==='T_COMMENT'&&/^(?:\/\/|#)/.test(prev.value))return t.value;
       const a=prev.value.slice(-1),b=next.value[0];
-      return /[;,()\[\]{}]/.test(a)||/[;,()\[\]{}]/.test(b)?'':' ';
+      if(/[;,()\[\]{}]/.test(a)||/[;,()\[\]{}]/.test(b))return '';
+      if(more&&(operator.test(a)!==operator.test(b)||a!=='$'&&b==='$'))return '';
+      return ' ';
     }).join('');
-    if(output.length>=source.length)return source;
-    if(significant(phpTokens(output))!==significant(tokens))throw Error('PHP token equivalence check failed');
-    parsePHP(output);return output;
+    const expected=significant(tokens);
+    for(const more of [true,false]){
+      const output=compact(more);
+      if(output.length>=source.length)continue;
+      if(significant(phpTokens(output))!==expected)continue;
+      parsePHP(output);return output;
+    }
+    return source;
   }catch(e){onNote('PHP instructions preserved: '+e.message);return source;}
 }
 module.exports={phpKeys,parsePHP,walkPHP,phpTokens,phpInstructionSpans,maskPhpInstructions,minifyPHP,locationSensitivePHP,

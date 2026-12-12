@@ -66,6 +66,9 @@ function renameAssets(text,paths,options={}){
   // Scalar consumers cannot resolve paths against the dictionary's own URL.
   const movableDictionaries=new Set(analysis?.dictionaryOptions?.privateNestedJsonKeys?
     analysis.dictionaryOptions.privateJsonFiles:[]);
+  for(const proof of analysis?.php.values()||[])for(const read of proof.assetReads||[]){
+    if(read.target&&path.extname(read.target)==='.json')movableDictionaries.add(read.target);
+  }
   const occupied=new Set(paths.flatMap(p=>{const parts=norm(p).toLowerCase().split('/');return parts.map((_,i)=>parts.slice(0,i+1).join('/'));}));
   const dirMap=new Map();let dirCount=0;const relocateDir=dir=>{if(dir==='.')return '.';if(dirMap.has(dir))return dirMap.get(dir);const parent=relocateDir(path.dirname(dir));let dest;do{dest=path.join(parent,'d'+(dirCount++).toString(36));}while(occupied.has(dest.toLowerCase()));occupied.add(dest.toLowerCase());dirMap.set(dir,dest);return dest;};
   const serverConfig=[...paths,...(options.excludedPaths||[])].some(p=>isServerConfig(p)&&!passiveServerConfig(p,text.get(p)));
@@ -91,7 +94,7 @@ function renameAssets(text,paths,options={}){
       !inferredEdges.some(edge=>edge.target===p&&edge.preserve!==false&&edge.familyDirectory!==dir));
     const permitted=automatic||layout==='compact'&&configuredFamilies.has(dir);
     if(!permitted||serverConfig||!dir.split('/').every(x=>/^[\w-]+$/.test(x))||!members.length||
-      members.some(p=>path.dirname(p)!==dir||!familyExt.has(path.extname(p).toLowerCase())||!/^[-\w.]+$/.test(path.basename(p))||
+      members.some(p=>path.dirname(p)!==dir||!(familyExt.has(path.extname(p).toLowerCase())||automatic&&path.extname(p)==='.json')||!/^[-\w.]+$/.test(path.basename(p))||
         familyOf.has(p)||keptPaths.has(p)||!automatic&&inferredProtected.has(p)||!enabledType(p))||
       (options.excludedPaths||[]).some(p=>norm(p)===dir||norm(p).startsWith(dir+'/'))){
       skip[dir+'/']='Directory family requires a complete private leaf directory without server configuration';continue;
@@ -302,6 +305,16 @@ function renameAssets(text,paths,options={}){
   }
   function html(s,p,map,audit){
     const changes=[],svg=/\.svg$/i.test(p),from=norm(p);
+    const reads=autoPhp(p)?.assetReads;
+    if(reads?.length){
+      const readEdits=require('./analysis.cjs').phpAssetEdits(p,reads,map);
+      const rewritten=new Set(readEdits.map(([start])=>start));
+      changes.push(...readEdits);
+      if(audit)for(const {target,targets,start} of reads)for(const file of targets||[target])if(map.has(file)){
+        if(rewritten.has(start))hits.set(file,(hits.get(file)||0)+1);
+        else blockMove(file,p+': PHP asset read requires a compatible destination');
+      }
+    }
     const movingSvg=audit&&svg&&layout!=='original'&&map.has(from);
     if(movingSvg&&/<(?:!doctype|\?xml-stylesheet)\b/i.test(s))blockMove(p,p+': SVG has an external processing context');
     scanMarkup(s,t=>{

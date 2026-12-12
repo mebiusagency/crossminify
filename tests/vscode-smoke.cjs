@@ -22,11 +22,15 @@ exports.run=async()=>{
     ['.htaccess','web.config','robots.txt','sitemap*.xml','manifest.json','*.webmanifest','.well-known/**']);
   const source='<!doctype html><html><body><div class="testPanel">Hello</div></body></html>';
   await fs.writeFile(path.join(root,'index.html'),source);await fs.writeFile(path.join(root,'style.css'),'.testPanel{color:red}');
+  await fs.writeFile(path.join(root,'robots.txt'),'User-agent: *\n');
+  await fs.writeFile(path.join(root,'.env'),'TEST_FIXTURE=1\n');
   const result=await vscode.commands.executeCommand('crossminify.projectMinify');assert(result,'Build command returned no result');
   const out=result.outputDirectory,report=result.reportPath;
   try{
     assert.equal(path.dirname(out),path.dirname(root));assert.equal(report,out+'.report.json');
-    const r=JSON.parse(await fs.readFile(report,'utf8'));assert(r.map.testPanel);assert.equal(r.summary.files,2);assert.equal(r.schemaVersion,1);
+    const r=JSON.parse(await fs.readFile(report,'utf8'));assert(r.map.testPanel);assert.equal(r.summary.files,3);assert.equal(r.schemaVersion,1);
+    assert.deepEqual(r.preserved,['robots.txt']);assert(r.excluded.includes('.env'));
+    assert.deepEqual(r.preservation,{source:'default',patterns:nativeSettings.inspect('exclusions.preserve').defaultValue});
     assert.equal(r.revision,require('../package.json').crossminifyRevision??null);
     assert((await fs.readFile(path.join(out,'index.html'),'utf8')).includes(r.map.testPanel));
     assert.equal(await fs.readFile(path.join(root,'index.html'),'utf8'),source);

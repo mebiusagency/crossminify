@@ -74,7 +74,9 @@ test('real build automatically rewrites proven groups, preserves derived names a
  for(const [p,s] of f)assert.equal(await fs.readFile(path.join(root,p),'utf8'),s);
  assert.deepEqual(await fs.readFile(path.join(out,'assets/aux/view.bin')),Buffer.from([1,2,3,4]));
  assert.deepEqual(JSON.parse(await fs.readFile(path.join(out,'translations/one.json'),'utf8')),{[r.map.pageTitle]:'First page',[r.map.headingLabel]:'Hello'});
- assert((await fs.readFile(path.join(out,'index.php'),'utf8')).includes('$dictionary[\''+r.map.headingLabel+'\']'));
+ const dictionary=r.scopedIdentifiers.find(item=>item.kind==='php-template-local'&&item.original==='$dictionary');
+ assert(dictionary,'The proven template dictionary binding is renamed independently of its keys');
+ assert((await fs.readFile(path.join(out,'index.php'),'utf8')).includes(dictionary.replacement+'[\''+r.map.headingLabel+'\']'));
 });
 test('opaque templates, external scripts and hidden mutations do not acquire a closed-world proof',()=>{
  for(const [kind,mutate] of [
@@ -197,6 +199,52 @@ test('bounded image ancestors scope PHP media preservation to actual receivers',
    const r=await build(root,out,require('../engines.cjs'),{...opts,cross:{...opts.cross,layout}});
    for(const file of [image,alternate,...companions])assert.equal(r.fileMap[file],undefined);
    assert.equal(Boolean(r.fileMap[logo]),!mutation,JSON.stringify(r.skippedFiles));
+ }
+});
+test('flat relocation synchronizes PHP reads with JavaScript and mixed markup',async t=>{
+ const php=`<?php $dictionary=json_decode(file_get_contents(__DIR__ . '/data/copy.json'), true); ?>
+ <!doctype html><title><?= $dictionary['title'] ?></title><img src="vectors/mark.svg">
+ <?php readfile(__DIR__ . '/vectors/mark.svg'); ?><script src="logic/entry.js"></script>`;
+ const files=new Map([['index.php',php],['logic/entry.js','fetch("/data/copy.json");'],
+   ['vectors/mark.svg','<svg xmlns="http://www.w3.org/2000/svg"></svg>'],['data/copy.json','{"title":"Gallery"}']]);
+ const {root,out}=await fixture(t,files,[]);
+ const report=await build(root,out,require('../engines.cjs'),opts);
+ for(const name of ['vectors/mark.svg','data/copy.json']){
+   assert.match(report.fileMap[name]||'',/^f[0-9a-z]+\.[a-z]+$/,JSON.stringify(report.skippedFiles));
+ }
+ const html=await fs.readFile(path.join(out,'index.php'),'utf8');
+ assert(html.includes(report.fileMap['vectors/mark.svg']));
+ assert(html.includes(report.fileMap['data/copy.json']));
+ if(process.env.REQUIRE_PHP==='1'){
+   const run=file=>require('node:child_process').execFileSync('php',[file],{encoding:'utf8'});
+   assert(run(path.join(out,'index.php')).includes('<title>Gallery</title>'));
+ }
+});
+test('a DOM identifier and its same-spelled const binding are distinct',async t=>{
+ const html='<!doctype html><div id="detailPanel"></div><script src="logic/entry.js"></script>';
+ const lookup='const detailPanel=document.getElementById("detailPanel");detailPanel.textContent="Found";';
+ for(const opaque of [false,true]){
+   const js=lookup+(opaque?'window[location.hash.slice(1)];':'');
+   const {root,out}=await fixture(t,new Map([['index.html',html],['logic/entry.js',js]]),[]);
+   const report=await build(root,out,require('../engines.cjs'),opts);
+   assert.equal(Boolean(report.map.detailPanel),!opaque,JSON.stringify(report.skippedDetails));
+ }
+});
+test('flat relocation keeps a bounded PHP dictionary family and JavaScript consumer in sync',async t=>{
+ const php=`<?php
+ $route=parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH);
+ $locale=match($route){'/second'=>'two',default=>'one'};
+ $dictionary=json_decode(file_get_contents(__DIR__ . "/data/copy/$locale.json"), true);
+ ?><!doctype html><title><?= $dictionary['title'] ?></title><script src="logic/entry.js"></script>`;
+ const files=new Map([['index.php',php],['logic/entry.js','fetch("/data/copy/one.json");'],
+   ['data/copy/one.json','{"title":"Gallery"}'],['data/copy/two.json','{"title":"Studio"}']]);
+ const {root,out}=await fixture(t,files,[]);
+ const r=await build(root,out,require('../engines.cjs'),opts);
+ assert.equal(r.fileMap['data/copy/one.json'],'one.json',JSON.stringify(r.skippedFiles));
+ assert.equal(r.fileMap['data/copy/two.json'],'two.json');
+ if(process.env.REQUIRE_PHP==='1')for(const [uri,title] of [['/','Gallery'],['/second','Studio']]){
+   const run=file=>require('node:child_process').execFileSync('php',[file],{encoding:'utf8',env:{...process.env,REQUEST_URI:uri}});
+   assert(run(path.join(out,'index.php')).includes(`<title>${title}</title>`));
  }
 });
 test('multiple media consumers relocate distinct companions atomically and preserve explicitly kept groups',async t=>{

@@ -3,7 +3,7 @@ const fs=require('node:fs/promises'), path=require('node:path');
 const {rename,parseJS}=require('./rename.cjs'),{preserveMatcher,preserveDefaults}=require('./settings.cjs');
 const {renameAssets,normalizeBinaryExtensions,isServerConfig,passiveServerConfig}=require('./assets.cjs');
 const {scanMarkup,edits}=require('./markup.cjs');
-const {analyzeProject}=require('./analysis.cjs');
+const {analyzeProject,phpAssetEdits}=require('./analysis.cjs');
 const {privateObjectKeys}=require('./flow.cjs');
 const {phpKeys,minifyPHP,phpInstructionSpans,maskPhpInstructions,locationSensitivePHP,obfuscatePhpLocals,obfuscatePhpPrivateMethods,withPhpAnalysis}=require('./php.cjs'),{minifyJSON}=require('./json.cjs'),{minifyCss,whitespaceSelectors,changesWhitespace}=require('./css-fidelity.cjs'),{minifySVG}=require('./svg.cjs');
 const postcss=require('postcss'), valueParser=require('postcss-value-parser');
@@ -205,7 +205,10 @@ function rewriteScopedIdentifiers(files,cross,globalMap){
       if(changes.length)files.set(file,edits(source,changes));
     }
     if(/\.php$/i.test(file)){
-      const transforms=isolatedPhp?[obfuscatePhpLocals,obfuscatePhpPrivateMethods]:[obfuscatePhpLocals];
+      const proof=cross.analysis.php.get(file.replaceAll('\\','/'));
+      const templateBindings=new Set(isolatedPhp&&proof?.pathSafe&&!proof.partials.size?proof.variables.map(variable=>variable.name):[]);
+      const locals=(content,names)=>obfuscatePhpLocals(content,names,templateBindings);
+      const transforms=isolatedPhp?[locals,obfuscatePhpPrivateMethods]:[locals];
       for(const transform of transforms){
         const result=transform(files.get(file),keepNames);
         if(result.mappings.length){
@@ -313,7 +316,8 @@ async function buildProject(root,out,engines,settings,log=()=>{},progress=()=>{}
   const phpKeyMap=new Map([...r.map].filter(([key])=>(cross.privateJsonKeys||[]).includes(key)));
   for(const [p,s] of text){
     if(suffix(p)!=='.php')continue;
-    const expected=phpKeys(s,phpKeyMap,cross.privatePhpJsonBindings||[]),actual=r.files.get(p);
+    const relocated=edits(s,phpAssetEdits(p,analysis.php.get(p.replaceAll('\\','/'))?.assetReads,asset.map));
+    const expected=phpKeys(relocated,phpKeyMap,cross.privatePhpJsonBindings||[]),actual=r.files.get(p);
     if(expected!==actual&&JSON.stringify(phpBlocks(expected))!==JSON.stringify(phpBlocks(actual)))throw Error(`${p}: PHP block changed; build cancelled.`);
   }
   const scopedIdentifiers=cfg.enableIdentifiers===false||preservedText?[]:rewriteScopedIdentifiers(r.files,cross,r.map);

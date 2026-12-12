@@ -5,6 +5,13 @@ const {lexical}=require('../flow.cjs'),{analyzeProject}=require('../analysis.cjs
 const {minifySVG,pathTokens,compactPath,geometryTokens}=require('../svg.cjs');
 const {edits}=require('../markup.cjs');
 const settings=readSettings({get:(k,d)=>({'profile':'advanced','minification.svg':true,'obfuscation.fileRenaming':true,'obfuscation.fileRenamingScope':'referenced','obfuscation.layout':'flat'})[k]??d});
+test('SVG compacts exact integer path coordinates without rounding',()=>{
+  const source='M 10000 20000 L -30000 14.123456789 Z';
+  const output=compactPath(source);
+  assert(output.includes('1e4'));
+  assert(output.includes('14.123456789'));
+  assert.deepEqual(geometryTokens(pathTokens(output)),geometryTokens(pathTokens(source)));
+});
 async function fixture(t,files){const root=await fs.mkdtemp(path.join(os.tmpdir(),'crossminify-foundation-')),out=root+'-out';t.after(async()=>{await fs.rm(root,{recursive:true,force:true});await fs.rm(out,{recursive:true,force:true});});for(const [p,s] of files){const f=path.join(root,p);await fs.mkdir(path.dirname(f),{recursive:true});await fs.writeFile(f,s);}return{root,out};}
 test('source edits retain offsets, same-position ordering and overlap checks',()=>{
   assert.equal(edits('😀abc',[[4,5,'C'],[2,3,'A'],[2,2,'1'],[2,2,'2']]),'😀21AbC');
