@@ -1,6 +1,6 @@
 'use strict';
 const path=require('node:path').posix,postcss=require('postcss'),valueParser=require('postcss-value-parser');
-const {scanMarkup,edits,finitePhpOutput,finiteMarkupValue}=require('./markup.cjs'),{parseJS,walk}=require('./rename.cjs');
+const {scanMarkup,edits,finitePhpOutput,finiteMarkupValue}=require('./markup.cjs'),{parseJS,walk,syntaxIndex}=require('./script-mode.cjs');
 const {finiteStringPlan,finiteStringEdits,singleUseLocalStrings,preserveMatcher}=require('./static-paths.cjs');
 const norm=p=>p.replaceAll('\\','/');
 const isServerConfig=p=>/(?:^|\/)(?:\.htaccess|web\.config)$/i.test(norm(p));
@@ -218,7 +218,17 @@ function renameAssets(text,paths,options={}){
         }
       }
     }
-    const relocating=audit&&layout!=='original'&&map.has(norm(p))&&['.js','.mjs'].includes(path.extname(p).toLowerCase());const bindings=singleUseLocalStrings(ast,walk);let fetchAmbiguous=false,urlAmbiguous=false,requireAmbiguous=false;const parents=new Map();walk(ast,(n,parent)=>{parents.set(n,parent);if(n.type==='Identifier'&&n.name==='fetch'&&!(parent?.type==='CallExpression'&&parent.callee===n))fetchAmbiguous=true;if(n.type==='Identifier'&&n.name==='URL'&&!(parent?.type==='NewExpression'&&parent.callee===n))urlAmbiguous=true;if(n.type==='Identifier'&&n.name==='require'&&!(parent?.type==='CallExpression'&&parent.callee===n))requireAmbiguous=true;});const familyExpression=(n,proof)=>{
+    const relocating=audit&&layout!=='original'&&map.has(norm(p))&&['.js','.mjs'].includes(path.extname(p).toLowerCase());
+    const index=syntaxIndex(ast),{parents,nodes}=index,bindings=singleUseLocalStrings(ast,walk,index);
+    let fetchAmbiguous=false,urlAmbiguous=false,requireAmbiguous=false;
+    for(let i=0;i<nodes.length;i++){
+      const n=nodes[i],parent=index.ancestors[i];
+      if(n.type!=='Identifier')continue;
+      if(n.name==='fetch'&&!(parent?.type==='CallExpression'&&parent.callee===n))fetchAmbiguous=true;
+      if(n.name==='URL'&&!(parent?.type==='NewExpression'&&parent.callee===n))urlAmbiguous=true;
+      if(n.name==='require'&&!(parent?.type==='CallExpression'&&parent.callee===n))requireAmbiguous=true;
+    }
+    const familyExpression=(n,proof)=>{
       const expr=bindings.get(n)?.node||n;let prefix,suffix,node;
       if(expr?.type==='TemplateLiteral'&&expr.expressions.length===1){prefix=expr.quasis[0].value.cooked;suffix=expr.quasis[1].value.cooked;node=expr.quasis[0];}
       else if(expr?.type==='BinaryExpression'&&expr.operator==='+'&&expr.left?.type==='BinaryExpression'&&expr.left.operator==='+'&&literal(expr.left.left)&&literal(expr.right)){prefix=expr.left.left.value;suffix=expr.right.value;node=expr.left.left;}
@@ -241,7 +251,12 @@ function renameAssets(text,paths,options={}){
     // Root-relative URL values are independent of the script's directory.
     // Only direct, recognizable DOM lookups are eligible for these rewrites.
     // Other object properties and unknown branches retain the existing guards.
-    const documentAmbiguous=[...parents].some(([n,parent])=>n.type==='Identifier'&&n.name==='document'&&(!(parent?.type==='MemberExpression'&&parent.object===n)||['querySelector','getElementById'].includes(member(parent))&&!(parents.get(parent)?.type==='CallExpression'&&parents.get(parent).callee===parent)));
+    const documentAmbiguous=nodes.some((n,i)=>{
+      if(n.type!=='Identifier'||n.name!=='document')return false;
+      const parent=index.ancestors[i],call=parents.get(parent);
+      return !(parent?.type==='MemberExpression'&&parent.object===n)||
+        ['querySelector','getElementById'].includes(member(parent))&&!(call?.type==='CallExpression'&&call.callee===parent);
+    });
     const flow=analysis?.flows.get(norm(p));
     const currentScriptBases=new Map(),approvedCurrentScript=new Set();
     if(flow?.closed&&!serverConfig&&!urlAmbiguous&&!documentAmbiguous){
@@ -453,13 +468,13 @@ function renameAssets(text,paths,options={}){
   // Rebuild using only the accepted candidates. Unmoved dependencies are
   // rebased against their original paths by url(); the independent edge
   // verification below remains mandatory for partial relocation plans.
-  let output=transform(map,false),identifierEvidence;
+  let output=map.size===proposed.size?trial:transform(map,false),identifierEvidence;
   // Independently rescan the planned output using its virtual destination paths.
   // This verifies the actual supported edges, not just the requested mapping.
   if(map.size){
     const virtual=new Map([...output].map(([p,s])=>[map.get(norm(p))||norm(p),s]));
     const targets=paths.map(p=>map.get(norm(p))||norm(p));
-    const afterAnalysis=analysis?require('./analysis.cjs').analyzeProject(virtual,targets):undefined;
+    const afterAnalysis=analysis?require('./analysis.cjs').analyzeProject(virtual,targets,{verifyDestinations:true}):undefined;
     const rescanned=renameAssets(virtual,targets,{auditOnly:true,assetUrlAttributes:options.assetUrlAttributes||[],analysis:afterAnalysis,metadataEdges:options.metadataEdges});
     const after=new Set((rescanned.dependencies||[]).map(e=>JSON.stringify([e.from,e.target])));
     // The fallback still issues its original request. Check each rewritten
@@ -477,9 +492,14 @@ function renameAssets(text,paths,options={}){
       }
     }
     const missing=[...edges.values()].filter(e=>!after.has(JSON.stringify([map.get(e.from)||e.from,map.get(e.target)||e.target])));
-    const pairsAfter=derivedPairs(afterAnalysis);
-    for(const {source,target,consumer} of related)if(map.has(source)&&!pairsAfter.some(pair=>pair.source===map.get(source)&&
-      pair.target===map.get(target)&&pair.consumer===(map.get(consumer)||consumer)))missing.push({from:source,target});
+    // Verify the relations computed from the rewritten source and markup.
+    // Authorization came from the original observations, before editing.
+    const pairsAfter=new Set();
+    for(const [consumer,flow] of afterAnalysis?.flows||[])for(const {source,target} of flow.mediaRelations||[]){
+      pairsAfter.add(JSON.stringify([consumer,source,target]));
+    }
+    for(const {source,target,consumer} of related)if(map.has(source)&&
+      !pairsAfter.has(JSON.stringify([map.get(consumer)||consumer,map.get(source),map.get(target)])))missing.push({from:source,target});
     if(missing.length){for(const p of map.keys())skip[p]='Static reference verification rejected relocation';map.clear();output=new Map(text);notes.add('Relocation rolled back because recognized dependency edges were not preserved: '+missing.map(e=>e.from+' -> '+e.target).join('; '));}
     else if(afterAnalysis){
       for(const [file,source] of output){

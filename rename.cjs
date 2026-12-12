@@ -1,6 +1,6 @@
 'use strict';
 const postcss=require('postcss'),selector=require('postcss-selector-parser'),valueParser=require('postcss-value-parser');
-const {parseJS}=require('./script-mode.cjs');
+const {parseJS,walk}=require('./script-mode.cjs');
 const {scanMarkup,edits,finitePhpOutput,finiteMarkupValue}=require('./markup.cjs');
 const {finiteStringPlan,finiteStringEdits,singleUseLocalStrings,preserveMatcher}=require('./static-paths.cjs');
 const {phpKeys}=require('./php.cjs');
@@ -17,7 +17,6 @@ const propMethods=new Set(['setProperty','getPropertyValue','removeProperty','ge
 const attrMethods=new Set(['setAttribute','getAttribute','hasAttribute','removeAttribute','toggleAttribute']);
 const literal=n=>n?.type==='Literal'&&typeof n.value==='string';
 const member=n=>n?.type==='MemberExpression'?(n.computed?n.property.value:n.property.name):undefined;
-function walk(n,fn,parent=null){if(!n||typeof n!=='object')return;if(typeof n.type==='string')fn(n,parent);for(const v of Object.values(n)){if(Array.isArray(v))v.forEach(x=>walk(x,fn,n));else if(v&&typeof v==='object')walk(v,fn,n);}}
 const staticValue=s=>s!=null&&!/[<&%{}\\]/.test(s);
 function rename(files,options={}){
   const symbols=new Map(), blocked=new Map(), notes=new Set(), protectedNames=new Set(options.keepIdentifiers||[]);

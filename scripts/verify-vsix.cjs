@@ -17,9 +17,10 @@ const projectFiles=[
   'extension.vsixmanifest','[content_types].xml','extension/analysis.cjs','extension/assets.cjs',
   'extension/build.cjs','extension/changelog.md','extension/css-fidelity.cjs','extension/css-math.cjs',
   'extension/engines.cjs','extension/extension.cjs','extension/flow.cjs','extension/icon.png',
-  'extension/integrity.cjs','extension/json.cjs','extension/markup.cjs','extension/package.json',
+  'extension/integrity.cjs','extension/json.cjs','extension/markup.cjs','extension/media-effects.cjs',
+  'extension/package.json','extension/path-observations.cjs',
   'extension/php.cjs','extension/readme.md','extension/rename.cjs','extension/report.cjs',
-  'extension/script-mode.cjs','extension/settings.cjs','extension/static-paths.cjs','extension/svg.cjs',
+  'extension/script-mode.cjs','extension/settings.cjs','extension/static-paths.cjs','extension/storage-flow.cjs','extension/svg.cjs',
   'extension/third-party-notices.md'
 ];
 const distributionLicenses=['extension/license','extension/license.md','extension/license.txt'];

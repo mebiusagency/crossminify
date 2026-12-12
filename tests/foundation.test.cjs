@@ -17,6 +17,13 @@ test('SVG chooses a shorter attribute quote without changing the XML value',()=>
  const output=minifySVG(input);
  assert(output.includes(`data-title='Frame "large" &amp; small'`));
 });
+test('SVG compacts multiline paths and zero-axis relative lines without changing decimal geometry',()=>{
+ const d='M 2 3\r\nl 5 0\tl 0 -7 L .00000012 4e+003';
+ const source='<svg xmlns="http://www.w3.org/2000/svg"><path d="'+d+'"/></svg>';
+ const output=minifySVG(source,{paths:true});
+ assert.match(output,/h5v-7L12e-8 4e3/);
+ assert.deepEqual(geometryTokens(pathTokens(output.match(/\bd="([^"]+)"/)[1])),geometryTokens(pathTokens(d)));
+});
 async function fixture(t,files){const root=await fs.mkdtemp(path.join(os.tmpdir(),'crossminify-foundation-')),out=root+'-out';t.after(async()=>{await fs.rm(root,{recursive:true,force:true});await fs.rm(out,{recursive:true,force:true});});for(const [p,s] of files){const f=path.join(root,p);await fs.mkdir(path.dirname(f),{recursive:true});await fs.writeFile(f,s);}return{root,out};}
 test('source edits retain offsets, same-position ordering and overlap checks',()=>{
   assert.equal(edits('😀abc',[[4,5,'C'],[2,3,'A'],[2,2,'1'],[2,2,'2']]),'😀21AbC');
@@ -448,7 +455,8 @@ test('isolated program bindings and object keys preserve their observable values
   for(const [suffix,rename] of [['',true],[';setTimeout("record.longPrivateLabel",1);',false],[';window.record=record;',false]]){
     const source='const record={longPrivateLabel:"same value"}, privateCaption="Title", publicLabel="Label";'+
       'const privateHeading=document.querySelector("h1");'+
-      'document.title=privateCaption+record.longPrivateLabel+privateHeading.textContent;window.form={publicLabel}'+suffix+';';
+      'const privateLabels=new Map([["title",privateCaption]]);'+
+      'document.title=privateLabels.get("title")+record.longPrivateLabel+privateHeading.textContent;window.form={publicLabel}'+suffix+';';
     const {root,out}=await fixture(t,new Map([
       ['index.html','<!doctype html><script src="logic.js"></script>'],['logic.js',source]
     ]));
@@ -456,6 +464,7 @@ test('isolated program bindings and object keys preserve their observable values
     assert.equal(result.scopedIdentifiers.some(x=>x.kind==='js-property'&&x.original==='longPrivateLabel'),rename);
     assert.equal(result.scopedIdentifiers.some(x=>x.kind==='js-binding'&&x.original==='privateCaption'),!suffix.includes('setTimeout'));
     assert.equal(result.scopedIdentifiers.some(x=>x.kind==='js-binding'&&x.original==='privateHeading'),!suffix.includes('setTimeout'));
+    assert.equal(result.scopedIdentifiers.some(x=>x.kind==='js-binding'&&x.original==='privateLabels'),!suffix.includes('setTimeout'));
     assert(!result.scopedIdentifiers.some(x=>x.kind==='js-binding'&&x.original==='publicLabel'));
     const script=await fs.readFile(path.join(out,result.fileMap['logic.js']||'logic.js'),'utf8');
     const vm=require('node:vm');

@@ -14,7 +14,16 @@ function exactNumber(value){
     const zeros=whole.match(/0{3,}$/)?.[0].length;
     if(zeros)return m[1]+whole.slice(0,-zeros)+'e'+zeros;
   }
-  return m[1]+(fraction?whole+'.'+fraction:whole||'0')+(m[4]||'');
+  const plain=m[1]+(fraction?whole+'.'+fraction:whole||'0');
+  if(m[4]){
+    const exponent=m[4].replace(/^e\+?(-?)0*(?=\d)/i,'e$1');
+    return plain+exponent;
+  }
+  if(!whole&&fraction&&fraction.length<=24){
+    const scientific=m[1]+fraction.replace(/^0+/,'')+'e-'+fraction.length;
+    if(scientific.length<plain.length)return scientific;
+  }
+  return plain;
 }
 function pathTokens(source){
   if(typeof source!=='string'||source.length>2_000_000)return null;
@@ -52,11 +61,17 @@ function geometryTokens(tokens,shorten=false){
     if(command==='L'){
       if(shorten&&y!==undefined&&args[1]===y)result=['H',[args[0]]];
       else if(shorten&&x!==undefined&&args[0]===x)result=['V',[args[1]]];
-    }else if(!shorten&&command==='H'&&y!==undefined)result=['L',[args[0],y]];
+    }else if(shorten&&command==='l'&&args[1]==='0')result=['h',[args[0]]];
+    else if(shorten&&command==='l'&&args[0]==='0')result=['v',[args[1]]];
+    else if(!shorten&&command==='h')result=['l',[args[0],'0']];
+    else if(!shorten&&command==='v')result=['l',['0',args[0]]];
+    else if(!shorten&&command==='H'&&y!==undefined)result=['L',[args[0],y]];
     else if(!shorten&&command==='V'&&x!==undefined)result=['L',[x,args[0]]];
     if(type==='Z'){x=startX;y=startY;}
     else if(type==='H')x=absolute?args[0]:undefined;
     else if(type==='V')y=absolute?args[0]:undefined;
+    else if(command==='l'&&args[1]==='0')x=undefined;
+    else if(command==='l'&&args[0]==='0')y=undefined;
     else {
       x=absolute?args.at(-2):undefined;
       y=absolute?args.at(-1):undefined;
@@ -126,7 +141,10 @@ function minifySVG(source,{paths=false}={}){
     const original=source.slice(tag.start,tag.end),name=original.match(/^<([^\s/>]+)/)?.[1];if(!name)throw Error('Unsupported SVG element');
     const d=name==='path'&&tag.attrs.find(a=>a.rawName==='d'),proposal=d?proposals?.[index++]:null;
     const compact='<'+name+tag.attrs.map(a=>{
-      const value=a===d&&proposal?.old===a.value?proposal.next:a.value;
+      // XML normalizes literal line breaks and tabs in attributes before
+      // tokenizing path data. Character references retain their own values.
+      const pathValue=a===d&&proposal?a.value.replace(/\r\n|[\r\n\t]/g,' '):null;
+      const value=pathValue!==null&&proposal.old===pathValue?proposal.next:a.value;
       const alternative=a.quote==='"'?"'":'"';
       const escaped=a.quote==='"'?/&quot;|&#0*34;|&#x0*22;/g:/&apos;|&#0*39;|&#x0*27;/g;
       if(!value.includes(alternative)){

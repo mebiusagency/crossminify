@@ -1,7 +1,7 @@
 'use strict';
 // Bounded project analysis. Never execute source code. Every proof has a
 // finite domain, a recognized syntax and a specific consumer.
-const path=require('node:path').posix,{scanMarkup,edits}=require('./markup.cjs'),{analyzeScript}=require('./flow.cjs'),{parseJS}=require('./script-mode.cjs');
+const path=require('node:path').posix,{scanMarkup,edits}=require('./markup.cjs'),{analyzeScript}=require('./flow.cjs'),{parseJS,walk:visit}=require('./script-mode.cjs');
 const {jsonStructure}=require('./json.cjs'),{staticString}=require('./static-paths.cjs');
 const norm=p=>p.replaceAll('\\','/'),ext=p=>path.extname(p).toLowerCase();
 const max=64,strings=values=>values.length<=max&&values.every(v=>typeof v==='string'&&v.length<=16384)?{kind:'strings',values:[...new Set(values)]}:null;
@@ -267,7 +267,6 @@ function phpAssetEdits(file,reads,map){
   }
   return changes;
 }
-function visit(n,fn,parent=null){if(!n||typeof n!=='object')return;if(typeof n.type==='string')fn(n,parent);for(const v of Object.values(n)){if(Array.isArray(v))for(const x of v)visit(x,fn,n);else if(v&&typeof v==='object')visit(v,fn,n);}}
 const member=n=>n?.type==='MemberExpression'?(n.computed?n.property.value:n.property.name):undefined;
 function privateNestedDictionary(candidates,files,edges){
   const [first]=candidates,targets=new Set(first.files);
@@ -562,7 +561,7 @@ function analyzeProject(text,paths,options={}){
   // Each page gets its own DOM and media domain. A script may be shared by
   // pages in the same directory, but never by pages with incompatible URL bases.
   for(const [p,s] of files)if(isDocument(p)){
-    const ctx={tags:[],mediaSources:new Map(),imageAncestors:null,mediaPaths:new Set(),mediaComplete:true,scripts:[],moduleRoots:[],moduleMembers:new Set(),classicSync:[]};
+    const ctx={tags:[],mediaSources:new Map(),imageAncestors:null,domParents:null,mediaPaths:new Set(),mediaComplete:true,scripts:[],moduleRoots:[],moduleMembers:new Set(),classicSync:[]};
     documents.push(p);documentContexts.set(p,ctx);
     if(ext(p)==='.php'&&s.includes('<?')&&!php.get(p)?.pathSafe)closed=false;
     const documentMarkup=ext(p)!=='.php'?s:phpPictureProjection(s,php.get(p),files);
@@ -570,11 +569,14 @@ function analyzeProject(text,paths,options={}){
       // An HTML5 tree independently validates source positions, duplicate
       // attributes and inert template boundaries before granting flow proofs.
       try{const errors=[],doc=require('parse5').parse(documentMarkup,{sourceCodeLocationInfo:true,onParseError:e=>errors.push(e.code)});const locations=new Set(),imageAncestors=new Map();let unsafe=errors.some(e=>e!=='missing-doctype');
-        const sourceSets=new Map(),dynamicClasses=new Set(),stack=[doc];
+        const sourceSets=new Map(),dynamicClasses=new Set(),domParents=new Map(),stack=[doc];
         while(stack.length){
           const n=stack.pop(),start=n.sourceCodeLocation?.startTag?.startOffset;
           if(['template','frameset'].includes(n.tagName))unsafe=true;
-          if(n.tagName&&start!==undefined)locations.add(start);
+          if(n.tagName&&start!==undefined){
+            locations.add(start);
+            domParents.set(start,n.parentNode?.sourceCodeLocation?.startTag?.startOffset);
+          }
           if(n.tagName==='img'&&start!==undefined){
             const classes=new Set(),positions=[];let picture=false,unmodeledClass=false,complete=true;
             for(let parent=n.parentNode;parent?.tagName;parent=parent.parentNode){
@@ -618,6 +620,7 @@ function analyzeProject(text,paths,options={}){
         if(!unsafe){
           for(const data of imageAncestors.values())if(data.positions.some(start=>dynamicClasses.has(start)))data.unmodeledClass=true;
           ctx.imageAncestors=imageAncestors;
+          ctx.domParents=domParents;
         }
         if(unsafe&&ext(p)!=='.php'){closed=false;issues.push({file:p,kind:'html-tree-uncertainty'});}
       }catch{if(ext(p)!=='.php'){closed=false;issues.push({file:p,kind:'html-tree-fallback'});}}
@@ -655,6 +658,7 @@ function analyzeProject(text,paths,options={}){
       if(kind==='style')styles.push(body);
       if(kind==='script'&&body.trim()&&!t.attrs.some(a=>a.name==='src')&&!t.attrs.some(a=>a.name==='type'&&/^(?:application\/(?:ld\+)?json)$/i.test(a.value||'')))closed=false;
     });
+    if(ctx)ctx.documentTagCount=ctx.tags.length;
     if(mediaTags)ctx.mediaSources=new Map([...ctx.mediaSources].map(([media,sources])=>[
       mediaTags.get(media),sources?.map(start=>mediaTags.get(start))??null
     ]));
@@ -741,7 +745,19 @@ function analyzeProject(text,paths,options={}){
     const ctx=contexts.length===1?contexts[0][1]:null;
     const imageAncestors=ctx?.imageAncestors&&siblings.every(other=>isolatedModuleHelpers.has(other))?
       new Map(ctx.tags.filter(tag=>tag.name==='img'&&ctx.imageAncestors.has(tag.start)).map(tag=>[tag,ctx.imageAncestors.get(tag.start)])):null;
-    let f;try{f=analyzeScript(ast,p,{closed:closed&&compatible,document,tags:localTags,paths:all,mediaPaths,mediaComplete:contexts.every(([,d])=>d.mediaComplete),assetAttributes,scopeMedia,imageAncestors,otherText:siblings.filter(other=>!isolatedModuleHelpers.has(other)).map(other=>files.get(other)),safeImports:safeImports.get(p),importedStrings:importedStrings.get(p),classicStrings,derivedRelocation,mediaSources:derivedRelocation?contexts[0][1].mediaSources:null});}catch{issues.push({file:p,kind:'flow-analysis-fallback'});continue;}flows.set(p,f);edges.push(...f.edges);for(const target of f.protectedPaths)protectedPaths.add(target);
+    let f;
+    try{
+      f=analyzeScript(ast,p,{
+        closed:closed&&compatible,document,tags:localTags,paths:all,mediaPaths,
+        mediaComplete:contexts.every(([,d])=>d.mediaComplete),assetAttributes,scopeMedia,imageAncestors,
+        domParents:imageAncestors?ctx.domParents:null,documentTags:ctx?.tags.slice(0,ctx.documentTagCount),
+        otherText:siblings.filter(other=>!isolatedModuleHelpers.has(other)).map(other=>files.get(other)),
+        safeImports:safeImports.get(p),importedStrings:importedStrings.get(p),classicStrings,
+        derivedRelocation,verifyDestinations:options.verifyDestinations,mediaSources:derivedRelocation?ctx.mediaSources:null
+      });
+    }catch{issues.push({file:p,kind:'flow-analysis-fallback'});continue;}
+    flows.set(p,f);edges.push(...f.edges);
+    for(const target of f.protectedPaths)protectedPaths.add(target);
   }
   // Every script loaded by the pages must prove its references to media
   // paths before a pair can move, including consumers on another page.

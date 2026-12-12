@@ -4,7 +4,7 @@ const acorn=require('acorn');
 const analysisContext=new AsyncLocalStorage();
 
 async function withJavaScriptAnalysis(run){
-  const cache={module:new Map(),script:new Map()};
+  const cache={module:new Map(),script:new Map(),indices:new WeakMap()};
   try{return await analysisContext.run(cache,run);}
   finally{cache.module.clear();cache.script.clear();}
 }
@@ -30,10 +30,39 @@ function parseAs(source,sourceType){
 function parseJS(source){
   try{return parseAs(source,'module');}catch{return parseAs(source,'script');}
 }
+function syntaxIndex(ast){
+  const cache=analysisContext.getStore()?.indices;
+  const known=cache?.get(ast);
+  if(known)return known;
+  const nodes=[],ancestors=[];
+  function collect(node,parent){
+    if(typeof node?.type!=='string')return;
+    nodes.push(node);ancestors.push(parent);
+    for(const child of Object.values(node)){
+      if(Array.isArray(child))for(const item of child)collect(item,node);
+      else if(child&&typeof child==='object')collect(child,node);
+    }
+  }
+  collect(ast,null);
+  let parents;
+  const index={nodes,ancestors,get parents(){
+    if(!parents){
+      parents=new Map();
+      for(let i=0;i<nodes.length;i++)parents.set(nodes[i],ancestors[i]);
+    }
+    return parents;
+  }};
+  cache?.set(ast,index);
+  return index;
+}
+function walk(ast,visit){
+  const {nodes,ancestors}=syntaxIndex(ast);
+  for(let i=0;i<nodes.length;i++)visit(nodes[i],ancestors[i]);
+}
 // Use module semantics only when the file is explicitly an ES module or
 // cannot be parsed as a classic script but is valid module syntax.
 function requiresModule(source){
   try{parseAs(source,'script');return false;}
   catch{try{parseAs(source,'module');return true;}catch{return false;}}
 }
-module.exports={requiresModule,parseJS,withJavaScriptAnalysis};
+module.exports={requiresModule,parseJS,withJavaScriptAnalysis,syntaxIndex,walk};

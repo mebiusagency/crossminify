@@ -352,6 +352,67 @@ test('one private helper relocates companions for finite media arguments',async 
   assert.deepEqual(requests,companions.map(file=>origin+result.fileMap[file]));
  }
 });
+test('responsive paths stay consistent through private records, caches and callbacks',async t=>{
+ const images=['gallery/display-wide.png','gallery/display-tall.png'];
+ const bins=['gallery/payload/display-wide.bin','gallery/payload/display-tall.bin'];
+ const fallback='static/standby.svg';
+ const html='<!doctype html><picture><source media="(orientation: portrait)" data-srcset="'+images[1]+
+   '"><img src="'+fallback+'" data-src="'+images[0]+'"></picture><script src="logic/view.js"></script>';
+ const source=String.raw`const staged=new WeakMap();
+  const views=[...document.querySelectorAll('picture img')].map(element=>({element}));
+  function matches(record,element){
+    return record?.address===element.currentSrc;
+  }
+  async function loadPayload(element){
+    const address=element.currentSrc;
+    if(!address||matches(staged.get(element),element))return;
+    const record={address};
+    staged.set(element,record);
+    const link=new URL(address,document.baseURI);
+    link.pathname=link.pathname.replace(/\/([^/]+)\.(png)$/,'/payload/$1.bin');
+    const response=await fetch(link);
+    const data=await response.arrayBuffer();
+    Object.assign(record,{size:data.byteLength});
+    const visible=[];
+    for(const {element} of views)visible.push({element,record:staged.get(element)});
+    for(const item of visible){
+      const {element,record}=item;
+      if(matches(record,element))document.title=element.currentSrc.includes('-tall')?'Portrait':'Landscape';
+    }
+    if(typeof window.trackChoice==='function')trackChoice('display',{title: 'ready'});
+  }
+  for(const {element} of views){
+    element.addEventListener('load',()=>loadPayload(element));
+    element.parentElement.querySelectorAll('[data-srcset]').forEach(source=>source.srcset=source.dataset.srcset);
+    element.src=element.dataset.src;
+  }`;
+ for(const [suffix,move] of [['',true],[';window.externalCache=staged;',false],[
+   ';document.querySelector("picture img").getAttribute("src");',false
+ ],[';for(const {element} of views)console.log(element.currentSrc);',false]]){
+  const {root,out}=await fixture(t,new Map([['index.html',html],['logic/view.js',source+suffix],
+   [fallback,'<svg xmlns="http://www.w3.org/2000/svg"/>']]),[...images,...bins]);
+  const result=await build(root,out,require('../engines.cjs'),opts);
+  for(const file of [...images,...bins])assert.equal(Boolean(result.fileMap[file]),move,JSON.stringify(result.skippedFiles));
+  assert.equal(result.fileMap[fallback],undefined);
+  if(!move)continue;
+  const request=[],sourceElement={dataset:{srcset:result.fileMap[images[1]]}};
+  const origin='https://example.test/',node={parentElement:{querySelectorAll:()=>[sourceElement]},
+    dataset:{src:result.fileMap[images[0]]},addEventListener(_,callback){this.load=callback;}};
+  const script=await fs.readFile(path.join(out,result.fileMap['logic/view.js']||'logic/view.js'),'utf8');
+  const document={baseURI:origin,querySelectorAll:()=>[node]};
+  require('node:vm').runInNewContext(script,{URL,document,window:{},fetch(url){
+    request.push(url.href);
+    return Promise.resolve({arrayBuffer:()=>Promise.resolve(new ArrayBuffer(4))});
+  }});
+  for(const [i,title] of ['Landscape','Portrait'].entries()){
+    node.currentSrc=origin+result.fileMap[images[i]];
+    await node.load();
+    await node.load();
+    assert.equal(document.title,title);
+  }
+  assert.deepEqual(request,bins.map(file=>origin+result.fileMap[file]));
+ }
+});
 test('multiple media consumers relocate distinct companions atomically and preserve explicitly kept groups',async t=>{
  const images=['gallery/north-card.png','gallery/south-card.png'];
  const companions=['gallery/notes/north-card.bin','gallery/notes/south-card.bin'];

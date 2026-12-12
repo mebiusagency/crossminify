@@ -2,6 +2,9 @@
 
 ## 1.0.0 release candidate
 
+- Relocate responsive media and companions through verified DOM source selections, private function arguments, records and caches. Verify the resulting resource pairs independently of the original authorization.
+- Share the JavaScript syntax index across project analysis and rewriting. Reuse an audited export when its complete path plan is accepted.
+- Shorten additional private JavaScript bindings and compact multiline SVG path attributes and exact decimal spellings.
 - Relocate script-root dictionary URLs driven by navigation and coordinate their destinations with proven PHP readers.
 - Relocate companion files loaded through supported media events and private functions with finite media arguments. Verify source comparisons and literal filename predicates during relocation.
 - Shorten private JavaScript bindings for literal DOM lookups and select shorter SVG attribute quotes when the XML value remains exact.
