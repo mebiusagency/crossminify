@@ -5,7 +5,7 @@ const {renameAssets,normalizeBinaryExtensions}=require('./assets.cjs');
 const {scanMarkup,edits}=require('./markup.cjs');
 const {analyzeProject}=require('./analysis.cjs');
 const {privateObjectKeys}=require('./flow.cjs');
-const {phpKeys,minifyPHP,phpInstructionSpans,maskPhpInstructions,locationSensitivePHP,obfuscatePhpLocals,obfuscatePhpPrivateMethods,withPhpAnalysis}=require('./php.cjs'),{minifyJSON}=require('./json.cjs'),{minifyCss,whitespaceSelectors}=require('./css-fidelity.cjs'),{minifySVG}=require('./svg.cjs');
+const {phpKeys,minifyPHP,phpInstructionSpans,maskPhpInstructions,locationSensitivePHP,obfuscatePhpLocals,obfuscatePhpPrivateMethods,withPhpAnalysis}=require('./php.cjs'),{minifyJSON}=require('./json.cjs'),{minifyCss,whitespaceSelectors,changesWhitespace}=require('./css-fidelity.cjs'),{minifySVG}=require('./svg.cjs');
 const postcss=require('postcss'), valueParser=require('postcss-value-parser');
 const {snapshot,verifySnapshot,digest}=require('./integrity.cjs'),{summarizeFiles}=require('./report.cjs'),{requiresModule,withJavaScriptAnalysis}=require('./script-mode.cjs');
 function cssUrls(s){const out=[];const ast=postcss.parse(s,{map:false});const read=(value,isImport=false)=>{const v=valueParser(value);v.walk(n=>{if(n.type==='function'&&n.value.toLowerCase()==='url'){const a=n.nodes.filter(x=>x.type!=='space'&&x.type!=='comment');out.push(a.length===1?a[0].value:valueParser.stringify(a));return false;}});if(isImport){const n=v.nodes.find(x=>x.type!=='space'&&x.type!=='comment');if(n?.type==='string')out.push(n.value);}};ast.walkDecls(d=>read(d.value));ast.walkAtRules('import',n=>read(n.params,true));return new Set(out);}
@@ -38,11 +38,12 @@ function protectHtmlWhitespace(source,options,projectRules){
     for(const attribute of tag.attrs){
       if(attribute.name==='style'&&attribute.value&&(attribute.value.includes('<?')||whitespaceSelectors('x{'+attribute.value+'}').length))hasStyleAttribute=true;
       if(['class','id','style'].includes(attribute.name)&&attribute.value?.includes('<?'))dynamicTags.add(tag.name);
+      if(/^on/.test(attribute.name)&&attribute.value&&changesWhitespace(attribute.value))rules.push([]);
     }
     if(tag.dynamic)dynamicTags.add(tag.name);
   },(kind,body)=>{
     if(kind==='style')rules.push(...whitespaceSelectors(body));
-    if(kind==='script'&&/\bwhiteSpace(?:Collapse)?\b|\bwhite-space(?:-collapse)?\b/.test(body))rules.push([]);
+    if(kind==='script'&&changesWhitespace(body))rules.push([]);
   });
   if(!rules.length&&!hasStyleAttribute)return;
   const protectedTag=(tag,attributes)=>{
@@ -149,7 +150,7 @@ async function buildProject(root,out,engines,settings,log=()=>{},progress=()=>{}
   const whitespaceRules=[];
   if(opts.html.collapseWhitespace)for(const [p,s] of r.files){
     if(suffix(p)==='.css')whitespaceRules.push(...whitespaceSelectors(s));
-    if(/\.[mc]?js$/i.test(p)&&/\bwhiteSpace(?:Collapse)?\b|\bwhite-space(?:-collapse)?\b/.test(s))whitespaceRules.push([]);
+    if(/\.[mc]?js$/i.test(p)&&changesWhitespace(s))whitespaceRules.push([]);
   }
   if(files.some(f=>['.gz','.br'].includes(f.e)))notes.push('Precompressed resources detected. Verify Content-Encoding on the production server.');
   if(!cfg.allowTopLevelMangle)notes.push('CrossMinify disables top-level/property mangling for classic scripts by default to protect cross-file globals.');

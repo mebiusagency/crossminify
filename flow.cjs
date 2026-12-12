@@ -355,12 +355,13 @@ function analyzeScript(ast,file,context){
         pairs.push({source,target});
       }
     }
-    if(!context.derivedRelocation||mediaTargets.size!==1||pairs.length!==1||urlSinks.length)return {targets,init,pairs:[]};
+    if(!context.derivedRelocation||!pairs.length||urlSinks.length)return {targets,init,pairs:[]};
     const read=init.arguments[0],fetchCall=parents.get(n);
     const receiver=resolve(read.object);
     const media=value(read.object);
     const source=media?.kind==='dom'&&media.tags.length===1&&targetsFor([tagAttr(media.tags[0],'src')||'']);
-    const canRelocate=source?.length===1&&source[0]===pairs[0].source&&
+    const pair=source?.length===1&&pairs.find(candidate=>candidate.source===source[0]);
+    const canRelocate=pair&&
       read.type==='MemberExpression'&&!read.computed&&member(read)==='currentSrc'&&receiver&&
       receiver.refs.every(ref=>parents.get(ref)===read||member(parents.get(ref))==='addEventListener')&&
       b.refs.length===3&&fetchCall.arguments.length===1&&parents.get(fetchCall)?.type==='ExpressionStatement'&&
@@ -377,9 +378,9 @@ function analyzeScript(ast,file,context){
       });
     if(!canRelocate)return {targets,init,pairs:[]};
     const replacement=rule.node.right.arguments[1];
-    return {targets,init,pairs:pairs.map(pair=>({...pair,flatReplacement:rule.dir?{
+    return {targets:[pair.source,pair.target],init,pairs:[{...pair,flatReplacement:rule.dir?{
       start:replacement.start,end:replacement.end,value:'/$1.'+rule.ext
-    }:null}))};
+    }:null}]};
   }
   // A dataset URL can move when every read of its named attribute is an
   // identity transfer to the same DOM receiver and no path spelling escapes.

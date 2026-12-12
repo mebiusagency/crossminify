@@ -143,4 +143,42 @@ function whitespaceSelectors(source){
     return [...rules.values()];
   }catch{return [[]];}
 }
-module.exports={colorSafeOptions,colorSignature,minifyCss,whitespaceSelectors};
+function changesWhitespace(source){
+  if(/\bwhiteSpace(?:Collapse)?\b|\bwhite-space(?:-collapse)?\b/.test(source))return true;
+  if(!/[.\[]/.test(source))return false;
+  const {parseJS}=require('./script-mode.cjs'),{staticString}=require('./static-paths.cjs');
+  const property=node=>node?.type==='MemberExpression'?(node.computed?staticString(node.property):node.property.name):undefined;
+  const changesCssText=node=>{
+    const value=staticString(node);
+    return value===undefined||whitespaceSelectors('x{'+value+'}').length>0;
+  };
+  const significantProperty=name=>name===undefined||/^(?:whiteSpace(?:Collapse)?|white-space(?:-collapse)?|all)$/i.test(name);
+  let ast;
+  try{ast=parseJS(source);}catch{return /\b(?:style|cssText|setProperty)\b|\\/.test(source);}
+  const pending=[[ast,null]];
+  while(pending.length){
+    const [node,parent]=pending.pop();
+    if(node.type==='MemberExpression'&&property(node)==='style'&&
+      !(parent?.type==='MemberExpression'&&parent.object===node))return true;
+    if(node.type==='AssignmentExpression'&&property(node.left?.object)==='style'){
+      const name=property(node.left);
+      if(name==='cssText'?changesCssText(node.right):significantProperty(name))return true;
+    }
+    if(node.type==='CallExpression'){
+      const name=property(node.callee);
+      if(name==='setProperty'&&property(node.callee.object)==='style'&&significantProperty(staticString(node.arguments[0])))return true;
+      if(name==='setAttribute'&&staticString(node.arguments[0])?.toLowerCase()==='style'&&changesCssText(node.arguments[1]))return true;
+      if(name==='insertRule'||name==='replaceSync'){
+        const rule=staticString(node.arguments[0]);
+        if(rule===undefined||whitespaceSelectors(rule).length)return true;
+      }
+    }
+    for(const child of Object.values(node)){
+      if(Array.isArray(child)){
+        for(const entry of child)if(entry?.type)pending.push([entry,node]);
+      }else if(child?.type)pending.push([child,node]);
+    }
+  }
+  return false;
+}
+module.exports={colorSafeOptions,colorSignature,minifyCss,whitespaceSelectors,changesWhitespace};

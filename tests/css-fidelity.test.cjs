@@ -115,6 +115,38 @@ test('HTML optimization preserves inherited CSS whitespace in external and embed
     }finally{await browser.close();}
   }
 });
+test('HTML optimization preserves whitespace set with a computed CSSOM property',async t=>{
+  const {changesWhitespace}=require('../css-fidelity.cjs');
+  assert(changesWhitespace('element.style.setProperty("white"+"-space", "pre");'));
+  assert(changesWhitespace('element.style.setProperty(propertyName, "pre");'));
+  assert(changesWhitespace('sheet.insertRule(".sample{white"+"-space:pre}");'));
+  assert(!changesWhitespace('element.style.setProperty("opacity", ".2");'));
+  assert(!changesWhitespace('element.style["opacity"]=".2";'));
+  const root=await mkdtemp(path.join(os.tmpdir(),'crossminify-cssom-')),out=root+'-out';
+  t.after(async()=>{await rm(root,{recursive:true,force:true});await rm(out,{recursive:true,force:true});});
+  const html='<!doctype html><p id="sample">A  B\nC</p>'+
+    '<script>document.getElementById("sample").style["white"+"Space"]="pre";</script>';
+  await writeFile(path.join(root,'index.html'),html);
+  await build(root,out,engines,config('advanced'));
+  const result=await readFile(path.join(out,'index.html'),'utf8');
+  assert(result.includes('A  B\nC'));
+  if(process.env.REQUIRE_BROWSER==='1'){
+    const browser=await require('playwright').chromium.launch();
+    try{
+      const snapshots=[];
+      for(const source of [html,result]){
+        const page=await browser.newPage({viewport:{width:320,height:180}});
+        try{
+          await page.setContent(source);
+          const sample=page.getByText('A B C');
+          snapshots.push([await sample.evaluate(node=>getComputedStyle(node).whiteSpace),await page.screenshot()]);
+        }finally{await page.close();}
+      }
+      assert.equal(snapshots[0][0],'pre');
+      assert.deepEqual(snapshots[0],snapshots[1]);
+    }finally{await browser.close();}
+  }
+});
 test('Chromium exact computed colors and rendered pixels match across viewport sizes', {skip:process.env.REQUIRE_BROWSER!=='1'},async()=>{
   const {chromium}=require('playwright');const browser=await chromium.launch();
   try{

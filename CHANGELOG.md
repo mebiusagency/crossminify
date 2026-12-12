@@ -32,6 +32,8 @@
 - Account for the requesting page when proving relative links and images in static PHP partials.
 - Resolve bounded fetch URLs from immutable constants in earlier parser-ordered classic scripts when every consuming page agrees.
 - Index JavaScript binding and observable name lookups to reduce repeated flow analysis work.
+- Preserve significant HTML whitespace when the analyzer detects computed CSSOM writes that can change its rendering.
+- Relocate a proven media companion when the page also has unrelated images.
 
 - Isolate lexical cross-script checks to scripts sharing a document context; retain conservative handling of shared scripts and ambiguous markup. Update the SVG export regression to assert the exact new path spelling and equivalent path tokens.
 

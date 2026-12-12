@@ -95,15 +95,18 @@ test('a statically proven media companion keeps its relative location and shared
    ['flat','metadata/','',true],['compact','metadata/','console.log(preview.currentSrc);',false]
  ]){
    const source='imagery/preview-card.png',target='imagery/'+child+'preview-card.bin';
-   const html='<!doctype html><html><body><img id="preview" src="'+source+'?size=2"><script src="logic/entry.js"></script></body></html>';
+   const unrelated='imagery/other-card.png';
+   const html='<!doctype html><html><body><img id="preview" src="'+source+'?size=2"><img src="'+unrelated+'">'+
+    '<script src="logic/entry.js"></script></body></html>';
    const script='const preview=document.getElementById("preview");'+
      'preview.addEventListener("load",()=>{const address=new URL(preview.currentSrc,document.baseURI);'+
      'address.pathname=address.pathname.replace(/\\/([^/]+)\\.(png)$/,"/'+child+'$1.bin");fetch(address);});'+extra;
-   const {root,out}=await fixture(t,new Map([['index.html',html],['logic/entry.js',script]]),[source,target]);
+   const {root,out}=await fixture(t,new Map([['index.html',html],['logic/entry.js',script]]),[source,target,unrelated]);
    const report=await build(root,out,require('../engines.cjs'),{...opts,cross:{...opts.cross,layout,enableIdentifiers:false}});
    assert.equal(Boolean(report.fileMap[source]),move,JSON.stringify(report.skippedFiles));
    assert.equal(Boolean(report.fileMap[target]),move,JSON.stringify(report.skippedFiles));
    if(!move)continue;
+   assert(report.fileMap[unrelated]);
    const markup=await fs.readFile(path.join(out,'index.html'),'utf8');
    assert(markup.includes(report.fileMap[source]+'?size=2'));
    const output=await fs.readFile(path.join(out,report.fileMap['logic/entry.js']||'logic/entry.js'),'utf8');
