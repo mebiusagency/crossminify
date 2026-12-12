@@ -13,17 +13,9 @@ const extension=require('../package.json');
 const dependencies=new Map(Object.entries(packages)
   .filter(([name,pkg])=>name.startsWith('node_modules/')&&!pkg.dev)
   .map(([name,pkg])=>['extension/'+name,pkg]));
-const projectFiles=[
-  'extension.vsixmanifest','[content_types].xml','extension/analysis.cjs','extension/assets.cjs',
-  'extension/build.cjs','extension/changelog.md','extension/css-fidelity.cjs','extension/css-math.cjs',
-  'extension/engines.cjs','extension/extension.cjs','extension/flow.cjs','extension/icon.png',
-  'extension/integrity.cjs','extension/json.cjs','extension/markup.cjs','extension/media-effects.cjs',
-  'extension/package.json','extension/path-observations.cjs',
-  'extension/php.cjs','extension/readme.md','extension/rename.cjs','extension/report.cjs',
-  'extension/script-mode.cjs','extension/settings.cjs','extension/static-paths.cjs','extension/storage-flow.cjs','extension/svg.cjs',
-  'extension/third-party-notices.md'
-];
-const distributionLicenses=['extension/license','extension/license.md','extension/license.txt'];
+const {extensionFiles,licenseFiles}=require('./vsix-files.cjs');
+const projectFiles=['extension.vsixmanifest','[content_types].xml',...extensionFiles.map(name=>'extension/'+name)];
+const distributionLicenses=licenseFiles.map(name=>'extension/'+name);
 const allowed=new Set([...projectFiles,...distributionLicenses]);
 const required=new Set(projectFiles);
 const licenseText=text=>text.replace(/\r\n/g,'\n');
