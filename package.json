@@ -1,7 +1,7 @@
 {
   "name": "crossminify",
   "displayName": "CrossMinify",
-  "description": "Minify and mangle website projects in VS Code. Rename or move files with automatic reference updates.",
+  "description": "Project-wide minification and cross-file mangling for VS Code, with dependency-aware file renaming and directory restructuring.",
   "version": "1.0.0",
   "publisher": "mebiusagency",
   "engines": {
