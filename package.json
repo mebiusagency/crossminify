@@ -1,7 +1,7 @@
 {
   "name": "crossminify",
   "displayName": "CrossMinify",
-  "description": "Minify HTML, CSS, JavaScript, and PHP across your VS Code project. Mangle private identifiers and rename or move files with automatic reference updates.",
+  "description": "Minify HTML, CSS, JavaScript, and PHP across your VS Code project. Mangle identifiers and rename or move files with automatic reference updates.",
   "version": "1.0.0",
   "publisher": "mebiusagency",
   "engines": {
