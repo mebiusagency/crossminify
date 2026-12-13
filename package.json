@@ -42,16 +42,11 @@
               "advanced"
             ],
             "enumDescriptions": [
-              "Keep HTML comments and optional quotes. Use the standard CSS and JavaScript settings.",
-              "Collapse safe HTML whitespace and remove ordinary comments. Use the standard CSS and JavaScript settings.",
-              "Also allow optional HTML quote removal, compatible CSS rule merges and three JavaScript passes. Test the export."
+              "Keep HTML comments and optional quotes. Use standard CSS and JavaScript compression.",
+              "Also collapse safe HTML whitespace and remove ordinary comments. Use standard CSS and JavaScript compression.",
+              "Also remove optional HTML quotes, allow compatible CSS rules to merge, and use three JavaScript passes."
             ],
-            "markdownDescription": "Choose how much CrossMinify compresses your code. **Balanced** is recommended.\n\nLanguage options inherit this choice when set to **Follow global profile**. Explicit language choices and advanced engine settings can override it.\n\n`#crossminify.obfuscation.identifiers#` and `#crossminify.obfuscation.fileRenaming#` are separate controls. Each build creates a new export folder and verifies the source files.",
-            "enumItemLabels": [
-              "Conservative",
-              "Balanced",
-              "Aggressive"
-            ]
+            "markdownDescription": "Choose how much CrossMinify compresses your code. Start with `balanced`.\n\nLanguage settings set to `profile` inherit this choice. Specific language choices override it. JSON engine options under **Advanced** take precedence.\n\nTest your export with any profile. `#crossminify.obfuscation.identifiers#` and `#crossminify.obfuscation.fileRenaming#` have separate controls."
           }
         }
       },
@@ -63,37 +58,37 @@
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Make exported HTML smaller by removing unnecessary spaces and markup.\n\nCrossMinify preserves recognized cases such as preformatted text. Use `#crossminify.obfuscation.identifiers#` to control names such as CSS classes."
+            "markdownDescription": "Reduce HTML size by removing unnecessary spaces and shortening markup.\n\n`<p title = \"Ready\">Text</p>` → `<p title=\"Ready\">Text</p>`\n\nRecognized spacing in preformatted text is kept. `#crossminify.obfuscation.identifiers#` controls names such as CSS classes."
           },
           "crossminify.minification.php": {
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Make supported PHP files smaller in the export.\n\n**Before:** `<?php echo \"A  B\" ; ?>`  \n**After:** `<?php echo\"A  B\";?>`\n\nCrossMinify compacts supported PHP instructions and HTML in complete PHP pages. String contents stay intact. Code that depends on its original location is preserved."
+            "markdownDescription": "Remove unnecessary spacing in supported PHP code. Complete PHP pages can also have their HTML minified.\n\n`<?php echo \"A  B\" ; ?>` → `<?php echo\"A  B\";?>`\n\nString contents stay intact. Code that depends on its original location is preserved."
           },
           "crossminify.minification.css": {
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Make CSS smaller while preserving recognized colors and resource URLs.\n\n**Before:** `h1 { color: red; }`  \n**After:** `h1{color:red}`\n\nApplies to CSS files and to CSS inside HTML or PHP when the containing page is minified. See `#crossminify.css.optimization#`."
+            "markdownDescription": "Remove unnecessary CSS syntax and spaces while preserving colors.\n\n`h1 { color: red; }` → `h1{color:red}`\n\nApplies to CSS files and embedded styles in minified HTML or PHP pages. See `#crossminify.css.optimization#`."
           },
           "crossminify.minification.javascript": {
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Make JavaScript smaller in the export.\n\nApplies to scripts and, in minified pages, to embedded scripts and supported event handlers. This also enables `#crossminify.javascript.compileConstants#`.\n\nUse `#crossminify.javascript.renameLocalVariables#` for names inside a script and `#crossminify.obfuscation.identifiers#` for names shared across files."
+            "markdownDescription": "Reduce JavaScript size by shortening syntax and simplifying equivalent expressions.\n\n`window.showNotice ( \"Ready\" ) ;` → `window.showNotice(\"Ready\");`\n\nApplies to scripts, and to embedded scripts and supported event handlers in minified pages. Use `#crossminify.javascript.renameLocalVariables#` to shorten local names."
           },
           "crossminify.minification.json": {
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Remove unnecessary whitespace from valid JSON.\n\n**Before:** `{ \"name\" : \"A  B\", \"count\" : 9007199254740993 }`  \n**After:** `{\"name\":\"A  B\",\"count\":9007199254740993}`\n\nString contents, number precision and key order stay intact. Invalid JSON is preserved and reported."
+            "markdownDescription": "Remove unnecessary whitespace from valid JSON.\n\n`{ \"qty\" : 2 }` → `{\"qty\":2}`\n\nString contents, exact numbers and key order stay intact. Invalid JSON is preserved and reported."
           },
           "crossminify.minification.svg": {
             "type": "boolean",
             "default": false,
             "scope": "resource",
-            "markdownDescription": "Make standalone SVG files smaller without changing geometry or colors.\n\n**Before:** `d=\"M 0 0 L 12 0 L 12 8 Z\"`  \n**After:** `d=\"M0 0H12V8Z\"`\n\nWhen safe, CrossMinify can use shorter commands such as `H` for horizontal lines and `V` for vertical lines. It preserves exact coordinates and keeps observable paths intact."
+            "markdownDescription": "Reduce standalone SVG size while keeping geometry and colors.\n\n`d=\"M 0 0 L 12 0 L 12 8 Z\"` → `d=\"M0 0H12V8Z\"`\n\nHere `H` and `V` draw the same horizontal and vertical lines with fewer coordinates. Paths are kept intact when other code may read their data."
           }
         }
       },
@@ -111,16 +106,11 @@
             "default": "profile",
             "scope": "resource",
             "enumDescriptions": [
-              "Use the global profile. A specific choice replaces it for this setting.",
-              "Optimize individual declarations.",
-              "Also allow compatible rules to merge. Test the resulting styles."
+              "Follow the global optimization profile.",
+              "Optimize individual CSS declarations.",
+              "Also allow compatible rules to merge. Check the exported styles."
             ],
-            "markdownDescription": "Choose how much CrossMinify optimizes CSS.\n\n**Advanced** can merge compatible rules. Test the exported styles after choosing it. **Follow global profile** uses `#crossminify.profile#`.",
-            "enumItemLabels": [
-              "Follow global profile",
-              "Standard",
-              "Advanced"
-            ]
+            "markdownDescription": "Choose how much CrossMinify simplifies CSS. Use `#crossminify.profile#` with `profile`."
           }
         }
       },
@@ -138,28 +128,23 @@
             "default": "profile",
             "scope": "resource",
             "enumDescriptions": [
-              "Use the global profile. A specific choice replaces it for this setting.",
-              "Use one compression pass.",
-              "Use three passes and additional variable optimization."
+              "Follow the global optimization profile.",
+              "Run one compression pass.",
+              "Run three compression passes and optimize variables further. This can take longer."
             ],
-            "markdownDescription": "Choose how much CrossMinify compresses JavaScript.\n\n**Thorough** uses three passes with extra variable optimization and may take longer. **Follow global profile** uses `#crossminify.profile#`.",
-            "enumItemLabels": [
-              "Follow global profile",
-              "Standard",
-              "Thorough"
-            ]
+            "markdownDescription": "Choose how thoroughly CrossMinify compresses JavaScript. Use `#crossminify.profile#` with `profile`."
           },
           "crossminify.javascript.renameLocalVariables": {
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Shorten local JavaScript names, such as a function parameter.\n\n**Before:** `numberOfItems`  \n**After:** `n`\n\nApplies with `#crossminify.minification.javascript#`. Use `#crossminify.obfuscation.identifiers#` for private names shared by scripts or referenced from markup."
+            "markdownDescription": "Shorten names inside JavaScript functions, such as parameters and local variables.\n\n`function(numberOfItems)` → `function(n)`\n\nRequires `#crossminify.minification.javascript#`. Use `#crossminify.obfuscation.identifiers#` for names shared across files."
           },
           "crossminify.javascript.removeConsole": {
             "type": "boolean",
             "default": false,
             "scope": "resource",
-            "markdownDescription": "Remove JavaScript console calls from the export.\n\n**Before:** `console.log(\"Loaded\"); startShop();`  \n**After:** `startShop();`\n\nKeep this off if you rely on logs or on work done inside their arguments, such as `console.log(saveDraft())`."
+            "markdownDescription": "Remove JavaScript console calls during `#crossminify.minification.javascript#`.\n\n`console.log(\"Loaded\"); startShop();` → `startShop();`\n\nOnly enable this if you can also remove work done inside log arguments, such as `saveDraft()` in `console.log(saveDraft())`."
           },
           "crossminify.javascript.compileConstants": {
             "type": "array",
@@ -170,7 +155,7 @@
               "window.PRODUCTION = true"
             ],
             "scope": "resource",
-            "markdownDescription": "Set values that CrossMinify substitutes during JavaScript minification.\n\n**Input:** `window.PRODUCTION = true` (default)  \n**Before:** `if (!window.PRODUCTION) { showDevTools(); } startShop();`  \n**After:** `startShop();`\n\nRequires `#crossminify.minification.javascript#`. Under **Add Item**, enter `NAME = value` or `OBJECT.NAME = value` with a JSON string, finite number, boolean or `null`.\n\nA custom list replaces the defaults. An empty list clears them. **Reset Setting** restores them. [Conflicts and precedence](https://github.com/mebiusagency/crossminify/blob/9a25ef81a50dd533a87672573d02191c6198ed56/README.md#javascript-compile-constants)"
+            "markdownDescription": "Set values at build time so JavaScript minification can remove code that can no longer run.\n\n**Input:** `window.PRODUCTION = true` (default)  \n`if (!window.PRODUCTION) { showDevTools(); } startShop();` → `startShop();`\n\nUnder **Add Item**, enter `NAME = value` or `OBJECT.NAME = value`. Use a JSON string, finite number, boolean or `null`. Requires `#crossminify.minification.javascript#`.\n\nA custom list replaces the defaults. An empty list clears them. **Reset Setting** restores them. [Conflicts and precedence](https://github.com/mebiusagency/crossminify/blob/9a25ef81a50dd533a87672573d02191c6198ed56/README.md#javascript-compile-constants)"
           }
         }
       },
@@ -188,16 +173,11 @@
             "default": "profile",
             "scope": "resource",
             "enumDescriptions": [
-              "Use the global profile. A specific choice replaces it for this setting.",
+              "Follow the global optimization profile.",
               "Keep HTML comments.",
               "Remove ordinary HTML comments. Keep protected comments when required."
             ],
-            "markdownDescription": "Choose whether to keep ordinary HTML comments in the export.\n\nWith **Remove**  \n**Before:** `<!-- Build notes -->`  \n**After:** The comment is removed.\n\nProtected or conditional comments can be kept. **Follow global profile** uses `#crossminify.profile#`.",
-            "enumItemLabels": [
-              "Follow global profile",
-              "Keep",
-              "Remove"
-            ]
+            "markdownDescription": "Choose whether to keep ordinary HTML comments when minifying pages. Use `#crossminify.profile#` with `profile`.\n\nWith `remove`, `<!-- Build notes -->` is removed. Protected comments can remain."
           },
           "crossminify.html.attributeQuotes": {
             "type": "string",
@@ -209,16 +189,11 @@
             "default": "profile",
             "scope": "resource",
             "enumDescriptions": [
-              "Use the global profile. A specific choice replaces it for this setting.",
+              "Follow the global optimization profile.",
               "Keep attribute quotes.",
-              "Remove quotes where the attribute value can be written safely without them."
+              "Remove optional quotes. Values with spaces still need quotes."
             ],
-            "markdownDescription": "Choose whether to remove optional quotes from HTML attributes.\n\n**Before:** `class=\"card\" title=\"Product card\"`  \n**After:** `class=card title=\"Product card\"`\n\nWith **Remove Optional Quotes**, quotes required by HTML syntax remain in place. **Follow global profile** uses `#crossminify.profile#`.",
-            "enumItemLabels": [
-              "Follow global profile",
-              "Keep Quotes",
-              "Remove Optional Quotes"
-            ]
+            "markdownDescription": "Choose whether HTML minification removes quotes that the syntax allows you to omit. Use `#crossminify.profile#` with `profile`.\n\nWith `remove`, `class=\"card\" title=\"Product card\"` → `class=card title=\"Product card\"`."
           }
         }
       },
@@ -230,7 +205,7 @@
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Shorten supported private names consistently across project files.\n\n**Before:** `product-card`  \n**After:** `m0`  \n**HTML** `class=\"m0\"`  \n**CSS** `.m0{color:red}`  \n**JavaScript** `document.querySelector(\".m0\")`\n\nRecognized public names and uncertain names keep their spelling. Use `#crossminify.obfuscation.keepIdentifiers#` for names external code relies on. Anyone with access to the export can still inspect its code."
+            "markdownDescription": "Shorten private names wherever supported project files use them. A renamed class uses the same short name in the page, styles and script.\n\n**HTML:** `class=\"product-card\"` → `class=\"m0\"`  \n**CSS:** `.product-card{color:red}` → `.m0{color:red}`  \n**JavaScript:** `document.querySelector(\".product-card\")` → `document.querySelector(\".m0\")`\n\nRecognized public names and names CrossMinify cannot safely update are kept. Use `#crossminify.obfuscation.keepIdentifiers#` for names used outside the project. The output remains readable as code."
           },
           "crossminify.obfuscation.keepIdentifiers": {
             "type": "array",
@@ -239,7 +214,7 @@
             "items": {
               "type": "string"
             },
-            "markdownDescription": "Keep exact names that public links or other code rely on.\n\n**Input:** `checkoutButton` or `--brand-color`\n\nEnter a class as `card` without its leading dot. Applies to `#crossminify.obfuscation.identifiers#`."
+            "markdownDescription": "Keep exact names such as public IDs, classes or CSS custom properties.\n\n**Input:** `card` for the class `.card`, or `--brand-color` for a CSS custom property.\n\nEnter class and ID names without `.` or `#`. Applies to `#crossminify.obfuscation.identifiers#`."
           }
         }
       },
@@ -251,7 +226,7 @@
             "default": false,
             "scope": "resource",
             "order": 1,
-            "markdownDescription": "Enable shorter filenames in the export and update recognized references.\n\nExample in **Original** layout  \n**Before:** `assets/banner.png`  \n**After:** `assets/xz1q.png`\n\nCrossMinify derives a four-character name from the original project-relative path using SHA-256. Editing file contents keeps this base name. A conflict can extend it, and layout or grouping can change the final path.\n\nChoose `#crossminify.obfuscation.fileRenamingScope#` and `#crossminify.obfuscation.layout#`. See [path protection and signatures](https://github.com/mebiusagency/crossminify/blob/9a25ef81a50dd533a87672573d02191c6198ed56/README.md#project-layout)."
+            "markdownDescription": "Shorten eligible filenames in the export and update recognized references to them.\n\n`assets/banner.png` → `assets/xz1q.png` in the `original` layout.\n\nThe name starts with four characters derived from the original project-relative path using SHA-256. Editing contents keeps this base name. A collision can lengthen it.\n\nUse `#crossminify.obfuscation.fileRenamingScope#` to choose which files can be renamed and `#crossminify.obfuscation.layout#` to choose their folders."
           },
           "crossminify.obfuscation.fileRenamingScope": {
             "type": "string",
@@ -263,14 +238,10 @@
             "scope": "resource",
             "enumDescriptions": [
               "Consider only files explicitly selected as private.",
-              "Also consider eligible files linked in the project. Verify that outside consumers do not rely on these URLs."
+              "Also consider eligible files referenced inside the project. Check for outside consumers."
             ],
             "order": 2,
-            "markdownDescription": "Choose how CrossMinify finds files it may rename.\n\n**Selected private files** uses explicit paths in `#crossminify.obfuscation.privateAssets#`. **Referenced private files** also considers eligible files linked inside the project.\n\nApplies when `#crossminify.obfuscation.fileRenaming#` is on. Use referenced scope only for paths that outside consumers do not rely on.",
-            "enumItemLabels": [
-              "Selected private files",
-              "Referenced private files"
-            ]
+            "markdownDescription": "Choose which files `#crossminify.obfuscation.fileRenaming#` can consider. The `selected` scope uses `#crossminify.obfuscation.privateAssets#`. The `referenced` scope also considers eligible files linked inside the project.\n\nUse `referenced` only if outside consumers can use the updated export paths or do not depend on these files."
           },
           "crossminify.obfuscation.privateAssets": {
             "type": "array",
@@ -280,7 +251,7 @@
               "type": "string"
             },
             "order": 4,
-            "markdownDescription": "List files whose names may change in the export.\n\n**Input:** `assets/banner.png`\n\nStart at the project folder and use `/` between folders. With `#crossminify.obfuscation.fileRenaming#` on, listed files still have to pass dependency checks."
+            "markdownDescription": "List files eligible for `#crossminify.obfuscation.fileRenaming#`, using paths from the project folder.\n\n**Input:** `assets/banner.png`\n\nUse `/` between folders. Listed files still have to pass dependency checks."
           },
           "crossminify.obfuscation.layout": {
             "type": "string",
@@ -292,17 +263,12 @@
             "default": "original",
             "scope": "resource",
             "enumDescriptions": [
-              "Keep the original folders. Eligible filenames can become shorter.",
-              "Move eligible resources into short folder names.",
-              "Put eligible resources at the root of the export."
+              "Keep the original folders.",
+              "Use shorter folder names for eligible files.",
+              "Place eligible files at the root of the export."
             ],
             "order": 3,
-            "markdownDescription": "Choose the export folder for eligible assets when `#crossminify.obfuscation.fileRenaming#` is on.\n\n**Input:** `assets/banner.png`  \n**Original:** `assets/xz1q.png`  \n**Compact:** `vv58/xz1q.png`  \n**Flat:** `xz1q.png`\n\nCrossMinify keeps public paths, PHP entry points and unresolved paths in place. Scripts that depend on their location are also protected.",
-            "enumItemLabels": [
-              "Original",
-              "Compact",
-              "Flat"
-            ]
+            "markdownDescription": "Choose where eligible files go when `#crossminify.obfuscation.fileRenaming#` is on. The same renamed file lands in a different folder in each layout.\n\n**Original:** `assets/xz1q.png`  \n**Compact:** `vv58/xz1q.png`  \n**Flat:** `xz1q.png`\n\nPublic paths, PHP entry points and resources with unresolved references or location-dependent code can stay in place."
           },
           "crossminify.obfuscation.privateDirectoryFamilies": {
             "type": "array",
@@ -312,7 +278,7 @@
             "default": [],
             "scope": "resource",
             "order": 5,
-            "markdownDescription": "Move a private leaf folder as one group in Compact layout.\n\n**Input:** `media/tiles`\n\nUse for a folder read through URLs such as `'/media/tiles/' + id + '.bin'`. Check that all URLs stay in that folder and that outside consumers do not rely on its path.\n\nRequires `#crossminify.obfuscation.fileRenaming#` and **Compact**. Filenames inside the folder stay the same."
+            "markdownDescription": "Let CrossMinify move a private leaf folder as one group in the `compact` layout.\n\n**Input:** `media/tiles` for files loaded through URLs such as `\"/media/tiles/\" + id + \".bin\"`.\n\nRequires `#crossminify.obfuscation.fileRenaming#`. Files keep their names inside the group. Declare a folder only if its URLs stay inside it and no outside consumers depend on its path."
           }
         },
         "order": 7
@@ -324,25 +290,25 @@
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Allow eligible image paths to change in the export when `#crossminify.obfuscation.fileRenaming#` is on.\n\nSupported extensions: `.svg`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.avif`, `.gif`, `.ico`. Raster image bytes stay intact. SVG minification has its own control."
+            "markdownDescription": "Allow eligible image paths to change when `#crossminify.obfuscation.fileRenaming#` is on.\n\nSupported extensions: `.svg`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.avif`, `.gif`, `.ico`. Raster image bytes stay intact. See `#crossminify.minification.svg#` for SVG contents."
           },
           "crossminify.assets.renameFonts": {
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Allow eligible font paths to change in the export when `#crossminify.obfuscation.fileRenaming#` is on.\n\nSupported extensions: `.woff`, `.woff2`, `.ttf`, `.otf`. Font bytes stay intact."
+            "markdownDescription": "Allow eligible font paths to change when `#crossminify.obfuscation.fileRenaming#` is on.\n\nSupported extensions: `.woff`, `.woff2`, `.ttf`, `.otf`. Font bytes stay intact."
           },
           "crossminify.assets.renameVideo": {
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Allow eligible video paths to change in the export when `#crossminify.obfuscation.fileRenaming#` is on.\n\nSupported extensions: `.mp4`, `.webm`, `.ogv`. Video bytes stay intact."
+            "markdownDescription": "Allow eligible video paths to change when `#crossminify.obfuscation.fileRenaming#` is on.\n\nSupported extensions: `.mp4`, `.webm`, `.ogv`. Video bytes stay intact."
           },
           "crossminify.assets.renameAudio": {
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Allow eligible audio paths to change in the export when `#crossminify.obfuscation.fileRenaming#` is on.\n\nSupported extensions: `.mp3`, `.ogg`, `.wav`. Audio bytes stay intact."
+            "markdownDescription": "Allow eligible audio paths to change when `#crossminify.obfuscation.fileRenaming#` is on.\n\nSupported extensions: `.mp3`, `.ogg`, `.wav`. Audio bytes stay intact."
           },
           "crossminify.assets.additionalBinaryExtensions": {
             "type": "array",
@@ -351,25 +317,25 @@
             "items": {
               "type": "string"
             },
-            "markdownDescription": "Include additional binary file types in the export.\n\n**Input:** `.dat`  \nExample file `assets/table.dat`\n\nFiles are copied byte for byte. Use suffixes with a leading dot, such as `.dat` or `.mesh`. Only add deployable assets. `#crossminify.assets.renameBinary#` controls their paths."
+            "markdownDescription": "Include more binary formats in the export. Files are copied byte for byte.\n\n**Input:** `.dat` to include files such as `assets/table.dat`.\n\nEnter each suffix with its leading dot. Only add deployable assets. `#crossminify.assets.renameBinary#` controls their paths."
           },
           "crossminify.assets.renameBinary": {
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Allow eligible binary resource paths to change in the export when `#crossminify.obfuscation.fileRenaming#` is on.\n\nSupported extensions: `.bin`. Also covers types added in `#crossminify.assets.additionalBinaryExtensions#`. Their bytes stay intact."
+            "markdownDescription": "Allow eligible binary file paths to change when `#crossminify.obfuscation.fileRenaming#` is on.\n\nSupported extensions: `.bin`. Also covers types in `#crossminify.assets.additionalBinaryExtensions#`. Their bytes stay intact."
           },
           "crossminify.assets.renameCode": {
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Allow eligible CSS and JavaScript paths to change in the export when `#crossminify.obfuscation.fileRenaming#` is on.\n\nSupported extensions: `.css`, `.js`, `.mjs`, `.cjs`. The language controls set how their contents are minified."
+            "markdownDescription": "Allow eligible CSS and JavaScript file paths to change when `#crossminify.obfuscation.fileRenaming#` is on.\n\nSupported extensions: `.css`, `.js`, `.mjs`, `.cjs`. Language settings control minification separately."
           },
           "crossminify.assets.renameData": {
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Allow eligible data and document paths to change in the export when `#crossminify.obfuscation.fileRenaming#` is on.\n\nSupported extensions: `.json`, `.xml`, `.txt`, `.pdf`. JSON minification has its own control."
+            "markdownDescription": "Allow eligible data and document paths to change when `#crossminify.obfuscation.fileRenaming#` is on.\n\nSupported extensions: `.json`, `.xml`, `.txt`, `.pdf`. See `#crossminify.minification.json#` for JSON contents."
           }
         },
         "order": 8
@@ -394,7 +360,7 @@
             "items": {
               "type": "string"
             },
-            "markdownDescription": "Copy matching files with their original bytes and paths.\n\n**Input:** `styles/cards.css`\n\nRecognized references from preserved files protect their targets. Unresolved references can limit renaming elsewhere.\n\nA custom list replaces the defaults. An empty list clears them. **Reset Setting** restores them. Use `#crossminify.exclusions.omit#` to leave a file out."
+            "markdownDescription": "Copy matching files with their original bytes and paths. Recognized references from these files protect their targets.\n\n**Input:** `styles/cards.css`\n\nA custom list replaces the defaults. An empty list clears them. **Reset Setting** restores them. See `#crossminify.exclusions.omit#` to exclude files entirely."
           },
           "crossminify.exclusions.skipMinification": {
             "type": "array",
@@ -403,7 +369,7 @@
             },
             "default": [],
             "scope": "resource",
-            "markdownDescription": "Keep the formatting of matching files in the export.\n\n**Input:** `styles/cards.css`\n\nSupported name and path updates can still apply. Use `#crossminify.exclusions.preserve#` to keep both the original bytes and the path."
+            "markdownDescription": "Keep the formatting of matching files. Supported name and reference updates can still change their contents and paths.\n\n**Input:** `styles/cards.css`\n\nUse `#crossminify.exclusions.preserve#` to keep both original bytes and paths."
           },
           "crossminify.exclusions.keepPaths": {
             "type": "array",
@@ -412,7 +378,7 @@
             },
             "default": [],
             "scope": "resource",
-            "markdownDescription": "Keep the original export paths for matching files.\n\n**Input:** `styles/cards.css` or `images/public/**` for a folder\n\nEligible contents can still change.\n\nUse `#crossminify.exclusions.preserve#` to keep both the original bytes and the path."
+            "markdownDescription": "Keep the original export paths for matching files. Their contents can still change.\n\n**Input:** `images/public/**` to keep file paths under that folder.\n\nUse `#crossminify.exclusions.preserve#` to also keep the original bytes."
           },
           "crossminify.exclusions.omit": {
             "type": "array",
@@ -421,7 +387,7 @@
             },
             "default": [],
             "scope": "resource",
-            "markdownDescription": "Leave matching files out of the export.\n\n**Input:** `assets/draft.png`\n\nA recognized reference to an omitted file stops the build. Check runtime and external uses before omitting a file. Use `#crossminify.exclusions.keepPaths#` to export it at its original path."
+            "markdownDescription": "Leave matching files out of the export.\n\n**Input:** `assets/draft.png`\n\nA recognized reference to an omitted file stops the build. Check runtime and external uses. Use `#crossminify.exclusions.keepPaths#` to export a file at its original path."
           }
         }
       },
@@ -433,19 +399,19 @@
             "type": "object",
             "default": {},
             "scope": "resource",
-            "markdownDescription": "Set advanced Clean-CSS options in JSON.\n\nThese options override visual CSS choices. CrossMinify still applies its checks for URL paths and preserves its color and precision safeguards.\n\n[Clean-CSS options](https://github.com/clean-css/clean-css#minify-method)"
+            "markdownDescription": "Set Clean-CSS options in JSON. These override the CSS settings above within CrossMinify’s safeguards for URLs, colors and numeric precision.\n\n[Clean-CSS options](https://github.com/clean-css/clean-css#minify-method)"
           },
           "crossminify.advanced.javascript": {
             "type": "object",
             "default": {},
             "scope": "resource",
-            "markdownDescription": "Set advanced Terser options in JSON.\n\n**Input:** `{\"compress\":{\"passes\":2}}`\n\nThis sets the pass count to two. Advanced options override visual JavaScript choices within the safety checks.\n\nUse `format` for formatting options. See [Terser options](https://terser.org/docs/options/) and `#crossminify.javascript.compileConstants#`."
+            "markdownDescription": "Set Terser options in JSON. These override the JavaScript settings above within CrossMinify’s safety checks.\n\n**Input:** `{\"compress\":{\"passes\":2}}` to set two compression passes.\n\nUse `format` for formatting options. See [Terser options](https://terser.org/docs/options/) and `#crossminify.javascript.compileConstants#`."
           },
           "crossminify.advanced.html": {
             "type": "object",
             "default": {},
             "scope": "resource",
-            "markdownDescription": "Set advanced HTML Minifier options in JSON.\n\nThese options override visual HTML choices within the integrity checks. URL rewriting stays with CrossMinify. Test the generated pages after editing.\n\n[HTML Minifier options](https://github.com/j9t/html-minifier)"
+            "markdownDescription": "Set HTML Minifier options in JSON. These override the HTML settings above within CrossMinify’s integrity checks. CrossMinify updates resource URLs separately.\n\n[HTML Minifier options](https://github.com/j9t/html-minifier)"
           },
           "crossminify.options": {
             "type": "object",
@@ -615,7 +581,7 @@
               }
             },
             "scope": "resource",
-            "markdownDescription": "Declare project details that CrossMinify cannot safely infer.\n\nUse the simpler visual settings first. Add advanced rules only after checking who uses the names, keys or paths involved.\n\n[Advanced contracts and examples](https://github.com/mebiusagency/crossminify/blob/9a25ef81a50dd533a87672573d02191c6198ed56/README.md#advanced-contracts)"
+            "markdownDescription": "Declare facts CrossMinify cannot infer from the code, such as which paths a script can build at runtime.\n\nUse these JSON rules only when you can verify how the names, keys or paths are used. [Advanced contracts and examples](https://github.com/mebiusagency/crossminify/blob/9a25ef81a50dd533a87672573d02191c6198ed56/README.md#advanced-contracts)"
           }
         }
       }

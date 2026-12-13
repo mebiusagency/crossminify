@@ -9,23 +9,32 @@ const {downloadAndUnzipVSCode,resolveCliArgsFromVSCodeExecutablePath}=require('@
 const {chromium}=require('playwright');
 const {preserveDefaults}=require('../settings.cjs');
 const configuration=require('../package.json').contributes.configuration;
+const screenshotSettings=new Set([
+  'minification.html','minification.javascript','minification.svg','javascript.compileConstants',
+  'obfuscation.identifiers','obfuscation.fileRenaming','obfuscation.layout'
+]);
 
 async function verifyDescription(description,markdown,id){
-  const examples=markdown.split('\n\n').filter(block=>/\*\*(?:Before|After|Input):\*\*/.test(block));
-  for(const example of examples){
-    const labels=Array.from(example.matchAll(/\*\*([^*]+)\*\*/g),match=>match[1]);
-    const values=Array.from(example.matchAll(/`([^`]+)`/g),match=>match[1]);
-    const paragraphs=await description.locator('p').evaluateAll(nodes=>nodes.map(node=>({
-      labels:Array.from(node.querySelectorAll('strong'),label=>label.textContent),
-      values:Array.from(node.querySelectorAll('code'),value=>value.textContent),
-      breaks:node.querySelectorAll('br').length
-    })));
-    assert(paragraphs.some(block=>JSON.stringify(block.labels)===JSON.stringify(labels)&&
-      JSON.stringify(block.values)===JSON.stringify(values)&&block.breaks===example.split('\n').length-1),
-      id+' must render its example in one paragraph with the declared line breaks. Rendered: '+JSON.stringify(paragraphs));
-  }
+  const paragraphs=await description.locator('p').evaluateAll(nodes=>nodes.map(node=>({
+    labels:Array.from(node.querySelectorAll('strong'),label=>label.textContent),
+    values:Array.from(node.querySelectorAll('code'),value=>value.textContent),
+    breaks:node.querySelectorAll('br').length,
+    arrows:(node.textContent.match(/→/g)||[]).length
+  })));
+  const blocks=markdown.split('\n\n');
+  assert.equal(paragraphs.length,blocks.length,id+' paragraph spacing');
+  blocks.forEach((block,index)=>{
+    if(!/→|\*\*(?:Input|Original):\*\*/.test(block))return;
+    assert.deepEqual(paragraphs[index],{
+      labels:Array.from(block.matchAll(/\*\*([^*]+)\*\*/g),match=>match[1]),
+      values:Array.from(block.matchAll(/`([^`]+)`/g),match=>match[1]),
+      breaks:block.split('\n').length-1,
+      arrows:(block.match(/→/g)||[]).length
+    },id+' example must render together, with its labels, code, arrows and line breaks');
+  });
   const targets=Array.from(markdown.matchAll(/`#(crossminify\.[\w.]+)#`/g),match=>match[1]);
-  if(targets.length){
+  const urls=Array.from(markdown.matchAll(/\]\((https:\/\/[^)]+)\)/g),match=>match[1]);
+  if(targets.length||urls.length){
     const links=await description.locator('a').evaluateAll(nodes=>nodes.map(node=>({
       href:node.getAttribute('data-href')||node.getAttribute('href'),
       title:node.getAttribute('title')
@@ -34,7 +43,32 @@ async function verifyDescription(description,markdown,id){
       assert(links.some(link=>link.title===target||link.href?.endsWith('#'+target)),
         id+' must render a native settings link to '+target);
     }
+    for(const url of urls)assert(links.some(link=>link.href===url),id+' must render the documentation link '+url);
   }
+}
+
+async function verifyMenu(window,setting,schema,id,capture){
+  const select=setting.locator('.setting-item-control select');
+  const options={timeout:15000};
+  await select.waitFor(options);
+  const selectedLabel=()=>select.evaluate(node=>node.selectedOptions[0]?.textContent);
+  assert.equal(await selectedLabel(),schema.default,id+' selected default');
+  await select.click(options);
+  const dropdown=window.locator('.monaco-select-box-dropdown-container:visible');
+  await dropdown.waitFor(options);
+  const labels=dropdown.locator('.option-text');
+  assert.deepEqual(await labels.allTextContents(),schema.enum,id+' visible labels');
+  assert((await dropdown.locator('.option-detail').allTextContents()).every(value=>!value.trim()),
+    id+' must show one label per option');
+  const detail=dropdown.locator('.select-box-details-pane');
+  for(const [index,description] of schema.enumDescriptions.entries()){
+    await labels.nth(index).hover(options);
+    await detail.filter({hasText:description}).waitFor(options);
+  }
+  await capture(id.replace('crossminify.','')+'-menu');
+  await window.keyboard.press('Escape');
+  await dropdown.waitFor({state:'hidden',...options});
+  assert.equal(await selectedLabel(),schema.default,id+' default after the menu is dismissed');
 }
 
 async function main(vsix){
@@ -44,8 +78,15 @@ async function main(vsix){
   try{
     const user=path.join(root,'user'),extensions=path.join(root,'extensions'),workspace=path.join(root,'workspace');
     const harness=path.join(root,'harness'),request=path.join(root,'setting-request');
+    const screenshotDir=process.env.CROSSMINIFY_SETTINGS_SCREENSHOTS;
     await Promise.all([fs.mkdir(workspace),fs.mkdir(harness)]);
     await fs.writeFile(path.join(harness,'package.json'),JSON.stringify({name:'crossminify-settings-test',publisher:'local-test',version:'0.0.1',engines:{vscode:'^1.101.0'}}));
+    if(screenshotDir){
+      await Promise.all([fs.mkdir(screenshotDir,{recursive:true}),fs.mkdir(path.join(user,'User'),{recursive:true})]);
+      await fs.writeFile(path.join(user,'User','settings.json'),JSON.stringify({
+        'workbench.colorTheme':process.platform==='win32'?'Default Light Modern':'Default Dark Modern'
+      }));
+    }
     const executablePath=await downloadAndUnzipVSCode(process.env.CROSSMINIFY_VSCODE_VERSION||'stable');
     const [cli,...args]=resolveCliArgsFromVSCodeExecutablePath(executablePath);
     const install=spawnSync(cli,[...args,'--user-data-dir',user,'--extensions-dir',extensions,'--install-extension',path.resolve(vsix),'--force'],{stdio:'inherit',shell:process.platform==='win32'});
@@ -88,21 +129,26 @@ async function main(vsix){
       }
     }
     await window.locator('.monaco-workbench').waitFor({timeout:15000});
-    async function findSetting(id){
-      await fs.writeFile(request+'.tmp',id);
+    async function sendRequest(value){
+      await fs.writeFile(request+'.tmp',value);
       await fs.rename(request+'.tmp',request);
+    }
+    async function findSetting(id){
+      await sendRequest(id);
       const setting=window.locator('.settings-editor [data-key="'+id+'"]').first();
       await setting.waitFor({timeout:20000});
       return setting;
     }
+    async function capture(name){
+      if(screenshotDir)await window.screenshot({path:path.join(screenshotDir,name+'.png'),animations:'disabled'});
+    }
+    let menus=0;
     for(const group of configuration)for(const [id,schema] of Object.entries(group.properties)){
       const setting=await findSetting(id),options={timeout:15000};
       if(schema.type==='boolean'){
         const checkbox=setting.locator('.setting-item-bool-control .setting-value-checkbox');
         await checkbox.waitFor(options);
         assert.equal(await checkbox.getAttribute('aria-checked'),String(schema.default),id+' default');
-      }else if(schema.enum){
-        await setting.locator('.setting-item-control :is(select, .monaco-select-box)').first().waitFor({...options,state:'attached'});
       }else if(schema.type==='array'){
         await setting.getByRole('button',{name:'Add Item',exact:true}).waitFor(options);
       }else if(schema.type==='object'){
@@ -111,9 +157,20 @@ async function main(vsix){
       const description=setting.locator('.setting-item-description').first();
       assert((await description.innerText()).trim(),id+' needs a visible description');
       await verifyDescription(description,schema.markdownDescription,id);
+      const shortName=id.replace('crossminify.','');
+      if(screenshotSettings.has(shortName))await capture(shortName);
+      if(schema.enum){
+        await verifyMenu(window,setting,schema,id,capture);
+        menus++;
+      }
     }
     console.log(`Verified ${configuration.flatMap(group=>Object.keys(group.properties)).length} setting controls in the installed Settings editor.`);
-    console.log('Verified grouped Markdown examples, line breaks and native settings links.');
+    console.log(`Opened ${menus} menus and verified single labels, option descriptions and defaults.`);
+    console.log('Verified Markdown paragraphs, grouped examples, line breaks and links.');
+    const layout=await findSetting('crossminify.obfuscation.layout');
+    await layout.locator('.setting-item-description a').click({timeout:15000});
+    await window.locator('.settings-editor [data-key="crossminify.obfuscation.fileRenaming"]')
+      .first().waitFor({timeout:15000});
     const row=await findSetting('crossminify.exclusions.preserve');
     const control=row.locator('.setting-item-control');
     await control.waitFor({timeout:15000});
@@ -141,6 +198,19 @@ async function main(vsix){
     }
     assert.deepEqual(saved,['window.PRODUCTION = true','EXTRA_FLAG = 7']);
     console.log(`The installed VS Code Settings editor on ${process.platform} displays and extends the default compile constants.`);
+    await sendRequest('readme');
+    await window.locator('.extension-editor').filter({hasText:'CrossMinify'}).waitFor({timeout:15000});
+    const readmeIntro='CrossMinify creates a separate production build of a local static or simple PHP website.';
+    let readmeVisible=false;
+    for(let i=0;i<80&&!readmeVisible;i++){
+      const matches=await Promise.all(window.frames().map(frame=>frame.getByText(readmeIntro,{exact:false})
+        .first().isVisible().catch(()=>false)));
+      readmeVisible=matches.includes(true);
+      if(!readmeVisible)await delay(250);
+    }
+    assert(readmeVisible,'The installed VSIX must show its README in the native extension Details tab');
+    await capture('readme');
+    console.log('Verified the installed README in the native extension Details tab.');
   }finally{
     await browser?.close();
     app?.kill();
@@ -160,7 +230,8 @@ async function run(){
     });
     if(id===null){await delay(40);continue;}
     await fs.rm(request);
-    await vscode.commands.executeCommand('workbench.action.openSettings','@id:'+id);
+    if(id==='readme')await vscode.commands.executeCommand('extension.open','mebiusagency.crossminify','readme');
+    else await vscode.commands.executeCommand('workbench.action.openSettings','@id:'+id);
   }
 }
 module.exports={run};

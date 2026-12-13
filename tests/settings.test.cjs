@@ -61,11 +61,17 @@ test('asset category controls preserve selected types independently of minificat
  assert.equal(s.cross.assetTypes.images,false);assert.equal(s.cross.assetTypes.video,false);assert.equal(s.cross.assetTypes.fonts,true);assert.equal(s.enabled.svg,true);
 });
 
-test('native enum labels distinguish global profile inheritance from explicit overrides',()=>{
+test('native enum menus use one label and explain profile inheritance',()=>{
   const props=Object.assign({},...require('../package.json').contributes.configuration.map(g=>g.properties));
   for(const [name,field] of Object.entries(props)){
-    if(field.enum){assert.equal(field.enumItemLabels.length,field.enum.length,name);}
-    if(field.default==='profile'){assert.equal(field.enumItemLabels[field.enum.indexOf('profile')],'Follow global profile',name);}
+    if(!field.enum)continue;
+    assert.equal(field.enumItemLabels,undefined,name);
+    assert.equal(field.enumDescriptions.length,field.enum.length,name);
+    assert(field.enumDescriptions.every(description=>description.trim()),name);
+    if(field.default==='profile'){
+      assert.match(field.enumDescriptions[field.enum.indexOf('profile')],/global optimization profile/,name);
+      assert(field.markdownDescription.includes('`#crossminify.profile#`'),name);
+    }
   }
   const inherited=readSettings(config({profile:'advanced'}));
   assert.equal(inherited.js.compress.passes,3);assert.equal(inherited.html.removeAttributeQuotes,true);
@@ -79,11 +85,11 @@ test('additional binary formats require explicit normalized suffixes',()=>{
   for(const ext of ['dat','.php','.json','.env','.ts','../dat','.map'])assert.throws(()=>readSettings(config({'assets.additionalBinaryExtensions':[ext]})),/additionalBinaryExtensions/);
 });
 
-test('optimization profile labels describe compression intensity without changing existing settings',()=>{
+test('optimization profiles describe compression intensity without changing existing settings',()=>{
   const groups=require('../package.json').contributes.configuration;
   const field=groups.find(g=>g.title==='Optimization').properties['crossminify.profile'];
   assert.deepEqual(field.enum,['safe','balanced','advanced']);
-  assert.deepEqual(field.enumItemLabels,['Conservative','Balanced','Aggressive']);
+  assert.match(field.markdownDescription,/Test your export with any profile/);
   assert.equal(field.default,'balanced');
   assert.equal(field.scope,'resource');
   for(const [profile,passes] of [['safe',1],['balanced',1],['advanced',3]]){

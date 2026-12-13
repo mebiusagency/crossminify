@@ -5,6 +5,7 @@
 - Ship the CrossMinify Proprietary License with all four desktop packages. Personal, professional and client use is free.
 - Add optional sponsorship through the native Marketplace link.
 - Document installation, support, licensing and the limits of project-wide transformations in the packaged README.
+- Clarify native Settings with compact, verified examples. Show one label per menu option and illustrate folder layout with the same filename in all three modes.
 
 ### Engine and validation
 

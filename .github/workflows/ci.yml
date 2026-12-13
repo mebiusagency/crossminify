@@ -150,10 +150,22 @@ jobs:
         run: node scripts/vscode-smoke.cjs crossminify-test-${{ steps.platform.outputs.target }}.vsix
       - name: Verify the installed settings editor (Linux)
         if: runner.os == 'Linux'
+        env:
+          CROSSMINIFY_SETTINGS_SCREENSHOTS: settings-ui-screenshots
         run: xvfb-run -a node scripts/vscode-settings-ui.cjs crossminify-test-${{ steps.platform.outputs.target }}.vsix
       - name: Verify the installed settings editor (Windows)
         if: runner.os == 'Windows'
+        env:
+          CROSSMINIFY_SETTINGS_SCREENSHOTS: settings-ui-screenshots
         run: node scripts/vscode-settings-ui.cjs crossminify-test-${{ steps.platform.outputs.target }}.vsix
+      - name: Save native Settings and README captures
+        if: ${{ !cancelled() && (runner.os == 'Linux' || runner.os == 'Windows') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: crossminify-native-settings-${{ steps.platform.outputs.target }}
+          path: settings-ui-screenshots/*.png
+          if-no-files-found: warn
+          retention-days: 30
       - name: Smoke test minimum declared VS Code version
         shell: bash
         env:
