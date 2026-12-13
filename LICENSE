@@ -14,8 +14,9 @@ accompanying those components.
 MEBIUS Agency grants you a non-exclusive, non-transferable, worldwide,
 royalty-free license to download, install and use unmodified official
 CrossMinify distributions, and to make copies reasonably necessary for that
-use. You may use CrossMinify for personal and professional purposes,
-including commercial projects and paid services for clients.
+use. Subject to the restrictions in section 4, you may use CrossMinify for
+personal and professional purposes, including commercial projects and paid
+services for clients.
 
 3. Your output
 
@@ -30,11 +31,24 @@ material. Your rights in the output survive termination of this license.
 
 You may read the publicly available CrossMinify source code. Subject to
 section 5, you may not modify or reuse CrossMinify or its source code, create
-derivative works, sublicense, resell, redistribute, offer CrossMinify itself
-as a commercial product or service, or incorporate it into another product
-without prior written permission from MEBIUS Agency. All rights not expressly
-granted are reserved. MEBIUS Agency may grant specific additional permissions
-in writing.
+derivative works, sublicense, resell, redistribute, or offer CrossMinify
+itself as a commercial product or service without prior written permission
+from MEBIUS Agency.
+
+Prior written permission is also required to integrate CrossMinify, in whole
+or in part, into a third-party product or service, including by running it to
+provide functionality of a SaaS offering, API, backend or white-label
+solution. This requirement applies whether the product or service is free or
+paid, whether or not copies of CrossMinify are distributed, and whether or not
+CrossMinify is visible to end users.
+
+Ordinary professional use under section 2 remains permitted, including use of
+CrossMinify by agencies and freelancers to perform paid work for their
+clients. Section 3 governs the resulting output.
+
+All rights not expressly granted are reserved. MEBIUS Agency may grant
+specific permissions in writing, free of charge or on separately negotiated
+commercial terms.
 
 The applicable GitHub terms govern rights granted through that service,
 including viewing and forking a public repository within GitHub. This license
@@ -62,16 +76,21 @@ remain permitted.
 MEBIUS Agency may terminate this license for a material breach of the
 restrictions in section 4 or 6. Termination is subject to any notice and
 opportunity to remedy the breach required by applicable law. Upon termination,
-you must stop using CrossMinify, subject to mandatory rights. Tolerance of a
-breach does not waive the right to enforce that provision or any other right.
+you must stop using CrossMinify, subject to mandatory rights. Failure to act
+or tolerance of a breach does not constitute permission or a waiver of any
+right of MEBIUS Agency. Subject to applicable law, MEBIUS Agency may require
+unauthorized use to cease, pursue available legal remedies or negotiate an
+authorization in writing.
 
 8. Warranties and liability
 
 To the extent permitted by applicable law, CrossMinify is provided as is,
 without warranties of fitness for a particular purpose, uninterrupted
 operation or error-free results. To the extent permitted by applicable law,
-MEBIUS Agency excludes other non-mandatory warranties and liability for
-indirect or consequential loss arising from the use of CrossMinify. Nothing
+MEBIUS Agency excludes other non-mandatory warranties. For users acting for
+purposes relating to their trade, business, craft or profession, MEBIUS Agency
+excludes liability for indirect or consequential loss arising from use of
+CrossMinify to the extent permitted by applicable law. Nothing
 in this license excludes statutory consumer rights or remedies, liability
 for willful misconduct, gross negligence or personal injury, or any other
 liability that cannot lawfully be limited. These terms do not deprive any
