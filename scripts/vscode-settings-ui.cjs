@@ -10,6 +10,33 @@ const {chromium}=require('playwright');
 const {preserveDefaults}=require('../settings.cjs');
 const configuration=require('../package.json').contributes.configuration;
 
+async function verifyDescription(description,markdown,id){
+  const examples=markdown.split('\n\n').filter(block=>/\*\*(?:Before|After|Input):\*\*/.test(block));
+  for(const example of examples){
+    const labels=Array.from(example.matchAll(/\*\*([^*]+)\*\*/g),match=>match[1]);
+    const values=Array.from(example.matchAll(/`([^`]+)`/g),match=>match[1]);
+    const paragraphs=await description.locator('p').evaluateAll(nodes=>nodes.map(node=>({
+      labels:Array.from(node.querySelectorAll('strong'),label=>label.textContent),
+      values:Array.from(node.querySelectorAll('code'),value=>value.textContent),
+      breaks:node.querySelectorAll('br').length
+    })));
+    assert(paragraphs.some(block=>JSON.stringify(block.labels)===JSON.stringify(labels)&&
+      JSON.stringify(block.values)===JSON.stringify(values)&&block.breaks===example.split('\n').length-1),
+      id+' must render its example in one paragraph with the declared line breaks. Rendered: '+JSON.stringify(paragraphs));
+  }
+  const targets=Array.from(markdown.matchAll(/`#(crossminify\.[\w.]+)#`/g),match=>match[1]);
+  if(targets.length){
+    const links=await description.locator('a').evaluateAll(nodes=>nodes.map(node=>({
+      href:node.getAttribute('data-href')||node.getAttribute('href'),
+      title:node.getAttribute('title')
+    })));
+    for(const target of targets){
+      assert(links.some(link=>link.title===target||link.href?.endsWith('#'+target)),
+        id+' must render a native settings link to '+target);
+    }
+  }
+}
+
 async function main(vsix){
   assert(vsix,'An installed VSIX is required');
   const root=await fs.mkdtemp(path.join(os.tmpdir(),'crossminify-settings-ui-'));
@@ -83,8 +110,10 @@ async function main(vsix){
       }
       const description=setting.locator('.setting-item-description').first();
       assert((await description.innerText()).trim(),id+' needs a visible description');
+      await verifyDescription(description,schema.markdownDescription,id);
     }
     console.log(`Verified ${configuration.flatMap(group=>Object.keys(group.properties)).length} setting controls in the installed Settings editor.`);
+    console.log('Verified grouped Markdown examples, line breaks and native settings links.');
     const row=await findSetting('crossminify.exclusions.preserve');
     const control=row.locator('.setting-item-control');
     await control.waitFor({timeout:15000});
