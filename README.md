@@ -1,6 +1,6 @@
 # CrossMinify
 
-**Project-wide minification and cross-file mangling for Visual Studio Code.**
+**Project-wide minification and cross-file mangling for VS Code, with dependency-aware file renaming and directory restructuring.**
 
 Developed by [MEBIUS Agency](https://mebius.cc). The extension identifier in VS Code is `mebiusagency.crossminify`.
 
@@ -189,15 +189,17 @@ Obfuscation increases resistance to reading and reverse engineering; it is not e
 
 The extension embeds its own engines. No separate Node.js or npm installation is required to use it. The minimum desktop VS Code version is 1.101.0, with packages for Windows x64, Linux x64, and macOS Intel and Apple Silicon. Builds require a trusted local folder. Browser and remote workspaces are outside the supported scope.
 
-## Development
+## Support
 
-For development, tests and packaging, see [CONTRIBUTING.md](https://github.com/mebiusagency/crossminify/blob/main/CONTRIBUTING.md).
+Report problems or request help through [GitHub Issues](https://github.com/mebiusagency/crossminify/issues). Include the CrossMinify and VS Code versions, operating system, settings relevant to the problem and a small reproduction. Remove private names and paths before sharing reports.
+
+All features are free. [Support CrossMinify](https://buy.stripe.com/4gMdR80IO0CtbX5eQtfrW02) if you would like to contribute to its development. CrossMinify runs locally and requires no account. The extension sends no telemetry and has no built-in payments.
 
 ## License
 
-Private development candidate. Distribution license pending approval. Do not redistribute until the release is approved.
+CrossMinify is proprietary software with publicly viewable source code. You may use the official extension free of charge for personal and commercial projects, including client work. You can use and distribute your generated websites and files without royalties to MEBIUS Agency.
 
 
-## Bounded automatic analysis
+[CrossMinify Proprietary License](LICENSE) · [Third-party notices](THIRD-PARTY-NOTICES.md)
 
-The development engine uses PHP syntax trees, lexical JavaScript scopes and HTML parser source positions. It recognizes additional private data attributes, local font families, standalone SVG references and finite dataset URL consumers when their modeled uses are compatible. These are conservative capabilities, not a guarantee of complete arbitrary-program analysis. PHP instruction whitespace and supported SVG path syntax can be compacted without numerical approximation. PHP location-sensitive constructs, unsupported markup or path commands, externally observed identifiers and uncertain dynamic paths remain protected. Verify the private report and the exported behavior before deployment.
+Copyright © 2026 MEBIUS Agency. All rights reserved.

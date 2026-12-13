@@ -1,6 +1,12 @@
 # Changelog
 
-## 1.0.0 release candidate
+## 1.0.0
+
+- Ship the CrossMinify Proprietary License with all four desktop packages. Personal, professional and client use is free.
+- Add optional sponsorship through the native Marketplace link.
+- Document installation, support, licensing and the limits of project-wide transformations in the packaged README.
+
+### Engine and validation
 
 - Reject ambiguous source paths and mark incomplete exports until file and source checks finish.
 - Report unavailable local dependencies separately from relocation attempts rejected by verification.
@@ -91,17 +97,6 @@
 - Infer private data attributes, font families, standalone SVG identifiers and finite dataset URL consumers where all modeled uses are compatible. Preserve uncertain or observed resource paths.
 - Add exact SVG path syntax compaction without numeric rounding or color conversion. Unsupported geometry and observable path strings remain unchanged.
 - Add independent synthetic foundation tests. Full platform validation is required before distributing this candidate.
-
-## 0.4.0 - development candidate
-
-- Replaced project-specific fingerprints with a generic, conservative identifier engine and optional declarative project contracts.
-- Added source-offset markup handling, supported inline scripts/styles, ARIA references, private data attributes, dictionaries, font families and SVG IDs.
-- Added opt-in internal filename renaming with reference resolution and skip diagnostics.
-- Preserved the separate production build, private report, Nu-Minify integration, source-map rejection and CSS URL verification.
-- Restricted potentially unsafe top-level mangling and alias regeneration by default.
-- Added automated regression tests and a gated CI/CD workflow.
-
-This candidate is not yet a public release.
 
 ## 0.6.3 development candidate
 
@@ -211,3 +206,12 @@ This candidate is not yet a public release.
 - Label inherited language settings as Follow global profile in the native Settings editor; retain existing JSON values and override behavior.
 
 - Separate web-text reduction from whole-project reduction in the completion notification and report. Include all supported web-text files in the denominator, even unchanged files; show other resources and per-format byte counts separately.
+
+## 0.4.0 development candidate
+
+- Replaced project-specific fingerprints with a generic, conservative identifier engine and optional declarative project contracts.
+- Added source-offset markup handling, supported inline scripts/styles, ARIA references, private data attributes, dictionaries, font families and SVG IDs.
+- Added opt-in internal filename renaming with reference resolution and skip diagnostics.
+- Preserved the separate production build, private report, Nu-Minify integration, source-map rejection and CSS URL verification.
+- Restricted potentially unsafe top-level mangling and alias regeneration by default.
+- Added automated regression tests and a gated CI/CD workflow.

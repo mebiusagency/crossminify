@@ -4,13 +4,13 @@
 npm ci
 npm run test:unit
 npm run test:integration
-npm run package -- --skip-license
+npm run package
 ```
 
 GitHub Actions runs unit tests and real-engine integration tests on Linux, Windows and macOS, with Chromium behavior tests and standalone VS Code host smoke tests on all three platforms, plus PHP tests on Linux, and produces a VSIX artifact. The publishing workflow is manual, requires a locked dependency tree, an approved license, the exact version, and explicit release approval.
 
 
-Use a separate branch for changes. Preserve existing behavior and add regression tests for every fix. Do not publish without explicit approval.
+The [CrossMinify Proprietary License](LICENSE) governs the source. These instructions are for authorized contributors. Use a separate branch for changes. Preserve existing behavior and add regression tests for every fix. Do not publish without explicit approval.
 
 The CI package stage creates a platform-targeted VSIX on each tested runner, using the same dependency lock, and installs that exact VSIX in an isolated VS Code profile before uploading it. Use the artifact matching your operating system and CPU architecture. Do not treat a Linux package as a universal build.
 

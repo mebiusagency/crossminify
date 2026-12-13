@@ -609,7 +609,11 @@
       }
     ]
   },
-  "license": "UNLICENSED",
+  "license": "SEE LICENSE IN LICENSE",
+  "pricing": "Free",
+  "sponsor": {
+    "url": "https://buy.stripe.com/4gMdR80IO0CtbX5eQtfrW02"
+  },
   "extensionKind": [
     "workspace"
   ],
@@ -633,7 +637,8 @@
     "css",
     "javascript",
     "html",
-    "php"
+    "php",
+    "file renaming"
   ],
   "scripts": {
     "test": "node --test tests/*.test.cjs",
