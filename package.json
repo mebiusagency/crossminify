@@ -170,7 +170,7 @@
               "window.PRODUCTION = true"
             ],
             "scope": "resource",
-            "markdownDescription": "Set values that CrossMinify substitutes during JavaScript minification.\n\n**Input:** `window.PRODUCTION = true` (default)  \n**Before:** `if (!window.PRODUCTION) { showDevTools(); } startShop();`  \n**After:** `startShop();`\n\nRequires `#crossminify.minification.javascript#`. Under **Add Item**, enter `NAME = value` or `OBJECT.NAME = value` with a JSON string, finite number, boolean or `null`.\n\nA custom list replaces the defaults. An empty list clears them. **Reset Setting** restores them. [Conflicts and precedence](https://github.com/mebiusagency/crossminify/blob/main/README.md#javascript-compile-constants)"
+            "markdownDescription": "Set values that CrossMinify substitutes during JavaScript minification.\n\n**Input:** `window.PRODUCTION = true` (default)  \n**Before:** `if (!window.PRODUCTION) { showDevTools(); } startShop();`  \n**After:** `startShop();`\n\nRequires `#crossminify.minification.javascript#`. Under **Add Item**, enter `NAME = value` or `OBJECT.NAME = value` with a JSON string, finite number, boolean or `null`.\n\nA custom list replaces the defaults. An empty list clears them. **Reset Setting** restores them. [Conflicts and precedence](https://github.com/mebiusagency/crossminify/blob/9a25ef81a50dd533a87672573d02191c6198ed56/README.md#javascript-compile-constants)"
           }
         }
       },
@@ -251,7 +251,7 @@
             "default": false,
             "scope": "resource",
             "order": 1,
-            "markdownDescription": "Enable shorter filenames in the export and update recognized references.\n\nExample in **Original** layout  \n**Before:** `assets/banner.png`  \n**After:** `assets/xz1q.png`\n\nCrossMinify derives a four-character name from the original project-relative path using SHA-256. Editing file contents keeps this base name. A conflict can extend it, and layout or grouping can change the final path.\n\nChoose `#crossminify.obfuscation.fileRenamingScope#` and `#crossminify.obfuscation.layout#`. See [path protection and signatures](https://github.com/mebiusagency/crossminify/blob/main/README.md#project-layout)."
+            "markdownDescription": "Enable shorter filenames in the export and update recognized references.\n\nExample in **Original** layout  \n**Before:** `assets/banner.png`  \n**After:** `assets/xz1q.png`\n\nCrossMinify derives a four-character name from the original project-relative path using SHA-256. Editing file contents keeps this base name. A conflict can extend it, and layout or grouping can change the final path.\n\nChoose `#crossminify.obfuscation.fileRenamingScope#` and `#crossminify.obfuscation.layout#`. See [path protection and signatures](https://github.com/mebiusagency/crossminify/blob/9a25ef81a50dd533a87672573d02191c6198ed56/README.md#project-layout)."
           },
           "crossminify.obfuscation.fileRenamingScope": {
             "type": "string",
@@ -615,7 +615,7 @@
               }
             },
             "scope": "resource",
-            "markdownDescription": "Declare project details that CrossMinify cannot safely infer.\n\nUse the simpler visual settings first. Add advanced rules only after checking who uses the names, keys or paths involved.\n\n[Advanced contracts and examples](https://github.com/mebiusagency/crossminify/blob/main/README.md#advanced-contracts)"
+            "markdownDescription": "Declare project details that CrossMinify cannot safely infer.\n\nUse the simpler visual settings first. Add advanced rules only after checking who uses the names, keys or paths involved.\n\n[Advanced contracts and examples](https://github.com/mebiusagency/crossminify/blob/9a25ef81a50dd533a87672573d02191c6198ed56/README.md#advanced-contracts)"
           }
         }
       }
