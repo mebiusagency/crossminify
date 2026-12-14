@@ -86,7 +86,7 @@ async function examples() {
       const result = await minifyFile(path.join(source, file), source, engines, settings({ profile: 'advanced', 'html.attributeQuotes': 'keep', 'minification.SVG': true }));
       const after = await fs.readFile(result.output, 'utf8');
       assert.equal(await fs.readFile(path.join(source, file), 'utf8'), before);
-      single[file] = { before, after };
+      single[file] = { before, after, output: path.basename(result.output) };
     }
     assert.equal(single['index.html'].after, '<p title="Ready">A  B</p>');
     assert.equal(single['entry.php'].after, '<?php echo"A  B";?>');
@@ -94,7 +94,7 @@ async function examples() {
     assert.match(single['app.js'].after, /^window\.showNotice\("Ready"\);?$/);
     assert.equal(single['data.json'].after, '{"count":' + preciseNumber + ',"text":"A  B"}');
     assert(single['shape.svg'].after.includes(drawing));
-    assert.match(single['local.js'].after, /function\(([a-z])\)\{return showItems\(\1\)\}/);
+    assert.match(single['local.js'].after, /function\(n\)\{return showItems\(n\)\}/);
     assert.equal(single['dev.js'].after, 'startShop();');
     assert(single['fidelity.css'].after.includes(color));
     assert.equal(single['merge.css'].after, '.card{display:block}.card{color:red}');
@@ -115,6 +115,10 @@ async function examples() {
     };
     const noMinify = { 'minification.html': false, 'minification.css': false, 'minification.javascript': false };
     const cross = await project(crossFiles, noMinify);
+    const graph = cross.report.resourceDependencies;
+    for (const target of ['theme.css', 'app.js']) {
+      assert(graph.some(edge => edge.from === 'index.html' && edge.target === target), target);
+    }
     const mapped = cross.report.map['product-card'];
     assert.equal(mapped, 'm0');
     assert.match(await cross.read('index.html'), /class="m0".*id="contact"/);
@@ -168,10 +172,13 @@ async function examples() {
     assert.deepEqual(await moreBinary.bytes(renamedBinary), Buffer.from([0, 3, 10, 255]));
     assert.equal(await moreBinary.read('notes.txt'), 'Regular text');
 
+    const settingCount = contributes.configuration.flatMap(group => Object.values(group.properties))
+      .filter(setting => setting.included !== false).length;
+    assert.equal(settingCount, 36);
     return {
       single, mergedCss, drawing, compactDrawing, preciseNumber, color, mapped,
-      bannerPath, layouts, binary, collisionPath, syntheticReport,
-      settingCount: contributes.configuration.reduce((sum, group) => sum + Object.keys(group.properties).length, 0),
+      bannerPath, layouts, binary, collisionPath, syntheticReport, graph,
+      settingCount,
     };
   } finally {
     await fs.rm(temp, { recursive: true, force: true });
