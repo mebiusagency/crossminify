@@ -217,9 +217,15 @@ async function main(vsix){
     await window.locator('.tab').filter({hasText:'individual.js'}).first().waitFor({timeout:15000});
     const palette=window.locator('.quick-input-widget');
     await window.keyboard.press('F1');
-    await palette.locator('input').fill('CrossMinify');
-    await palette.getByText('CrossMinify: Minify File',{exact:true}).waitFor({timeout:15000});
-    await palette.getByText('CrossMinify: Obfuscate & Minify Project',{exact:true}).waitFor({timeout:15000});
+    await palette.locator('input').fill('>CrossMinify');
+    try{
+      await palette.getByText('CrossMinify: Minify File',{exact:true}).waitFor({timeout:15000});
+      await palette.getByText('CrossMinify: Obfuscate & Minify Project',{exact:true}).waitFor({timeout:15000});
+    }catch(error){
+      console.error('Command palette results:',await palette.innerText());
+      await capture('minify-file-palette-failure');
+      throw error;
+    }
     await capture('minify-file-command-palette');
     await window.keyboard.press('Escape');
 
