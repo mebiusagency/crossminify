@@ -1,39 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="840" height="520" viewBox="0 0 840 520" role="img" aria-labelledby="title description" xml:space="preserve">
-<title id="title">Two ways to build</title><desc id="description">The standalone command writes a sibling .min file. A project build analyzes dependencies, transforms the project and writes a private report beside the deployable folder.</desc>
-  <rect x="0.5" y="0.5" width="839" height="519" fill="#181325" stroke="#423552" rx="20"/>
-  <path d="M32 29H48V34H37V55H48V60H32Z" fill="#ECE5F5" stroke="none" stroke-width="1"/>
-  <path d="M68 29H52V34H63V55H52V60H68Z" fill="#B58CF2" stroke="none" stroke-width="1"/>
-  <text x="86" y="54" fill="#ECE5F5" font-size="30" font-family="Segoe UI" font-weight="700" text-anchor="start">Two ways to build</text>
-  <line x1="32" y1="75" x2="808" y2="75" stroke="#423552" stroke-width="1.5"/>
-  <rect x="32" y="100" width="380" height="389" fill="#211931" stroke="none" rx="10"/>
-  <text x="52" y="133" fill="#ECE5F5" font-size="23" font-family="Segoe UI" font-weight="700" text-anchor="start">Minify file</text>
-  <text x="52" y="165" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="400" text-anchor="start">One source file</text>
-  <line x1="52" y1="390" x2="52" y2="412" stroke="#B58CF2" stroke-width="2"/>
-  <polygon points="52,412 56,404 48,404" fill="#B58CF2" stroke="none" stroke-width="1"/>
-  <text x="52" y="443" fill="#B58CF2" font-size="23" font-family="Segoe UI" font-weight="700" text-anchor="start">Sibling .min file</text>
-  <text x="52" y="472" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="400" text-anchor="start">theme.min.css</text>
-  <rect x="428" y="100" width="380" height="389" fill="#211931" stroke="none" rx="10"/>
-  <text x="448" y="133" fill="#ECE5F5" font-size="23" font-family="Segoe UI" font-weight="700" text-anchor="start">Project build</text>
-  <text x="448" y="165" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="400" text-anchor="start">Source project</text>
-  <line x1="448" y1="390" x2="448" y2="412" stroke="#B58CF2" stroke-width="2"/>
-  <polygon points="448,412 452,404 444,404" fill="#B58CF2" stroke="none" stroke-width="1"/>
-  <text x="448" y="443" fill="#B58CF2" font-size="23" font-family="Segoe UI" font-weight="700" text-anchor="start">Production project + report</text>
-  <text x="448" y="472" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="400" text-anchor="start">Report beside the build folder</text>
-  <line x1="52" y1="177" x2="52" y2="233" stroke="#B58CF2" stroke-width="2"/>
-  <polygon points="52,233 56,225 48,225" fill="#B58CF2" stroke="none" stroke-width="1"/>
-  <line x1="448" y1="176" x2="448" y2="190" stroke="#B58CF2" stroke-width="2"/>
-  <polygon points="448,190 452,182 444,182" fill="#B58CF2" stroke="none" stroke-width="1"/>
-  <rect x="448" y="194" width="340" height="32" fill="#181325" stroke="#B58CF2" rx="6"/>
-  <text x="463" y="216" fill="#ECE5F5" font-size="19" font-family="Segoe UI" font-weight="700" text-anchor="start">Analyze project dependencies</text>
-  <line x1="448" y1="226" x2="448" y2="233" stroke="#B58CF2" stroke-width="2"/>
-  <polygon points="448,233 452,225 444,225" fill="#B58CF2" stroke="none" stroke-width="1"/>
-  <rect x="52" y="238" width="736" height="72" fill="#181325" stroke="#726183" rx="10"/>
-  <text x="70" y="265" fill="#ECE5F5" font-size="19" font-family="Segoe UI" font-weight="700" text-anchor="start">Shared transformations, controlled by Settings</text>
-  <text x="70" y="292" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="400" text-anchor="start">Minification  /  Local JS mangling  /  Development code removal</text>
-  <line x1="52" y1="310" x2="52" y2="390" stroke="#B58CF2" stroke-width="2"/>
-  <line x1="448" y1="311" x2="448" y2="323" stroke="#B58CF2" stroke-width="2"/>
-  <polygon points="448,323 452,315 444,315" fill="#B58CF2" stroke="none" stroke-width="1"/>
-  <rect x="448" y="328" width="340" height="55" fill="#181325" stroke="#B58CF2" rx="10"/>
-  <text x="463" y="352" fill="#ECE5F5" font-size="19" font-family="Segoe UI" font-weight="400" text-anchor="start">Cross-file obfuscation, file renaming</text>
-  <text x="463" y="374" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="400" text-anchor="start">and layout with reference updates</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="284" viewBox="0 0 720 284" role="img" aria-labelledby="title description">
+<title id="title">Two build paths</title><desc id="description">Minify file writes a sibling. A project build analyzes relationships, can update names and paths, and exports a separate project and report.</desc>
+  <rect x="0" y="0" width="720" height="284" fill="#f5f0fc" rx="14"/>
+  <text x="182" y="38" fill="#211931" font-size="25" font-family="Liberation Sans, Arial, sans-serif" font-weight="700" text-anchor="middle">Single file</text>
+  <text x="540" y="38" fill="#211931" font-size="25" font-family="Liberation Sans, Arial, sans-serif" font-weight="700" text-anchor="middle">Project folder</text>
+  <path d="M182 53L182 150" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
+  <path d="M177.84 142.02L182 150L186.16 142.02" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
+  <path d="M540 53L540 73" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
+  <path d="M535.84 65.02L540 73L544.16 65.02" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
+  <text x="540" y="97" fill="#211931" font-size="23" font-family="Liberation Sans, Arial, sans-serif" font-weight="700" text-anchor="middle">Analyze dependencies</text>
+  <text x="540" y="124" fill="#524463" font-size="18" font-family="Liberation Sans, Arial, sans-serif" font-weight="400" text-anchor="middle">Rewrite identifiers · optional paths</text>
+  <path d="M540 132L540 150" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
+  <path d="M535.84 142.02L540 150L544.16 142.02" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
+  <rect x="66" y="154" width="588" height="40" fill="#e8dbfa" rx="6"/>
+  <text x="360" y="181" fill="#693eaa" font-size="24" font-family="Liberation Sans, Arial, sans-serif" font-weight="700" text-anchor="middle">Minify supported content</text>
+  <path d="M182 194L182 222" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
+  <path d="M177.84 214.02L182 222L186.16 214.02" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
+  <path d="M540 194L540 222" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
+  <path d="M535.84 214.02L540 222L544.16 214.02" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
+  <text x="182" y="251" fill="#211931" font-size="23" font-family="Liberation Sans, Arial, sans-serif" font-weight="700" text-anchor="middle">Sibling .min file</text>
+  <text x="540" y="246" fill="#211931" font-size="23" font-family="Liberation Sans, Arial, sans-serif" font-weight="700" text-anchor="middle">Deployable folder</text>
+  <text x="540" y="270" fill="#524463" font-size="18" font-family="Liberation Sans, Arial, sans-serif" font-weight="400" text-anchor="middle">+ private report</text>
 </svg>

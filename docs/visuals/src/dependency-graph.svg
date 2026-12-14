@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="294" viewBox="0 0 720 294" role="img" aria-labelledby="title description">
+<title id="title">One mapping across the file graph</title><desc id="description">The HTML document links its CSS and JavaScript. Their class and selector uses follow the same private name mapping.</desc>
+  <rect x="0" y="0" width="720" height="294" fill="#f5f0fc" rx="14"/>
+  <text x="360" y="45" fill="#211931" font-size="25" font-family="Liberation Mono, Consolas, monospace" font-weight="700" text-anchor="middle">index.html</text>
+  <path d="M311 60L170 115" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
+  <path d="M175.93 108.23L170 115L178.95 115.97" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
+  <path d="M410 60L555 115" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
+  <path d="M546.06 116.05L555 115L549.01 108.28" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
+  <text x="201" y="82" fill="#524463" font-size="18" font-family="Liberation Sans, Arial, sans-serif" font-weight="400" text-anchor="middle">stylesheet</text>
+  <text x="523" y="82" fill="#524463" font-size="18" font-family="Liberation Sans, Arial, sans-serif" font-weight="400" text-anchor="middle">script</text>
+  <text x="151" y="145" fill="#211931" font-size="24" font-family="Liberation Mono, Consolas, monospace" font-weight="700" text-anchor="middle">theme.css</text>
+  <text x="568" y="145" fill="#211931" font-size="24" font-family="Liberation Mono, Consolas, monospace" font-weight="700" text-anchor="middle">app.js</text>
+  <text x="360" y="113" fill="#693eaa" font-size="20" font-family="Liberation Sans, Arial, sans-serif" font-weight="400" text-anchor="middle">class</text>
+  <text x="151" y="173" fill="#693eaa" font-size="20" font-family="Liberation Sans, Arial, sans-serif" font-weight="400" text-anchor="middle">CSS selector</text>
+  <text x="568" y="173" fill="#693eaa" font-size="20" font-family="Liberation Sans, Arial, sans-serif" font-weight="400" text-anchor="middle">DOM query</text>
+  <path d="M360 125V224M151 184L271 224M568 184L449 224" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round" stroke-dasharray="4 5"/>
+  <rect x="187" y="225" width="346" height="42" fill="#e8dbfa" rx="6"/>
+  <text x="310" y="253" fill="#211931" font-size="23" font-family="Liberation Mono, Consolas, monospace" font-weight="700" text-anchor="middle">product-card</text>
+  <path d="M407 245L453 245" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
+  <path d="M445.02 249.16L453 245L445.02 240.84" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
+  <text x="481" y="253" fill="#693eaa" font-size="23" font-family="Liberation Mono, Consolas, monospace" font-weight="700" text-anchor="middle">m0</text>
+</svg>

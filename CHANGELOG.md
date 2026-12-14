@@ -22,6 +22,9 @@
 - Include deployment resources by default, detect eligible binary formats automatically and retain the hidden legacy extension setting.
 - Label the seven type-specific path controls Renaming and add file, folder and extension examples to Exclusions.
 
+- Restore the functional symbols in the five-line build summary.
+- Place compact, engine-verified diagrams alongside the relevant README sections.
+
 ### Engine and validation
 
 - Compact multiline CSS custom-property math in files and embedded styles, including nested groups and supported variable fallbacks.

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="245" viewBox="0 0 720 245" role="img" aria-labelledby="title description">
+<title id="title">Deployment and private report</title><desc id="description">A synthetic export creates adjacent deliverables. The private report gives the original and new paths and measures uncompressed web text bytes.</desc>
+  <rect x="0" y="0" width="720" height="245" fill="#f5f0fc" rx="14"/>
+  <path d="M44 43V139M44 71H62M44 139H62" fill="none" stroke="#ad9ac4" stroke-width="2" stroke-linecap="round"/>
+  <text x="73" y="76" fill="#211931" font-size="23" font-family="Liberation Mono, Consolas, monospace" font-weight="700" text-anchor="start">site-export/</text>
+  <text x="74" y="103" fill="#693eaa" font-size="19" font-family="Liberation Sans, Arial, sans-serif" font-weight="400" text-anchor="start">Deploy</text>
+  <text x="73" y="143" fill="#211931" font-size="18" font-family="Liberation Mono, Consolas, monospace" font-weight="700" text-anchor="start">site-export.report.json</text>
+  <text x="74" y="169" fill="#785322" font-size="19" font-family="Liberation Sans, Arial, sans-serif" font-weight="400" text-anchor="start">Private</text>
+  <text x="381" y="48" fill="#211931" font-size="24" font-family="Liberation Sans, Arial, sans-serif" font-weight="700" text-anchor="start">Web text</text>
+  <text x="381" y="82" fill="#524463" font-size="16" font-family="Liberation Sans, Arial, sans-serif" font-weight="400" text-anchor="start">Source</text>
+  <rect x="381" y="91" width="220" height="14" fill="#d2c4e7" rx="6"/>
+  <text x="615" y="104" fill="#211931" font-size="19" font-family="Liberation Mono, Consolas, monospace" font-weight="400" text-anchor="start">382 B</text>
+  <text x="381" y="137" fill="#524463" font-size="16" font-family="Liberation Sans, Arial, sans-serif" font-weight="400" text-anchor="start">Export</text>
+  <rect x="381" y="146" width="196.38743455497382" height="14" fill="#693eaa" rx="6"/>
+  <text x="615" y="160" fill="#693eaa" font-size="19" font-family="Liberation Mono, Consolas, monospace" font-weight="400" text-anchor="start">341 B</text>
+  <path d="M37 190H683" fill="none" stroke="#ad9ac4" stroke-width="2" stroke-linecap="round"/>
+  <text x="38" y="221" fill="#211931" font-size="21" font-family="Liberation Mono, Consolas, monospace" font-weight="400" text-anchor="start">assets/banner.png</text>
+  <path d="M291 214L347 214" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
+  <path d="M339.02 218.16L347 214L339.02 209.84" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
+  <text x="366" y="221" fill="#693eaa" font-size="21" font-family="Liberation Mono, Consolas, monospace" font-weight="400" text-anchor="start">vv58/xz1q.png</text>
+</svg>

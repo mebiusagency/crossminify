@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="211" viewBox="0 0 720 211" role="img" aria-labelledby="title description">
+<title id="title">Exact color and geometry</title><desc id="description">The original color expression is unchanged. The two SVG command sequences draw an identical triangle.</desc>
+  <rect x="0" y="0" width="720" height="211" fill="#f5f0fc" rx="14"/>
+  <text x="38" y="40" fill="#211931" font-size="24" font-family="Liberation Sans, Arial, sans-serif" font-weight="700" text-anchor="start">CSS color</text>
+  <text x="382" y="40" fill="#211931" font-size="24" font-family="Liberation Sans, Arial, sans-serif" font-weight="700" text-anchor="start">SVG geometry</text>
+  <path d="M351 31V180" fill="none" stroke="#ad9ac4" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="90" cy="104" r="35" fill="oklch(62.35% .193 293.4)"/>
+  <circle cx="253" cy="104" r="35" fill="oklch(62.35% .193 293.4)"/>
+  <path d="M141 104L202 104" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
+  <path d="M194.02 108.16L202 104L194.02 99.84" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
+  <text x="39" y="177" fill="#524463" font-size="19" font-family="Liberation Mono, Consolas, monospace" font-weight="400" text-anchor="start">oklch(62.35% .193 293.4)</text>
+  <path d="M 0 0 L 12 0 L 12 8 Z" transform="translate(398 72) scale(7)" fill="#b58cf2" stroke="#211931" stroke-width="0.28"/>
+  <path d="M0 0H12V8Z" transform="translate(578 72) scale(7)" fill="#b58cf2" stroke="#211931" stroke-width="0.28"/>
+  <path d="M502 104L551 104" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
+  <path d="M543.02 108.16L551 104L543.02 99.84" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
+  <text x="439" y="161" fill="#524463" font-size="16" font-family="Liberation Mono, Consolas, monospace" font-weight="400" text-anchor="middle">M 0 0 L 12 0</text>
+  <text x="439" y="181" fill="#524463" font-size="16" font-family="Liberation Mono, Consolas, monospace" font-weight="400" text-anchor="middle">L 12 8 Z</text>
+  <text x="620" y="170" fill="#693eaa" font-size="17" font-family="Liberation Mono, Consolas, monospace" font-weight="400" text-anchor="middle">M0 0H12V8Z</text>
+</svg>

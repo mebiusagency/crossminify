@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="164" viewBox="0 0 720 164" role="img" aria-labelledby="title description">
+<title id="title">A sibling file</title><desc id="description">The original stylesheet stays in its folder. The minified stylesheet is added beside it.</desc>
+  <rect x="0" y="0" width="720" height="164" fill="#f5f0fc" rx="14"/>
+  <text x="37" y="39" fill="#211931" font-size="21" font-family="Liberation Mono, Consolas, monospace" font-weight="700" text-anchor="start">site/</text>
+  <text x="431" y="39" fill="#211931" font-size="21" font-family="Liberation Mono, Consolas, monospace" font-weight="700" text-anchor="start">site/</text>
+  <path d="M47 48V69H70" fill="none" stroke="#ad9ac4" stroke-width="2" stroke-linecap="round"/>
+  <path d="M441 48V103H464M441 69H464" fill="none" stroke="#ad9ac4" stroke-width="2" stroke-linecap="round"/>
+  <text x="78" y="76" fill="#211931" font-size="21" font-family="Liberation Mono, Consolas, monospace" font-weight="400" text-anchor="start">theme.css</text>
+  <text x="472" y="76" fill="#211931" font-size="21" font-family="Liberation Mono, Consolas, monospace" font-weight="400" text-anchor="start">theme.css</text>
+  <text x="472" y="110" fill="#693eaa" font-size="21" font-family="Liberation Mono, Consolas, monospace" font-weight="700" text-anchor="start">theme.min.css</text>
+  <path d="M306 73L399 73" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
+  <path d="M391.02 77.16L399 73L391.02 68.84" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
+  <text x="36" y="142" fill="#524463" font-size="18" font-family="Liberation Mono, Consolas, monospace" font-weight="400" text-anchor="start">.card { color: red; }</text>
+  <text x="430" y="142" fill="#524463" font-size="18" font-family="Liberation Mono, Consolas, monospace" font-weight="400" text-anchor="start">.card{color:red}</text>
+</svg>

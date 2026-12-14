@@ -49,7 +49,7 @@ function percent(group,digits){
   const rounded=Math.abs(reduction).toFixed(digits);
   return (reduction<0?'-':'')+rounded+'%';
 }
-const successMessage='Successfully CrossMinified ✓';
+const successMessage='✅ Successfully CrossMinified';
 function successLines(report){
   const s=report.summary;
   const breakdown=formatGroups.flatMap(([label,types])=>{
@@ -62,9 +62,9 @@ function successLines(report){
   const disabled=(key)=>report.features?.[key]===false?' (disabled)':'';
   return [
     successMessage,
-    minification+(breakdown.length?' ('+breakdown.join(', ')+')':''),
-    n(report.renamed??0)+' identifiers obfuscated'+disabled('identifiers'),
-    n(s.pathChanged)+(s.pathChanged===1?' file path changed':' file paths changed')+disabled('fileRenaming'),
+    '📉 '+minification+(breakdown.length?' ('+breakdown.join(', ')+')':''),
+    '🔒 '+n(report.renamed??0)+' identifiers obfuscated'+disabled('identifiers'),
+    '🏷️ '+n(s.pathChanged)+(s.pathChanged===1?' file path changed':' file paths changed')+disabled('fileRenaming'),
     n(s.files)+(s.files===1?' file exported':' files exported')
   ];
 }
