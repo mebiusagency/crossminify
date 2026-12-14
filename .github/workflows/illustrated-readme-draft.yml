@@ -1,0 +1,41 @@
+name: Render illustrated README draft
+on:
+  push:
+    branches: [work/v1-illustrated-readme]
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: node docs/visuals/render.cjs
+      - name: Render and review the complete README
+        env:
+          CROSSMINIFY_README_CAPTURES: research-output/readme-review
+        run: node docs/visuals/export.cjs --export
+      - name: Return figure bytes
+        run: |
+          node - <<'NODE'
+          const fs=require('node:fs');
+          for(const [folder,kind] of [['media/readme','png'],['docs/visuals/src','svg']]){
+            const names=['banner','overview','minify-file','fidelity','dependency-graph','directory-restructuring','build-report'];
+            for(const name of names){
+              const data=fs.readFileSync(folder+'/'+name+'.'+kind).toString('base64');
+              for(let start=0;start<data.length;start+=6000)console.log('FIGURE '+name+'.'+kind+' '+data.slice(start,start+6000));
+            }
+          }
+          NODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: illustrated-readme-preview
+          path: |
+            research-output/readme-review/
+            media/readme/
+            docs/visuals/src/

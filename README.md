@@ -1,6 +1,4 @@
-# CrossMinify
-
-<img src="icon.png" alt="CrossMinify logo" width="72" height="72">
+# ![CrossMinify. Ship a lighter site. Minify files and build sites in VS Code.](media/readme/banner.png)
 
 **Project-wide minification and cross-file mangling for VS Code, with dependency-aware file renaming and directory restructuring.**
 
@@ -17,7 +15,7 @@ CrossMinify creates a separate production build of a local static or simple PHP 
 3. Run **CrossMinify: Obfuscate & minify project** from the command palette (`Ctrl+Shift+P` / `Cmd+Shift+P`).
 4. Review the build report and test the generated site before deploying it.
 
-The build writes an output directory beside the source and a private JSON report beside that output. Use **Open folder** or **Open report** after the build. Keep the report out of your deployment because it contains original-to-output name mappings.
+For a source folder named `site/`, the build creates `site-crossminify-<timestamp>/` and `site-crossminify-<timestamp>.report.json` in the same parent folder. Use **Open folder** or **Open report** after the build. Keep the report out of your deployment because it contains original-to-output name mappings.
 
 If VS Code closes during export, a directory containing `.crossminify-incomplete` still needs verification. Run a fresh build before deploying.
 
@@ -105,7 +103,7 @@ VS Code generates some native labels from their configuration keys. The Settings
 
 CrossMinify inventories the project and builds a shared analysis of resource dependencies, PHP template output, dictionary consumers and JavaScript value flow before transforming files. Start with the normal visual settings; no project-specific declarations are required for supported patterns. It follows bounded constant expressions, simple DOM attribute flows, finite ID and fragment lookups, and recognized media-derived URL expressions. It can infer synchronized top-level JSON keys when a supported PHP loader and JavaScript dictionary consumer refer to the same local dictionaries. Advanced contracts remain optional.
 
-![The HTML page links a stylesheet and a script. Its class, the CSS selector and the DOM query share one mapping from product-card to m0.](media/readme/dependency-graph.png)
+![Two matching product cards illustrate the page before and after the rewrite. The HTML, CSS and JavaScript files all switch from product-card to m0.](media/readme/dependency-graph.png)
 
 JavaScript flow supports isolated documents and pages with compatible companion scripts. It follows local module chains, named reexports and compatible top-level fetch calls with bounded local URL expressions. Immutable imports and earlier parser-ordered classic scripts can resolve supported fetch URLs. Classic scripts can also assign bounded string values to shared lexical variables before a separate script issues top-level requests, provided every consuming document gives a consistent result. A shared script can prove root-relative paths across pages in different directories. Routes or script effects that leave the document base ambiguous preserve affected relative paths. PHP analysis recognizes supported assignments, finite branches, local JSON reads, literal-key output and static SVG inclusion. Local PHP includes in ordinary HTML containers can contribute identifiers, links and images from balanced partials. An entry template can select from a finite set of markup variants, and those variants can include other partials by literal local paths. Root-relative link and image paths can be rewritten as part of normal resource relocation. Include paths and resources reached by relative URLs from a partial stay in place. Unknown executable markup and unresolved dynamic resource paths can prevent transformations.
 
@@ -161,7 +159,7 @@ File stems and eligible Compact directory names use a SHA-256 signature of the o
 
 Generated signatures are reserved in a deterministic order within the layout plan. Existing paths are checked case-insensitively, including occupied directory names and Windows device names. A conflict extends the signature one character at a time. The private report lists the original path, the conflicting signature or occupied path, and the final namespace allocation. Adding, removing or changing unrelated files leaves the signature stable. Adding or removing a conflicting candidate can change which path receives the shorter prefix, and changing a source path or a declared dependency group can change its destination. Changing layout can change the directory and the collisions considered.
 
-![The original path determines the filename signature. Three folder trees compare Original, Compact and Flat. The Compact image reference points to vv58/xz1q.png.](media/readme/directory-restructuring.png)
+![The same xz1q.png image stays in assets in Original, moves into the shorter vv58 folder in Compact and sits at the root in Flat.](media/readme/directory-restructuring.png)
 
 ### Exclusions
 
@@ -228,7 +226,7 @@ Example:
 
 ## Build report
 
-![One synthetic build writes a deployable folder alongside a private report. The report links the original and exported asset paths and compares uncompressed web text bytes.](media/readme/build-report.png)
+![Three items share one parent folder: the source site, the new deployable folder and the private JSON report.](media/readme/build-report.png)
 
 The output channel ends with a compact success summary of web-text minification, cross-file identifiers and changed file paths. The detailed report counts basename changes in `renamedFiles`, directory changes in `movedFiles`, and their union in `changedPaths`. The breakdown separates renamed only, moved only, and both. Each exported file has one outcome, transformed, preserved by rule, or otherwise unchanged. A transformed file can have changed bytes, a changed path, or both. Disabled options are explicitly marked. The detailed output also summarizes exported file counts, changed content, changed paths, actual uncompressed bytes before/after for web text, other resources and the entire exported project, renamed identifiers, preserved candidates and excluded inputs. The separate JSON report contains per-file measurements, mappings, recognized resource dependencies, automatic analysis evidence and reasons why transformations were skipped. CI packages also record their source revision in the report. The analysis inventory is not an exhaustive runtime dependency graph.
 
