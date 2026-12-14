@@ -8,7 +8,7 @@ context.subscriptions.push(vscode.commands.registerCommand('crossminify.minifyFi
   if(busy){vscode.window.showWarningMessage('CrossMinify is already transforming files.');return;}
   busy=true;
   try{
-    if(!vscode.workspace.isTrusted)throw Error('The workspace must be trusted in VS Code.');
+    if(!vscode.workspace.isTrusted)throw Error('Trust this workspace in VS Code before running CrossMinify.');
     if(selection?.length>1)throw Error('Select one file to minify.');
     uri??=vscode.window.activeTextEditor?.document.uri;
     if(!uri||uri.scheme!=='file')throw Error('Select a saved local file.');
@@ -36,10 +36,10 @@ context.subscriptions.push(vscode.commands.registerCommand('crossminify.minifyFi
   }finally{busy=false;}
 }));
 context.subscriptions.push(vscode.commands.registerCommand('crossminify.projectMinify',async()=>{if(busy){vscode.window.showWarningMessage('CrossMinify is already transforming files.');return;}busy=true;try{
-  if(!vscode.workspace.isTrusted)throw Error('The workspace must be trusted in VS Code.');
+  if(!vscode.workspace.isTrusted)throw Error('Trust this workspace in VS Code before running CrossMinify.');
   const ws=vscode.workspace.workspaceFolders??[];let folder=ws.length===1?ws[0]:undefined;
-  if(ws.length>1){folder=await vscode.window.showWorkspaceFolderPick({placeHolder:'Source folder to build'});if(!folder)return;}
-  if(!folder){const selection=await vscode.window.showOpenDialog({canSelectFiles:false,canSelectFolders:true,canSelectMany:false,openLabel:'Source folder'});if(!selection?.length)return;folder={uri:selection[0]};}
+  if(ws.length>1){folder=await vscode.window.showWorkspaceFolderPick({placeHolder:'Choose a source folder to build'});if(!folder)return;}
+  if(!folder){const selection=await vscode.window.showOpenDialog({canSelectFiles:false,canSelectFolders:true,canSelectMany:false,openLabel:'Choose folder'});if(!selection?.length)return;folder={uri:selection[0]};}
   if(folder.uri.scheme!=='file')throw Error('Only local folders are supported in this extension.');
   const configuration=vscode.workspace.getConfiguration('crossminify',folder.uri);
   const settings=readSettings(configuration);
@@ -53,7 +53,7 @@ context.subscriptions.push(vscode.commands.registerCommand('crossminify.projectM
   channel.clear();channel.appendLine(`CrossMinify ${context.extension.packageJSON.version}\nSource: ${root}\nOutput: ${out}`);
   const r=await vscode.window.withProgress({location:vscode.ProgressLocation.Notification,title:'CrossMinify',cancellable:false},p=>build(root,out,engines,settings,s=>channel.appendLine(s),message=>p.report({message})));
   channel.appendLine('\n'+summaryLines(r).join('\n'));
-  channel.appendLine(`\nPreserve Files (${preservation.source}): ${preservation.patterns.join(', ')||'empty list'}\nMatching source files preserved: ${r.preserved.length}`);
+  channel.appendLine(`\nPreserve files (${preservation.source}): ${preservation.patterns.join(', ')||'empty list'}\nMatching source files preserved: ${r.preserved.length}`);
   if(r.skipped.length)channel.appendLine('\nPreserved identifiers:\n'+r.skipped.join(', '));
   if(Object.keys(r.skippedFiles).length)channel.appendLine('\nPreserved file candidates:\n'+Object.entries(r.skippedFiles).map(([name,reason])=>name+': '+reason).join('\n'));
   if(r.dependencyIssues.length){
@@ -73,11 +73,11 @@ context.subscriptions.push(vscode.commands.registerCommand('crossminify.projectM
   channel.appendLine('\n'+successLines(r).join('\n'));
   channel.show(true);
   // A notification must not keep the build command pending until user input.
-  Promise.resolve(vscode.window.showInformationMessage(notificationText(r), 'Open folder','Open report','Settings')).then(async action=>{
+  Promise.resolve(vscode.window.showInformationMessage(notificationText(r), 'Open folder','Open report','Open settings')).then(async action=>{
     if(action==='Open folder')await vscode.commands.executeCommand('vscode.openFolder',vscode.Uri.file(out),true);
     if(action==='Open report')await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.file(report)));
-    if(action==='Settings')await vscode.commands.executeCommand('crossminify.openSettings');
-  }).catch(error=>{channel.appendLine('Unable to open build result: '+error.message);vscode.window.showErrorMessage('CrossMinify: '+error.message);});
+    if(action==='Open settings')await vscode.commands.executeCommand('crossminify.openSettings');
+  }).catch(error=>{channel.appendLine('Could not open the build result: '+error.message);vscode.window.showErrorMessage('CrossMinify: '+error.message);});
   return {outputDirectory:out,reportPath:report};
 
 }catch(e){channel.appendLine(String(e.stack??e));channel.show(true);vscode.window.showErrorMessage(`CrossMinify: ${e.message}`);}finally{busy=false;}}));}

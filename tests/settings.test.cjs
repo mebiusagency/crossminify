@@ -13,12 +13,13 @@ test('all primary settings have native types and concise English descriptions',(
 test('JSON minification defaults on and can be disabled',()=>{assert.equal(readSettings(config({})).enabled.json,true);assert.equal(readSettings(config({'minification.json':false})).enabled.json,false);});
 
 test('native compile constants accept JSON scalars and reject ambiguous or executable inputs',()=>{
-  const key='javascript.compileConstants';
+  const key='javascript.developmentCodeRemoval';
   const schema=require('../package.json').contributes.configuration
     .find(group=>group.title==='JavaScript').properties['crossminify.'+key];
   assert.deepEqual(schema.default,['window.PRODUCTION = true']);
   assert(schema.markdownDescription.includes('`if (!window.PRODUCTION) { debug(); }` → Removed'));
-  assert.doesNotMatch(schema.markdownDescription,/\*\*Input:\*\*|window\.PRODUCTION = true/);
+  assert.match(schema.markdownDescription,/With `window\.PRODUCTION = true` \(default\)/);
+  assert.doesNotMatch(schema.markdownDescription,/\*\*Input:\*\*/);
   const defaults=readSettings(config({}));
   assert.deepEqual({...defaults.compileConstants},{'window.PRODUCTION':true});
   assert.equal(defaults.compileConstantsInherited,true);
@@ -28,7 +29,37 @@ test('native compile constants accept JSON scalars and reject ambiguous or execu
   assert.deepEqual({...readSettings(config({[key]:['__DEV__ = false','config.route = "/posts"','TIMEOUT = 80','EMPTY = null']})).compileConstants},
     {__DEV__:false,'config.route':'/posts',TIMEOUT:80,EMPTY:null});
   for(const list of [['DEBUG = working()'],['debug.flag.name = false'],['debug["flag"] = false'],['DEBUG = {}'],['DEBUG = 1e500'],['DEBUG = true','DEBUG = false'],
-    ['__proto__ = false'],['in = false']])assert.throws(()=>readSettings(config({[key]:list})),/compile\s?constant/i);
+    ['__proto__ = false'],['in = false']])assert.throws(()=>readSettings(config({[key]:list})),/developmentCodeRemoval|compile constant/i);
+});
+
+test('development code removal keeps the legacy key hidden and respects configuration scope',()=>{
+  const current='javascript.developmentCodeRemoval',legacy='javascript.compileConstants';
+  const fields=Object.assign({},...require('../package.json').contributes.configuration.map(group=>group.properties));
+  assert.equal(Object.values(fields).filter(field=>field.included!==false).length,37);
+  assert.equal(fields['crossminify.'+legacy].included,false);
+  assert.deepEqual(fields['crossminify.'+legacy].default,fields['crossminify.'+current].default);
+
+  const inspect=(newValues,oldValues)=>({
+    ...config({}),
+    inspect:key=>key===current?{defaultValue:['window.PRODUCTION = true'],...newValues}:key===legacy?oldValues:undefined
+  });
+  const cases=[
+    [{},{globalValue:['OLD = true']},{OLD:true}],
+    [{globalValue:['CURRENT = true']},{workspaceValue:['OLD = true']},{OLD:true}],
+    [{workspaceValue:['CURRENT = 1']},{workspaceValue:['OLD = 1']},{CURRENT:1}],
+    [{workspaceValue:[]},{globalValue:['OLD = 1']},{}],
+    [{workspaceValue:['CURRENT = false']},{workspaceFolderValue:[]},{}],
+    [{workspaceFolderValue:['window.PRODUCTION = true']},{workspaceValue:['OLD = 1']},{'window.PRODUCTION':true}]
+  ];
+  for(const [newValues,oldValues,expected] of cases){
+    const settings=readSettings(inspect(newValues,oldValues));
+    assert.deepEqual({...settings.compileConstants},expected);
+    assert.equal(settings.compileConstantsInherited,false);
+  }
+  assert.equal(readSettings(inspect({},{})).compileConstantsInherited,true);
+  assert.deepEqual({...readSettings(config({[legacy]:['OLD = false']})).compileConstants},{OLD:false});
+  assert.deepEqual({...readSettings(config({[current]:[],[legacy]:['OLD = false']})).compileConstants},{});
+  assert.throws(()=>readSettings(inspect({},{workspaceValue:['FLAG = invalid()']})),/crossminify\.javascript\.compileConstants/);
 });
 
 test('layout defaults to original and does not implicitly opt in assets',()=>{assert.equal(readSettings(config({})).cross.layout,'original');const b=readSettings(config({'obfuscation.layout':'flat'}));assert.equal(b.cross.layout,'flat');assert.deepEqual(b.cross.privateAssets,[]);});

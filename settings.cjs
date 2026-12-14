@@ -4,12 +4,33 @@ const {preserveMatcher}=require('./static-paths.cjs');
 const configuration=require('./package.json').contributes.configuration;
 const preserveDefaults=configuration.find(group=>group.title==='Exclusions')
   .properties['crossminify.exclusions.preserve'].default;
-const compileConstantsKey='javascript.compileConstants';
+const compileConstantsKey='javascript.developmentCodeRemoval';
+const legacyCompileConstantsKey='javascript.compileConstants';
 const compileConstantsDefault=configuration.find(group=>group.title==='JavaScript')
   .properties['crossminify.'+compileConstantsKey].default;
 const plain=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 function merge(a,b){if(!plain(b))return b;const out={...a};for(const [k,v] of Object.entries(b)){if(['__proto__','constructor','prototype'].includes(k))throw Error('Invalid settings key: '+k);out[k]=plain(v)?merge(plain(out[k])?out[k]:{},v):v;}return out;}
-function compileConstants(items){
+function configuredConstants(config){
+  const current=config.inspect?.(compileConstantsKey),legacy=config.inspect?.(legacyCompileConstantsKey);
+  for(const scope of ['workspaceFolderValue','workspaceValue','globalValue']){
+    // Respect VS Code's scope precedence across the two keys. Prefer the
+    // current key only when both settings are defined in the same scope.
+    if(current?.[scope]!==undefined)return {key:compileConstantsKey,items:current[scope],inherited:false};
+    if(legacy?.[scope]!==undefined)return {key:legacyCompileConstantsKey,items:legacy[scope],inherited:false};
+  }
+  if(!current&&!legacy){
+    const value=config.get(compileConstantsKey);
+    if(value!==undefined)return {key:compileConstantsKey,items:value,inherited:false};
+    const old=config.get(legacyCompileConstantsKey);
+    if(old!==undefined)return {key:legacyCompileConstantsKey,items:old,inherited:false};
+  }
+  return {key:compileConstantsKey,items:current?.defaultValue??compileConstantsDefault,inherited:true};
+}
+function compileConstants(items,key){
+  const label='crossminify.'+key;
+  if(!Array.isArray(items)||!items.every(item=>typeof item==='string'&&item.trim().length>0)){
+    throw Error('Invalid setting '+label+'. Use a list of non-empty strings.');
+  }
   const definitions=Object.create(null);
   for(const item of items){
     const match=/^\s*([$A-Z_a-z][$\w]*(?:\.[$A-Z_a-z][$\w]*)?)\s*=\s*(.+)$/s.exec(item);
@@ -17,7 +38,7 @@ function compileConstants(items){
     if(match)try{value=JSON.parse(match[2]);}catch{}
     if(!match||value===undefined||value!==null&&typeof value==='object'||typeof value==='number'&&!Number.isFinite(value)||
       match[1].split('.').some(name=>['__proto__','prototype','constructor','undefined','NaN','Infinity','eval','arguments'].includes(name))){
-      throw Error('Invalid setting crossminify.javascript.compileConstants: use NAME or OBJECT.NAME = a JSON scalar (for example window.PRODUCTION = true).');
+      throw Error('Invalid setting '+label+'. Use NAME = value or OBJECT.NAME = value with a JSON scalar.');
     }
     let token;
     try{token=require('acorn').parse(match[1],{ecmaVersion:'latest',sourceType:'module'}).body[0]?.expression;}catch{}
@@ -38,6 +59,7 @@ function readSettings(config){
   // Validate all visible settings, including those belonging to disabled features.
   // This avoids silently carrying invalid configuration into a later build.
   for(const group of configuration)for(const [key,schema] of Object.entries(group.properties)){
+    if(key==='crossminify.'+compileConstantsKey||key==='crossminify.'+legacyCompileConstantsKey)continue;
     const value=get(key.slice('crossminify.'.length),schema.default);
     if(schema.enum&&!schema.enum.includes(value))throw Error('Invalid setting '+key+': expected one of '+schema.enum.join(', ')+'.');
   }
@@ -80,11 +102,8 @@ function readSettings(config){
   cross.skipMinify=get('exclusions.skipMinification',[]);
   cross.keepPaths=get('exclusions.keepPaths',[]);
   cross.omit=get('exclusions.omit',[]);
-  const compileConstantsScope=config.inspect?.(compileConstantsKey);
-  const compileConstantsInherited=compileConstantsScope?
-    [compileConstantsScope.globalValue,compileConstantsScope.workspaceValue,compileConstantsScope.workspaceFolderValue].every(value=>value===undefined):
-    config.get(compileConstantsKey)===undefined;
-  return {profile,css,js,html,cross,compileConstantsInherited,
-    compileConstants:compileConstants(get(compileConstantsKey,compileConstantsDefault)),enabled:{html:get('minification.html',true),php:get('minification.php',true),css:get('minification.css',true),javascript:get('minification.javascript',true),json:get('minification.json',true),svg:get('minification.svg',false)}};
+  const constants=configuredConstants(config);
+  return {profile,css,js,html,cross,compileConstantsInherited:constants.inherited,
+    compileConstants:compileConstants(constants.items,constants.key),enabled:{html:get('minification.html',true),php:get('minification.php',true),css:get('minification.css',true),javascript:get('minification.javascript',true),json:get('minification.json',true),svg:get('minification.svg',false)}};
 }
 module.exports={readSettings,preserveMatcher,preserveDefaults};

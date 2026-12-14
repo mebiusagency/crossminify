@@ -23,7 +23,7 @@ exports.run=async()=>{
   const nativeSettings=vscode.workspace.getConfiguration('crossminify',vscode.Uri.file(root));
   assert.deepEqual(nativeSettings.inspect('exclusions.preserve').defaultValue,
     ['.htaccess','web.config','robots.txt','sitemap*.xml','manifest.json','*.webmanifest','.well-known/**']);
-  const compileKey='javascript.compileConstants';
+  const compileKey='javascript.developmentCodeRemoval';
   const compileSetting=nativeSettings.inspect(compileKey);
   assert.deepEqual(compileSetting.defaultValue,['window.PRODUCTION = true']);
   assert.equal(compileSetting.globalValue,undefined);
@@ -84,6 +84,45 @@ exports.run=async()=>{
     await exportProfile('advanced',true,false);
     await nativeSettings.update(compileKey,undefined,target);
     await exportProfile('advanced',false);
+    const legacyKey='javascript.compileConstants';
+    const workspaceSettings=path.join(root,'.vscode','settings.json');
+    const beforeLegacy=await fs.readFile(workspaceSettings).catch(error=>{
+      if(error.code==='ENOENT')return null;
+      throw error;
+    });
+    try{
+      await nativeSettings.update(compileKey,['window.PRODUCTION = true','EXTRA_FLAG = 99'],vscode.ConfigurationTarget.Global);
+      const old=['window.PRODUCTION = false','EXTRA_FLAG = 7'];
+      await fs.mkdir(path.dirname(workspaceSettings),{recursive:true});
+      const written={...JSON.parse(beforeLegacy?.toString('utf8')??'{}'),['crossminify.'+legacyKey]:old};
+      await fs.writeFile(workspaceSettings,JSON.stringify(written));
+      let inspected;
+      for(let attempts=0;attempts<80;attempts++){
+        const scope=vscode.workspace.getConfiguration('crossminify',vscode.Uri.file(root)).inspect(legacyKey);
+        inspected=scope?.workspaceValue??scope?.workspaceFolderValue;
+        if(inspected!==undefined)break;
+        await new Promise(resolve=>setTimeout(resolve,125));
+      }
+      assert.deepEqual(inspected,old,'An existing workspace file must expose the hidden legacy key');
+      await exportProfile('advanced',true,undefined,7);
+      const legacyOutput=await vscode.commands.executeCommand('crossminify.minifyFile',vscode.Uri.file(path.join(root,'app.js')));
+      assert(legacyOutput,'Minify file must accept the legacy configuration');
+      try{
+        const code=await fs.readFile(legacyOutput.output,'utf8');
+        const context={window:{}};
+        vm.runInNewContext(code,context);
+        assert.equal(context.developmentOnly,true);
+        assert.equal(context.extraResult,7);
+      }finally{await fs.rm(legacyOutput.output,{force:true});}
+      await nativeSettings.update(compileKey,[],target);
+      await exportProfile('advanced',true,false);
+      console.log('Verified legacy workspace values, scope precedence and explicit clearing in the installed VS Code host.');
+    }finally{
+      if(beforeLegacy)await fs.writeFile(workspaceSettings,beforeLegacy);
+      else await fs.rm(workspaceSettings,{force:true});
+      await nativeSettings.update(compileKey,undefined,vscode.ConfigurationTarget.Global);
+    }
+
   }finally{
     await nativeSettings.update(compileKey,undefined,target);
     await nativeSettings.update('profile',undefined,target);
@@ -112,6 +151,6 @@ exports.run=async()=>{
   assert.equal(await vscode.commands.executeCommand('crossminify.minifyFile',dirtyUri),undefined);
   await assert.rejects(fs.access(path.join(root,'dirty.min.js')),{code:'ENOENT'});
   assert.equal(await fs.readFile(dirtyUri.fsPath,'utf8'),'window.source = true;');
-  console.log('Verified Minify File on a fresh extension profile with active-editor and Explorer arguments.');
+  console.log('Verified Minify file on a fresh extension profile with active-editor and Explorer arguments.');
 
 };

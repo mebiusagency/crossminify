@@ -9,8 +9,18 @@ const {downloadAndUnzipVSCode,resolveCliArgsFromVSCodeExecutablePath}=require('@
 const {chromium}=require('playwright');
 const {preserveDefaults}=require('../settings.cjs');
 const configuration=require('../package.json').contributes.configuration;
+const currentConstantKey='crossminify.javascript.developmentCodeRemoval';
+const legacyConstantKey='crossminify.javascript.compileConstants';
+const titleSamples={
+  'copyProbe.compileConstants':{title:'Development code removal',expected:'Compile Constants'},
+  'copyProbe.developmentCodeRemoval':{expected:'Development Code Removal'},
+  'copyProbe.svg':{title:'SVG',expected:'Svg'},
+  'copyProbe.SVG':{expected:'SVG'},
+  'copyProbe.crossminify':{title:'CrossMinify',expected:'Crossminify'},
+  'copyProbe.crossMinify':{expected:'Cross Minify'}
+};
 const screenshotSettings=new Set([
-  'minification.html','minification.javascript','minification.svg','javascript.compileConstants',
+  'minification.html','minification.javascript','minification.svg','javascript.developmentCodeRemoval',
   'obfuscation.identifiers','obfuscation.fileRenaming','obfuscation.layout'
 ]);
 
@@ -82,7 +92,15 @@ async function main(vsix){
     await Promise.all([fs.mkdir(workspace),fs.mkdir(harness)]);
     const individual=path.join(workspace,'individual.js');
     await fs.writeFile(individual,'window.notice ( "Ready" ) ;');
-    await fs.writeFile(path.join(harness,'package.json'),JSON.stringify({name:'crossminify-settings-test',publisher:'local-test',version:'0.0.1',engines:{vscode:'^1.101.0'}}));
+    const workspaceSettings=path.join(workspace,'.vscode');
+    await fs.mkdir(workspaceSettings);
+    await fs.writeFile(path.join(workspaceSettings,'settings.json'),JSON.stringify({[legacyConstantKey]:['window.PRODUCTION = false']}));
+    const samples=Object.fromEntries(Object.entries(titleSamples).map(([key,{title}])=>
+      [key,{type:'boolean',default:false,title,description:'Native setting title used in this test.'}]));
+    await fs.writeFile(path.join(harness,'package.json'),JSON.stringify({
+      name:'crossminify-settings-test',publisher:'local-test',version:'0.0.1',engines:{vscode:'^1.101.0'},
+      contributes:{configuration:{title:'Title probe',properties:samples}}
+    }));
     if(screenshotDir){
       await Promise.all([fs.mkdir(screenshotDir,{recursive:true}),fs.mkdir(path.join(user,'User'),{recursive:true})]);
       await fs.writeFile(path.join(user,'User','settings.json'),JSON.stringify({
@@ -144,8 +162,28 @@ async function main(vsix){
     async function capture(name){
       if(screenshotDir)await window.screenshot({path:path.join(screenshotDir,name+'.png'),animations:'disabled'});
     }
+    async function readTitle(setting){
+      return (await setting.locator('.setting-item-label').first().innerText()).trim();
+    }
+    const probed={};
+    for(const [id,sample] of Object.entries(titleSamples)){
+      const rendered=await readTitle(await findSetting(id));
+      assert.equal(rendered,sample.expected,id+' native title');
+      probed[id]=rendered;
+    }
+    assert.equal(await readTitle(await findSetting(currentConstantKey)),'Development Code Removal');
+    assert.equal(await readTitle(await findSetting('crossminify.minification.svg')),'Svg');
+    await sendRequest(legacyConstantKey);
+    await window.locator('.settings-editor').getByText(/no settings found/i).first().waitFor({timeout:15000});
+    assert.equal(await window.locator('.settings-editor [data-key="'+legacyConstantKey+'"]').count(),0,
+      'A configured legacy key must stay hidden');
+    console.log('Verified native title constraints and the hidden, explicitly configured legacy key.',JSON.stringify(probed));
+    if(process.env.CROSSMINIFY_SETTINGS_TITLES_ONLY==='1')return;
+
     let menus=0;
+    const review=[];
     for(const group of configuration)for(const [id,schema] of Object.entries(group.properties)){
+      if(schema.included===false)continue;
       const setting=await findSetting(id),options={timeout:15000};
       if(schema.type==='boolean'){
         const checkbox=setting.locator('.setting-item-bool-control .setting-value-checkbox');
@@ -159,6 +197,9 @@ async function main(vsix){
       const description=setting.locator('.setting-item-description').first();
       assert((await description.innerText()).trim(),id+' needs a visible description');
       await verifyDescription(description,schema.markdownDescription,id);
+      const category=setting.locator('.setting-item-category').first();
+      review.push({id,title:await readTitle(setting),category:(await category.textContent())?.trim(),
+        description:(await description.innerText()).trim()});
       const shortName=id.replace('crossminify.','');
       if(screenshotSettings.has(shortName))await capture(shortName);
       if(schema.enum){
@@ -166,7 +207,9 @@ async function main(vsix){
         menus++;
       }
     }
-    console.log(`Verified ${configuration.flatMap(group=>Object.keys(group.properties)).length} setting controls in the installed Settings editor.`);
+    assert.equal(review.length,37);
+    for(const item of review)console.log('Native copy:',JSON.stringify(item));
+    console.log(`Verified ${review.length} setting controls and titles in the installed Settings editor.`);
     console.log(`Opened ${menus} menus and verified single labels, option descriptions and defaults.`);
     console.log('Verified Markdown paragraphs, grouped examples, line breaks and links.');
     const layout=await findSetting('crossminify.obfuscation.layout');
@@ -180,7 +223,7 @@ async function main(vsix){
     for(const pattern of preserveDefaults)assert(values.includes(pattern),'Missing pattern in native list control: '+pattern);
     assert.match(await row.innerText(),/A custom list replaces the defaults/);
     console.log(`The installed VS Code Settings editor on ${process.platform} displays all ${preserveDefaults.length} Preserve Files defaults.`);
-    const compileKey='crossminify.javascript.compileConstants';
+    const compileKey=currentConstantKey;
     const constants=await findSetting(compileKey);
     await constants.getByText('window.PRODUCTION = true',{exact:true}).first().waitFor({timeout:15000});
     await constants.locator('.setting-item-description a').first().waitFor({timeout:15000});
@@ -219,8 +262,8 @@ async function main(vsix){
     await window.keyboard.press('F1');
     await palette.locator('input').fill('>CrossMinify');
     try{
-      await palette.getByText('CrossMinify: Minify File',{exact:true}).waitFor({timeout:15000});
-      await palette.getByText('CrossMinify: Obfuscate & Minify Project',{exact:true}).waitFor({timeout:15000});
+      await palette.getByText('CrossMinify: Minify file',{exact:true}).waitFor({timeout:15000});
+      await palette.getByText('CrossMinify: Obfuscate & minify project',{exact:true}).waitFor({timeout:15000});
     }catch(error){
       console.error('Command palette results:',await palette.innerText());
       await capture('minify-file-palette-failure');
@@ -229,7 +272,7 @@ async function main(vsix){
     await capture('minify-file-command-palette');
     await window.keyboard.press('Escape');
 
-    const action=window.getByRole('menuitem',{name:/CrossMinify: Minify File/});
+    const action=window.getByRole('menuitem',{name:/CrossMinify: Minify file/});
     await window.locator('.editor-instance .view-lines:visible').first().click({button:'right',timeout:15000});
     await action.waitFor({timeout:15000});
     await capture('minify-file-editor-menu');
@@ -244,7 +287,7 @@ async function main(vsix){
     const output=await fs.readFile(path.join(workspace,'individual.min.js'),'utf8');
     assert.equal(output,'window.notice("Ready");');
     await capture('minify-file-result');
-    console.log('Verified Minify File in the command palette and both native menus, and ran it from Explorer.');
+    console.log('Verified Minify file in the command palette and both native menus, and ran it from Explorer.');
 
   }finally{
     await browser?.close();

@@ -14,7 +14,7 @@ async function fileContents(root){
   return Promise.all(files.map(async file=>[file,await fs.readFile(path.join(root,file))]));
 }
 
-function measureCssMath(baseline,previousEngines,previousSettings){
+function compareCssMath(baseline,previousEngines,previousSettings){
   const {stylesheet}=require('./fixtures/css-math.cjs');
   const previousMinify=require(path.join(baseline,'css-fidelity.cjs')).minifyCss;
   const {minifyCss}=require('../css-fidelity.cjs');
@@ -22,12 +22,42 @@ function measureCssMath(baseline,previousEngines,previousSettings){
   const verify=(before,after)=>verifyCssUrls(before,after,'layout.css');
   for(const profile of ['safe','balanced','advanced']){
     const config={get:(key,fallback)=>key==='profile'?profile:fallback};
-    const before=Buffer.byteLength(previousMinify(stylesheet,previousSettings.readSettings(config).css,previousEngines.CleanCSS,verify));
-    const after=Buffer.byteLength(minifyCss(stylesheet,readSettings(config).css,engines.CleanCSS,verify));
-    const gain=before-after;
-    assert(gain>0,profile+' must compact the nested math fixture further');
-    console.log('CSS math '+profile+': '+before+' → '+after+' bytes ('+gain+' bytes saved, '+(100*gain/before).toFixed(2)+'%)');
+    const before=previousMinify(stylesheet,previousSettings.readSettings(config).css,previousEngines.CleanCSS,verify);
+    const after=minifyCss(stylesheet,readSettings(config).css,engines.CleanCSS,verify);
+    assert.equal(after,before,profile+' CSS math output');
+    console.log('CSS math '+profile+': identical output ('+Buffer.byteLength(after)+' bytes)');
   }
+}
+
+async function compareSingleFiles(root,baseline,previousEngines,previousSettings){
+  const previous=require(path.join(baseline,'single-file.cjs')).minifyFile;
+  const {minifyFile}=require('../single-file.cjs');
+  const {stylesheet,markup}=require('./fixtures/css-math.cjs');
+  const config={get:(key,fallback)=>({
+    'minification.svg':true,'javascript.compileConstants':['window.PRODUCTION = false']
+  })[key]??fallback};
+  const files={
+    'index.html':markup,
+    'read.php':'<?php echo "A  B" ; ?>',
+    'styles.css':stylesheet,
+    'shop.js':'if (!window.PRODUCTION) { showDevTools(); } window.answer = 42;',
+    'item.json':'{ "count": 2 }',
+    'arrow.svg':'<svg xmlns="http://www.w3.org/2000/svg"><path d = "M 0 0 L 12 0 L 12 8 Z"/></svg>'
+  };
+  const directories=[path.join(root,'old-file'),path.join(root,'new-file')];
+  for(const directory of directories){
+    await fs.mkdir(directory);
+    for(const [name,content] of Object.entries(files))await fs.writeFile(path.join(directory,name),content);
+  }
+  for(const name of Object.keys(files)){
+    const [oldRoot,newRoot]=directories;
+    const before=await previous(path.join(oldRoot,name),oldRoot,previousEngines,previousSettings.readSettings(config));
+    const after=await minifyFile(path.join(newRoot,name),newRoot,engines,readSettings(config));
+    assert.deepEqual({...after,output:path.basename(after.output)},{...before,output:path.basename(before.output)},name+' result');
+    assert.deepEqual(await fs.readFile(after.output),await fs.readFile(before.output),name+' bytes');
+    console.log('Minify file '+name+': identical bytes and result');
+  }
+  assert.deepEqual(await fileContents(directories[0]),await fileContents(directories[1]));
 }
 
 async function main(baseline){
@@ -35,9 +65,10 @@ async function main(baseline){
   const previous=require(path.join(baseline,'build.cjs'));
   const previousEngines=require(path.join(baseline,'engines.cjs'));
   const previousSettings=require(path.join(baseline,'settings.cjs'));
-  measureCssMath(baseline,previousEngines,previousSettings);
+  compareCssMath(baseline,previousEngines,previousSettings);
   const root=await fs.mkdtemp(path.join(os.tmpdir(),'crossminify-parity-'));
   try{
+    await compareSingleFiles(root,baseline,previousEngines,previousSettings);
     const source=path.join(root,'site');
     const files={
       'index.html':'<!doctype html><link rel="stylesheet" href="styles/theme.min.css"><p class="card">A  B</p><img src="graphics/photo.png" alt="Cover"><img src="graphics/arrow.svg" alt="Arrow"><script src="logic/shop.js"></script>',

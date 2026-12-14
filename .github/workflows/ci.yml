@@ -72,13 +72,13 @@ jobs:
       - run: npm run test:unit
       - name: Real minifier integration
         run: npm run test:integration
-      - name: Compare project exports with the qualified V1 build
+      - name: Compare file and project exports with the qualified V1 build
         if: runner.os == 'Linux'
         shell: bash
         run: |
           baseline=$(mktemp -d)
           trap 'rm -rf "$baseline"' EXIT
-          git fetch --depth=1 origin 92ee924a2071df415777e4932d862cc8f5462e9f
+          git fetch --depth=1 origin 57093c8944fa61407ea2ad041f8ecec664942bc0
           git archive FETCH_HEAD | tar -xf - -C "$baseline"
           ln -s "$PWD/node_modules" "$baseline/node_modules"
           node tests/project-parity.cjs "$baseline"
@@ -187,6 +187,12 @@ jobs:
           else
             node scripts/vscode-smoke.cjs "$package"
           fi
+      - name: Verify native titles on the minimum VS Code version
+        if: runner.os == 'Linux'
+        env:
+          CROSSMINIFY_VSCODE_VERSION: '1.101.0'
+          CROSSMINIFY_SETTINGS_TITLES_ONLY: '1'
+        run: xvfb-run -a node scripts/vscode-settings-ui.cjs crossminify-test-${{ steps.platform.outputs.target }}.vsix
       - name: Upload validated platform candidate
         uses: actions/upload-artifact@v4
         with:

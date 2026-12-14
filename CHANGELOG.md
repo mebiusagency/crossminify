@@ -7,10 +7,11 @@
 - Document installation, support, licensing and the limits of project-wide transformations in the packaged README.
 - Clarify native Settings with compact, verified examples. Show one label per menu option and illustrate folder layout with the same filename in all three modes.
 
-- Add **CrossMinify: Minify File** for HTML, PHP, CSS, JavaScript, JSON and SVG. Create a sibling `.min` file from the Command Palette, editor or Explorer.
+- Add **CrossMinify: Minify file** for HTML, PHP, CSS, JavaScript, JSON and SVG. Create a sibling `.min` file from the command palette, editor or Explorer.
 - Shorten Settings copy and clarify which options apply to files and project builds.
 
-- Clarify Compile Constants with a development-code example and align wording across the native Settings.
+- Present configurable constants as development code removal. Keep existing `compileConstants` configurations working as a hidden alias.
+- Use sentence case in commands and owned labels, and remove decorative marks from build summaries.
 
 ### Engine and validation
 
@@ -38,8 +39,8 @@
 - Relocate script-root dictionary URLs driven by navigation and coordinate their destinations with proven PHP readers.
 - Relocate companion files loaded through supported media events and private functions with finite media arguments. Verify source comparisons and literal filename predicates during relocation.
 - Shorten private JavaScript bindings for literal DOM lookups and select shorter SVG attribute quotes when the XML value remains exact.
-- Verify all seven Preserve Files defaults in the installed VS Code Settings editor on Linux and Windows.
-- Show the effective Preserve Files list and its configuration scope in the private report and Output channel.
+- Verify all seven Preserve files defaults in the installed VS Code Settings editor on Linux and Windows.
+- Show the effective Preserve files list and its configuration scope in the private report and Output channel.
 - Relocate proven PHP JSON and SVG reads alongside their markup and JavaScript references, including bounded dictionary families.
 - Resolve same-spelled DOM IDs and constant JavaScript bindings independently, and shorten private variables in a proven standalone PHP template.
 - Compact additional PHP whitespace and exact SVG integer path coordinates without rounding or changing significant PHP tokens.
@@ -93,7 +94,7 @@
 - Stamp CI-built VSIX packages and private reports with the exact source revision.
 - Relocate classic scripts with a verified directory base and reuse fresh identifier analysis after rewriting resource references.
 - Verify SVG events incrementally and reuse parsed path tokens.
-- Prefill native Preserve Files with public metadata and configuration patterns, keep known secrets out of the export, and preserve recognized dependencies independently.
+- Prefill native Preserve files with public metadata and configuration patterns, keep known secrets out of the export, and preserve recognized dependencies independently.
 - Reuse a build-local read buffer for integrity checks while retaining source and export SHA-256 verification.
 
 - Isolate lexical cross-script checks to scripts sharing a document context; retain conservative handling of shared scripts and ambiguous markup. Update the SVG export regression to assert the exact new path spelling and equivalent path tokens.
@@ -192,7 +193,7 @@
 - Add full-build real-engine regression fixtures for both relocated layouts and dynamic directory families.
 
 - Report actual exported byte counts by file type, distinguish content changes and path changes, and display build phases.
-- Verify copied resources by streaming SHA-256 and detect source changes across analysis and export. Preserve and Skip Minification cannot bypass source-map checks.
+- Verify copied resources by streaming SHA-256 and detect source changes across analysis and export. Preserve and Skip minification cannot bypass source-map checks.
 
 - Add three versioned synthetic reference websites with multi-page navigation, modules, nested data and PHP templates. Verify deterministic export and browser behavior at two viewport sizes.
 
@@ -200,7 +201,7 @@
 
 - Accept redundant leading dot segments in simple relative CSS URLs, keeping strict destination and suffix checks. Discovered during full reference-site exports.
 
-- Separate Files & Folders from identifier options, add an Open Settings command and a visual directory-family list. Document every advanced compatibility contract and validate invalid settings explicitly.
+- Separate Files & folders from identifier options, add an Open settings command and a visual directory-family list. Document every advanced compatibility contract and validate invalid settings explicitly.
 - Exercise the actual installed build command and verify the external report in VS Code smoke tests.
 
 - Extend guarded relocation to eligible classic JavaScript files; preserve paths when script location introspection or external scripts are present. Detect module-only syntax in .js and embedded scripts.

@@ -49,6 +49,7 @@ function percent(group,digits){
   const rounded=Math.abs(reduction).toFixed(digits);
   return (reduction<0?'-':'')+rounded+'%';
 }
+const successMessage='Successfully CrossMinified ✓';
 function successLines(report){
   const s=report.summary;
   const breakdown=formatGroups.flatMap(([label,types])=>{
@@ -60,13 +61,14 @@ function successLines(report){
   const minification=s.webText.files?percent(s.webText,1)+' minification':'No minifiable files';
   const disabled=(key)=>report.features?.[key]===false?' (disabled)':'';
   return [
-    '✅ Successfully CrossMinified',
-    '📉 '+minification+(breakdown.length?' ('+breakdown.join(', ')+')':''),
-    '🔒 '+n(report.renamed??0)+' identifiers obfuscated'+disabled('identifiers'),
-    '🏷️ '+n(s.pathChanged)+(s.pathChanged===1?' file path transformed':' file paths transformed')+disabled('fileRenaming')
+    successMessage,
+    minification+(breakdown.length?' ('+breakdown.join(', ')+')':''),
+    n(report.renamed??0)+' identifiers obfuscated'+disabled('identifiers'),
+    n(s.pathChanged)+(s.pathChanged===1?' file path changed':' file paths changed')+disabled('fileRenaming'),
+    n(s.files)+(s.files===1?' file exported':' files exported')
   ];
 }
-function notificationText(){return '✅ Successfully CrossMinified';}
+function notificationText(){return successMessage;}
 function summaryLines(report){
   const s=report.summary;
   const issues=report.dependencyIssues||[];
@@ -86,7 +88,7 @@ function summaryLines(report){
     '',
     'Web text includes all exported files in supported minification formats, even when minification is disabled or no change is possible.',
     'Other resources are not re-encoded. Renaming a file does not reduce its content size.',
-    'Identifiers renamed: '+n(report.renamed)+' | Identifier candidates preserved: '+n(report.skipped.length),
+    'Identifiers obfuscated: '+n(report.renamed)+' | Identifier candidates preserved: '+n(report.skipped.length),
     'Global identifier candidates preserved: '+n(report.globalIdentifiersPreserved?.length||0),
     'File candidates preserved: '+n(Object.keys(report.skippedFiles).length),
     'Explicitly omitted: '+n(report.omitted.length)+' | Other excluded inputs: '+n(report.excluded.length),

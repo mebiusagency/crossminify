@@ -21,15 +21,15 @@
     "commands": [
       {
         "command": "crossminify.projectMinify",
-        "title": "CrossMinify: Obfuscate & Minify Project"
+        "title": "CrossMinify: Obfuscate & minify project"
       },
       {
         "command": "crossminify.minifyFile",
-        "title": "CrossMinify: Minify File"
+        "title": "CrossMinify: Minify file"
       },
       {
         "command": "crossminify.openSettings",
-        "title": "CrossMinify: Open Settings"
+        "title": "CrossMinify: Open settings"
       }
     ],
     "configuration": [
@@ -51,7 +51,7 @@
               "Remove ordinary HTML comments. Project builds can also collapse safe text whitespace.",
               "Remove optional HTML quotes and run three JavaScript passes. Project builds can also merge compatible CSS rules."
             ],
-            "markdownDescription": "Set the optimization level. Start with `balanced`.\n\nLanguage settings inherit this level with `profile`. Specific choices override it, and advanced JSON options take precedence.\n\nTest your export with any profile."
+            "markdownDescription": "Set the optimization level. Start with `balanced`.\n\nLanguage settings set to `profile` use this level. A language-specific choice overrides it, and advanced JSON options take precedence.\n\nTest your export with any profile."
           }
         }
       },
@@ -63,7 +63,7 @@
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Compact HTML markup.\n\n`<p title = \"Ready\">Text</p>` → `<p title=\"Ready\">Text</p>`\n\nMinify File preserves HTML text spacing for external styles and scripts."
+            "markdownDescription": "Compact HTML markup.\n\n`<p title = \"Ready\">Text</p>` → `<p title=\"Ready\">Text</p>`\n\nMinify file preserves text spacing for external styles and scripts."
           },
           "crossminify.minification.php": {
             "type": "boolean",
@@ -87,13 +87,13 @@
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Compact JSON while preserving strings, exact numbers and key order.\n\n`{ \"qty\" : 2 }` → `{\"qty\":2}`\n\nProject builds preserve invalid JSON. Minify File reports it as an error."
+            "markdownDescription": "Compact JSON while preserving strings, exact numbers and key order.\n\n`{ \"qty\" : 2 }` → `{\"qty\":2}`\n\nProject builds copy invalid JSON as-is. Minify file reports invalid JSON as an error."
           },
           "crossminify.minification.svg": {
             "type": "boolean",
             "default": false,
             "scope": "resource",
-            "markdownDescription": "Compact SVG markup while preserving geometry and colors.\n\n**Project build:** `d=\"M 0 0 L 12 0 L 12 8 Z\"` → `d=\"M0 0H12V8Z\"`\n\n`H` and `V` draw the same lines with fewer coordinates. Minify File preserves path data."
+            "markdownDescription": "Compact SVG markup while preserving geometry and colors.\n\n**Project build:** `d=\"M 0 0 L 12 0 L 12 8 Z\"` → `d=\"M0 0H12V8Z\"`\n\n`H` and `V` draw the same lines with fewer coordinates. Minify file preserves path data."
           }
         }
       },
@@ -115,7 +115,7 @@
               "Optimize individual CSS declarations.",
               "Also merge compatible rules in project builds."
             ],
-            "markdownDescription": "Set the CSS optimization level. `profile` inherits `#crossminify.profile#`."
+            "markdownDescription": "Choose how much CSS is optimized. `profile` uses `#crossminify.profile#`."
           }
         }
       },
@@ -137,7 +137,7 @@
               "Run one compression pass.",
               "Run three passes and optimize variables further. This can take longer."
             ],
-            "markdownDescription": "Set the JavaScript compression level. `profile` inherits `#crossminify.profile#`."
+            "markdownDescription": "Choose how much JavaScript is compressed. `profile` uses `#crossminify.profile#`."
           },
           "crossminify.javascript.renameLocalVariables": {
             "type": "boolean",
@@ -149,7 +149,18 @@
             "type": "boolean",
             "default": false,
             "scope": "resource",
-            "markdownDescription": "Drop console calls during `#crossminify.minification.javascript#`.\n\n`console.log(\"Loaded\"); startShop();` → `startShop();`\n\nCalls inside arguments, such as `saveDraft()`, can also be dropped."
+            "markdownDescription": "Drop console calls during `#crossminify.minification.javascript#`.\n\n`console.log(\"Loaded\"); startShop();` → `startShop();`\n\nCalls inside console arguments, such as `saveDraft()`, may also be removed."
+          },
+          "crossminify.javascript.developmentCodeRemoval": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [
+              "window.PRODUCTION = true"
+            ],
+            "scope": "resource",
+            "markdownDescription": "Remove development code during minification using configurable constants.\n\nWith `window.PRODUCTION = true` (default)  \n`if (!window.PRODUCTION) { debug(); }` → Removed\n\nAdd custom constants using `NAME = value`. Clear the list to disable substitution.\n\nRequires `#crossminify.minification.javascript#`. [Values, conflicts and precedence](https://github.com/mebiusagency/crossminify/blob/v1-foundation/README.md#development-code-removal)"
           },
           "crossminify.javascript.compileConstants": {
             "type": "array",
@@ -160,7 +171,8 @@
               "window.PRODUCTION = true"
             ],
             "scope": "resource",
-            "markdownDescription": "Set fixed values during minification to simplify expressions and remove code that cannot run.\n\n`if (!window.PRODUCTION) { debug(); }` → Removed with the default\n\nRequires `#crossminify.minification.javascript#`. To define another value, use **Add Item** and enter `NAME = value` or `OBJECT.NAME = value`.\n\nA custom list replaces the defaults. An empty list turns constants off. [Values, conflicts and precedence](https://github.com/mebiusagency/crossminify/blob/9a25ef81a50dd533a87672573d02191c6198ed56/README.md#javascript-compile-constants)"
+            "markdownDescription": "Legacy key for `#crossminify.javascript.developmentCodeRemoval#`.",
+            "included": false
           }
         }
       },
@@ -182,7 +194,7 @@
               "Keep HTML comments.",
               "Remove ordinary HTML comments. Keep protected comments when required."
             ],
-            "markdownDescription": "Choose which HTML comments to keep. `profile` inherits `#crossminify.profile#`.\n\nWith `remove`, `<!-- Build notes -->` is removed. Protected comments can remain."
+            "markdownDescription": "Choose which HTML comments to keep. `profile` uses `#crossminify.profile#`.\n\nWith `remove`, `<!-- Build notes -->` is removed. Protected comments can remain."
           },
           "crossminify.html.attributeQuotes": {
             "type": "string",
@@ -198,7 +210,7 @@
               "Keep attribute quotes.",
               "Remove optional quotes. Values with spaces still need quotes."
             ],
-            "markdownDescription": "Choose whether to keep optional HTML attribute quotes. `profile` inherits `#crossminify.profile#`.\n\nWith `remove`, `class=\"card\" title=\"Product card\"` → `class=card title=\"Product card\"`."
+            "markdownDescription": "Choose whether to keep optional HTML attribute quotes. `profile` uses `#crossminify.profile#`.\n\nWith `remove`, `class=\"card\" title=\"Product card\"` → `class=card title=\"Product card\"`."
           }
         }
       },
@@ -219,12 +231,12 @@
             "items": {
               "type": "string"
             },
-            "markdownDescription": "Preserve exact names during `#crossminify.obfuscation.identifiers#` in project builds.\n\n**Input:** `card` for `.card`, or `--brand-color` for a CSS custom property.\n\nEnter class and ID names without `.` or `#`."
+            "markdownDescription": "Keep selected names intact in project builds. Applies to `#crossminify.obfuscation.identifiers#`.\n\n**Input:** `card` for `.card`, or `--brand-color` for a CSS custom property.\n\nEnter class and ID names without `.` or `#`."
           }
         }
       },
       {
-        "title": "Files & Folders",
+        "title": "Files & folders",
         "properties": {
           "crossminify.obfuscation.fileRenaming": {
             "type": "boolean",
@@ -246,7 +258,7 @@
               "Also consider eligible files referenced inside the project."
             ],
             "order": 2,
-            "markdownDescription": "Choose which project files `#crossminify.obfuscation.fileRenaming#` can rename. `selected` uses `#crossminify.obfuscation.privateAssets#`.\n\nUse `referenced` only if outside consumers can handle changed paths."
+            "markdownDescription": "Choose which project files `#crossminify.obfuscation.fileRenaming#` can rename. `selected` uses `#crossminify.obfuscation.privateAssets#`.\n\nUse `referenced` when external consumers can handle changed paths."
           },
           "crossminify.obfuscation.privateAssets": {
             "type": "array",
@@ -256,7 +268,7 @@
               "type": "string"
             },
             "order": 4,
-            "markdownDescription": "List files eligible for project `#crossminify.obfuscation.fileRenaming#`.\n\n**Input:** `assets/banner.png`\n\nUse project-relative paths and `/` separators. Dependency checks still apply."
+            "markdownDescription": "List private files that `#crossminify.obfuscation.fileRenaming#` can rename in project builds.\n\n**Input:** `assets/banner.png`\n\nUse project-relative paths and `/` separators. Dependency checks still apply."
           },
           "crossminify.obfuscation.layout": {
             "type": "string",
@@ -283,7 +295,7 @@
             "default": [],
             "scope": "resource",
             "order": 5,
-            "markdownDescription": "Move a private leaf folder as one group with `compact` project layout and `#crossminify.obfuscation.fileRenaming#`.\n\n**Input:** `media/tiles` for `\"/media/tiles/\" + id + \".bin\"`.\n\nFilenames stay intact. Every generated URL must stay within the folder, and outside consumers must allow the move."
+            "markdownDescription": "Move a private folder as a unit in the `compact` project layout. Requires `#crossminify.obfuscation.fileRenaming#`.\n\n**Input:** `media/tiles` for `\"/media/tiles/\" + id + \".bin\"`.\n\nUse folders without subfolders. Filenames stay intact, and all generated URLs must stay within the folder. Check that external consumers can handle the move."
           }
         },
         "order": 7
@@ -322,7 +334,7 @@
             "items": {
               "type": "string"
             },
-            "markdownDescription": "Include extra binary formats byte-for-byte in project exports.\n\n**Input:** `.dat` to include `assets/table.dat`.\n\nUse a leading dot. Add only deployable assets. `#crossminify.assets.renameBinary#` controls their paths."
+            "markdownDescription": "Copy additional binary formats into project exports without changing their bytes.\n\n**Input:** `.dat` to include `assets/table.dat`.\n\nUse a leading dot. Add only deployable assets. `#crossminify.assets.renameBinary#` controls their paths."
           },
           "crossminify.assets.renameBinary": {
             "type": "boolean",
@@ -365,7 +377,7 @@
             "items": {
               "type": "string"
             },
-            "markdownDescription": "Preserve matching files and their paths in project exports. Recognized references also protect their targets. Minify File skips matching files.\n\n**Input:** `styles/cards.css`\n\nA custom list replaces the defaults. An empty list clears them. **Reset Setting** restores them."
+            "markdownDescription": "Copy matching files unchanged at their original paths in project exports. Recognized references also protect their targets. Minify file skips matches.\n\n**Input:** `styles/cards.css`\n\nA custom list replaces the defaults. An empty list clears them. **Reset Setting** restores them."
           },
           "crossminify.exclusions.skipMinification": {
             "type": "array",
@@ -392,7 +404,7 @@
             },
             "default": [],
             "scope": "resource",
-            "markdownDescription": "Omit matching files from project exports. Minify File skips matching files.\n\n**Input:** `assets/draft.png`\n\nA recognized reference to an omitted file blocks the project build. Check runtime and external uses."
+            "markdownDescription": "Leave matching files out of project exports. Minify file skips matches.\n\n**Input:** `assets/draft.png`\n\nA recognized reference to an omitted file blocks the project build. Check runtime and external uses."
           }
         }
       },
@@ -404,19 +416,19 @@
             "type": "object",
             "default": {},
             "scope": "resource",
-            "markdownDescription": "Override CSS settings with Clean-CSS JSON options. URL and exact-value checks still apply. Minify File skips rule merging.\n\n[Clean-CSS options](https://github.com/clean-css/clean-css#minify-method)"
+            "markdownDescription": "Override CSS settings with Clean-CSS JSON options. URL and exact-value checks still apply. Minify file skips rule merging.\n\n[Clean-CSS options](https://github.com/clean-css/clean-css#minify-method)"
           },
           "crossminify.advanced.javascript": {
             "type": "object",
             "default": {},
             "scope": "resource",
-            "markdownDescription": "Override JavaScript settings with Terser JSON options. Minify File accepts options that preserve external contracts.\n\n**Input:** `{\"compress\":{\"passes\":2}}`\n\n[Terser options](https://terser.org/docs/options/)"
+            "markdownDescription": "Override JavaScript settings with Terser JSON options. Minify file accepts options that preserve external contracts.\n\n**Input:** `{\"compress\":{\"passes\":2}}`\n\n[Terser options](https://terser.org/docs/options/)"
           },
           "crossminify.advanced.html": {
             "type": "object",
             "default": {},
             "scope": "resource",
-            "markdownDescription": "Override HTML settings with HTML Minifier JSON options. Minify File preserves text spacing and external references.\n\n[HTML Minifier options](https://github.com/j9t/html-minifier)"
+            "markdownDescription": "Override HTML settings with HTML Minifier JSON options. Minify file preserves text spacing and external references.\n\n[HTML Minifier options](https://github.com/j9t/html-minifier)"
           },
           "crossminify.options": {
             "type": "object",
@@ -471,7 +483,7 @@
                   "type": "string"
                 },
                 "default": [],
-                "markdownDescription": "Private CSS font-family names. Example: `Studio Display`. Font files are controlled by File Renaming."
+                "markdownDescription": "Private CSS font-family names. Example: `Studio Display`. Font files are controlled by file renaming."
               },
               "privateJsonKeys": {
                 "type": "array",
@@ -586,7 +598,7 @@
               }
             },
             "scope": "resource",
-            "markdownDescription": "Declare verified project contracts, such as paths constructed by scripts at runtime.\n\n[Advanced contracts and examples](https://github.com/mebiusagency/crossminify/blob/9a25ef81a50dd533a87672573d02191c6198ed56/README.md#advanced-contracts)"
+            "markdownDescription": "Declare verified rules about your project. For example, specify paths built by scripts at runtime.\n\n[Advanced contracts and examples](https://github.com/mebiusagency/crossminify/blob/9a25ef81a50dd533a87672573d02191c6198ed56/README.md#advanced-contracts)"
           }
         }
       }

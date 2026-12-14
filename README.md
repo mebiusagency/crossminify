@@ -10,23 +10,23 @@ CrossMinify creates a separate production build of a local static or simple PHP 
 
 1. Install CrossMinify. No other extension is required.
 2. Open a trusted local folder containing your website's deployment sources. Save all open changes.
-3. Run **CrossMinify: Obfuscate & Minify Project** from the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`).
+3. Run **CrossMinify: Obfuscate & minify project** from the command palette (`Ctrl+Shift+P` / `Cmd+Shift+P`).
 4. Review the build report and test the generated site before deploying it.
 
-The generated directory is a sibling of the source directory. Use **Open folder** or **Open report** after the build. The private JSON report is written next to the generated directory, not inside it. Never deploy that report because it contains original-to-output name mappings.
+The build writes an output directory beside the source and a private JSON report beside that output. Use **Open folder** or **Open report** after the build. Keep the report out of your deployment because it contains original-to-output name mappings.
 
 If VS Code closes during export, a directory containing `.crossminify-incomplete` still needs verification. Run a fresh build before deploying.
 
 ## Minify a file
 
-Open a saved local file and run **CrossMinify: Minify File** from the Command Palette, the editor context menu or the file's Explorer menu. The command supports HTML, PHP, CSS, JavaScript, JSON and SVG. It writes a sibling such as `style.min.css` and offers **Open file** with the size change.
+Open a saved local file and run **CrossMinify: Minify file** from the command palette, the editor context menu or the file's Explorer menu. The command supports HTML, PHP, CSS, JavaScript, JSON and SVG. It writes a sibling such as `style.min.css` and offers **Open file** with the size change.
 
 | Command | Output | Scope |
 | --- | --- | --- |
-| Minify File | Sibling `.min` file | Content of the selected file. JavaScript local names may be shortened. |
-| Obfuscate & Minify Project | Separate build directory and private report | Project minification, coordinated identifiers and optional resource renaming and layout. |
+| Minify file | Sibling `.min` file | Content of the selected file. JavaScript local names may be shortened. |
+| Obfuscate & minify project | Separate build directory and private report | Project minification, coordinated identifiers and optional resource renaming and layout. |
 
-Save edits first. Minify File rejects an existing destination, a `.min` input or a disabled language. The original source, its neighbors and resource paths stay intact. A later project build uses its normal rules for `.min` files, including the optional `regenerateMinAliases` contract.
+Save edits first. Minify file rejects an existing destination, a `.min` input or a disabled language. The original source, its neighbors and resource paths stay intact. A later project build uses its normal rules for `.min` files, including the optional `regenerateMinAliases` contract.
 
 Review filename-sensitive code and test the result with its original dependencies before substituting it. Compile constants apply to the selected file only. Verify that their values remain consistent with the rest of the site.
 
@@ -46,23 +46,23 @@ Review filename-sensitive code and test the result with its original dependencie
 
 ## Settings
 
-Run **CrossMinify: Open Settings** or search VS Code Settings for `@ext:mebiusagency.crossminify`.
+Run **CrossMinify: Open settings** or search VS Code Settings for `@ext:mebiusagency.crossminify`.
 
 Choose `safe`, `balanced` (recommended), or `advanced` under **Optimization**. These are also the values accepted by `crossminify.profile` in JSON. A language setting set to `profile` inherits that choice. A specific language option overrides it, and advanced JSON engine options take precedence. Test the export with any profile.
 
 - **Minification:** enable or disable HTML, PHP, CSS, JavaScript, JSON and SVG minification.
 - **CSS, JavaScript, HTML:** select optimization levels and common language options.
 - **Obfuscation:** control cross-file identifier mangling and preserved names.
-- **Files & Folders:** opt in to file renaming, select private paths or referenced candidates, and choose a layout.
-- **Assets:** independently retain image, font, video, audio, binary, code or data paths. Additional Binary Extensions accepts explicitly declared suffixes such as `.dat` or `.mesh`, which are exported byte-for-byte and use the normal binary path rules. Nonstandard binary formats are no longer implicitly included; declare only deployment resources, never source code or secrets.
+- **Files & folders:** opt in to file renaming, select private paths or referenced candidates, and choose a layout.
+- **Assets:** independently retain image, font, video, audio, binary, code or data paths. Additional binary extensions accepts explicitly declared suffixes such as `.dat` or `.mesh`, which are exported byte-for-byte and use the normal binary path rules. Nonstandard binary formats are no longer implicitly included; declare only deployment resources, never source code or secrets.
 - **Exclusions:** preserve files unchanged, skip minification, keep paths or omit files.
 - **Advanced:** access embedded Clean-CSS, Terser and HTML Minifier options and explicit static-analysis contracts.
 
-**Both commands** use the global profile, the language switches and options, the JavaScript controls, and compatible advanced engine options. **Preserve Files**, **Skip Minification** and **Omit** prevent Minify File from processing a match. Workspace patterns still match paths relative to the project folder. Outside a workspace, patterns match the selected filename.
+**Both commands** use the global profile, the language switches and options, the JavaScript controls, and compatible advanced engine options. **Preserve files**, **Skip minification** and **Omit** prevent Minify file from processing a match. Workspace patterns still match paths relative to the project folder. Outside a workspace, patterns match the selected filename.
 
-**Project builds** also use Obfuscation, Files & Folders, Assets, Keep Paths and Advanced project contracts.
+**Project builds** also use Obfuscation, Files & folders, Assets, Keep paths and Advanced project contracts.
 
-Minify File keeps HTML text spacing, compacts PHP tokens, preserves SVG path data and skips CSS rule merging. It keeps global JavaScript names, module interfaces and object property names. Advanced settings that would exceed this scope are skipped and reported under **Show details**. Use **Minification › SVG** to enable standalone SVG minification.
+Minify file keeps HTML text spacing, compacts PHP tokens, preserves SVG path data and skips CSS rule merging. It keeps global JavaScript names, module interfaces and object property names. Advanced settings that would exceed this scope are skipped and reported under **Show details**. Use **Minification › SVG** to enable standalone SVG minification.
 
 Existing `crossminify.advanced.html` settings carry over from HTML Minifier Next. Embedded CSS and JavaScript use CrossMinify's configured engines. URL rewriting by the HTML minifier, inline SVG optimization, and script or stylesheet merging are disabled to preserve project dependencies and element boundaries.
 
@@ -72,19 +72,23 @@ HTML whitespace collapse respects recognized `white-space` and `white-space-coll
 
 Advanced JSON engine options override visual engine settings, except project integrity constraints. Minification and cross-file renaming are independent. Disabling minification alone does not prevent necessary reference rewrites.
 
-### JavaScript compile constants
+### Development code removal
 
-Compile Constants substitute fixed values during JavaScript minification. This can simplify expressions or remove code that cannot run. With the default `window.PRODUCTION = true`, this block runs during development while the property is unset and is removed during minification.
+Remove development code during minification using configurable constants. With the default `window.PRODUCTION = true`, this block runs while the property is unset in development. CrossMinify substitutes `true` during minification and removes the block.
 
 ```js
 if (!window.PRODUCTION) { debug(); }
 ```
 
-The default supplies the value during minification. The development code can use the condition as shown.
+The configured value is substituted during minification. The condition above is enough in development.
 
-In **CrossMinify › JavaScript › Compile Constants**, use **Add Item** to enter `NAME = value` or `OBJECT.NAME = value`. Use a JSON string, finite number, boolean or `null`. For example, `__DEV__ = false` supplies a flag and `TIMEOUT = 80` supplies a number. The configured list replaces the defaults. An empty list disables constants. **Reset Setting** restores the default.
+Under **Development code removal** in JavaScript settings, use **Add item** to enter `NAME = value` or `OBJECT.NAME = value`. Use a JSON string, finite number, boolean or `null`. For example, `__DEV__ = false` supplies a flag and `TIMEOUT = 80` supplies a number. The configured list replaces the defaults. An empty list disables constants. **Reset setting** restores the default.
 
-Terser substitutes constants in classic scripts, modules and supported scripts embedded in HTML or PHP. Local bindings keep their own values. A declaration, write or unresolved access that could change the flag can suppress a default. An explicit conflicting value produces an error. Preserved files and JavaScript interleaved with PHP instructions are protected. In project builds, advanced Terser `compress.global_defs` takes precedence for the same key. Minify File checks the selected file and uses the native list.
+Enable JavaScript minification for either command to apply the list. Terser substitutes constants in classic scripts, modules and supported scripts embedded in HTML or PHP. Local bindings keep their own values. A declaration, write or unresolved access that could change the flag can suppress a default. An explicit conflicting value produces an error. Preserved files and JavaScript interleaved with PHP instructions are protected. In project builds, advanced Terser `compress.global_defs` takes precedence for the same key. Minify file checks the selected file and uses the native list.
+
+Existing `crossminify.javascript.compileConstants` entries still work. Edit new configurations through `crossminify.javascript.developmentCodeRemoval`. Folder settings override workspace settings, which override user settings. If both keys are set at the same scope, the new key wins, including an explicit empty list. To make an existing list editable under the current control, move it to the new key in the same settings file.
+
+VS Code generates some native labels from their configuration keys. The Settings editor displays **Development Code Removal** and may show **Svg** or **Crossminify** in key-derived labels. CrossMinify uses sentence case, SVG and CrossMinify in the text it controls.
 
 ### Automatic project analysis
 
@@ -96,7 +100,7 @@ Supported DOM selector calls can follow identifier changes through bounded strin
 
 Automatic cross-language dictionary inference requires one analyzed document and one local JavaScript consumer. Independent JavaScript readers can also obfuscate nested keys when they load the same local dictionaries and every modeled use is a static path to a scalar value. Key paths and reader bindings are checked separately. Names shared by distinct object branches are preserved, as are keys observed through an escaping container.
 
-Classic scripts on an analyzed page can share private functions, variables and constants with other classic scripts, local modules and static HTML or PHP script blocks. CrossMinify renames their declarations, reads and writes together and keeps local shadows and object shorthand keys independent. Local module import and export interfaces stay intact. Public or explicitly exposed names, names used through ambiguous event handler scopes, and bindings whose page loads unknown executable code are retained. Add names used by consumers outside the exported project to **Keep Identifiers**. The private report lists global mappings and reasons for preserving candidates.
+Classic scripts on an analyzed page can share private functions, variables and constants with other classic scripts, local modules and static HTML or PHP script blocks. CrossMinify renames their declarations, reads and writes together and keeps local shadows and object shorthand keys independent. Local module import and export interfaces stay intact. Public or explicitly exposed names, names used through ambiguous event handler scopes, and bindings whose page loads unknown executable code are retained. Add names used by consumers outside the exported project to **Keep identifiers**. The private report lists global mappings and reasons for preserving candidates.
 
 JavaScript also shortens properties of local object literals when all object uses are known property reads. Separate bindings can receive different names for identical source properties. Escaped objects, reflective and dynamic access, and properties reserved by settings are preserved. Scoped mappings are recorded in the private report.
 
@@ -110,19 +114,19 @@ An isolated PHP source can shorten private instance methods on final classes whe
 
 | Mode | Result |
 | --- | --- |
-| `original` (default) | Keep the directory hierarchy. Selected private filenames may still be shortened when File Renaming is enabled. |
+| `original` (default) | Keep the directory hierarchy. Selected private filenames may still be shortened when File renaming is enabled. |
 | `compact` | Move eligible resources into short directory paths and update their references. |
 | `flat` | Move eligible resources to the project root and update their references. |
 
-File Renaming is disabled by default. The `selected` scope uses explicitly named private files. The `referenced` scope also considers eligible files linked inside the project. Make sure outside consumers can use the updated export paths or do not depend on these files.
+File renaming is disabled by default. The `selected` scope uses explicitly named private files. The `referenced` scope also considers eligible files linked inside the project. Make sure outside consumers can use the updated export paths or do not depend on these files.
 
-Compact and Flat support eligible media, stylesheets and JavaScript with resolved references. PHP entry points, public routes, hidden files, paired assets, unresolved references and location-dependent scripts remain in place. Local server configuration and unknown consumers can block relocation. A proven relocation-only issue preserves the affected candidate instead of disabling independent paths. Finite root-relative DOM URL assignments on direct document lookups and static or conditional DOM selector strings can be rewritten without executing code. PHP output remains opaque unless supported bounded project analysis or a narrow finite plain-text or boolean-attribute expression establishes the relevant dependency. Finite PHP attribute values preserve only their possible identifier names and resource targets; the PHP instructions are not rewritten. Unbounded output remains protected.
+The `compact` and `flat` layouts support eligible media, stylesheets and JavaScript with resolved references. PHP entry points, public routes, hidden files, paired assets, unresolved references and location-dependent scripts remain in place. Local server configuration and unknown consumers can block relocation. A proven relocation-only issue preserves the affected candidate instead of disabling independent paths. Finite root-relative DOM URL assignments on direct document lookups and static or conditional DOM selector strings can be rewritten without executing code. PHP output remains opaque unless supported bounded project analysis or a narrow finite plain-text or boolean-attribute expression establishes the relevant dependency. Finite PHP attribute values preserve only their possible identifier names and resource targets; the PHP instructions are not rewritten. Unbounded output remains protected.
 
 The private report lists missing, excluded or differently cased local inputs found during supported static reference scans. A separate diagnostic records relocation attempts rejected by the export verifier. Server routes, external URLs and runtime-generated references can fall outside these checks.
 
-Compact can also move explicitly private leaf directory families referenced by supported dynamic absolute fetch expressions while preserving basenames. Only declare a family if all possible suffixes remain within that directory and external consumers do not rely on its original path.
+The `compact` layout can also move explicitly private leaf directory families referenced by supported dynamic absolute fetch expressions while preserving basenames. Only declare a family if all possible suffixes remain within that directory and external consumers do not rely on its original path.
 
-With Referenced file renaming enabled, Compact and Flat can discover a complete leaf directory when a bounded absolute fetch expression resolves to every member. The directory moves as one group and basenames remain stable. Incomplete directories, conflicting dependencies and destination collisions retain their original paths.
+With `referenced` file renaming enabled, the `compact` and `flat` layouts can discover a complete leaf directory when a bounded absolute fetch expression resolves to every member. The directory moves as one group and basenames remain stable. Incomplete directories, conflicting dependencies and destination collisions retain their original paths.
 
 Pages with isolated, compatible scripts can rename media and their binary companions together when a loader derives the companion path from `currentSrc`. The analysis combines verified DOM ancestry with literal `srcset` alternatives and assignments from an element's own `data-src` or `data-srcset` attribute. Load events, private function arguments, locally owned sequences of records, and private `Map` and `WeakMap` instances with a verified write site can carry the value. The analysis checks strict equality between tracked values, literal substring tests, and whether a fetch response is observed beyond reading its body. A verified fallback outside the replacement's extension family can move if its original path tests still give the same result. A bounded literal marker on native current-source URLs can be replaced in media filenames. The consumer recognizes the exact exported basenames as well as occurrences of the original substring in an incoming URL. Opaque consumers, public path reads, escaped state and unverified mutations preserve affected paths. Hooks supplied by code outside the scanned project are outside this scope. The build resolves the relationships again at the actual destinations. Original and Compact preserve companion directories relative to the media. Flat moves eligible groups to the root and updates the pathname replacements.
 
@@ -148,14 +152,14 @@ Use project-relative patterns with `/` separators, such as `assets/**` or `**/*.
 
 | Control | Effect |
 | --- | --- |
-| Preserve Files | Copy the original bytes at the original export path. Protect recognized dependencies from that file and continue independent transformations. |
-| Skip Minification | Keep formatting but allow supported identifier/reference updates. |
-| Keep Paths | Keep the original file path while allowing content changes. |
+| Preserve files | Copy the original bytes at the original export path. Protect recognized dependencies from that file and continue independent transformations. |
+| Skip minification | Keep formatting but allow supported identifier/reference updates. |
+| Keep paths | Keep the original file path while allowing content changes. |
 | Omit | Do not export matching files. Known incoming static references block the build. Unknown or external consumers cannot be verified. |
 
-Preserve Files is prefilled in VS Code with `.htaccess`, `web.config`, `robots.txt`, `sitemap*.xml`, `manifest.json`, `*.webmanifest`, and `.well-known/**`. Editing the setting replaces the default list. Reset Setting restores it. The Output channel and private report show the effective patterns and scope, separately from the list of matching source files. Common public metadata and supported static markup contribute their references without blocking the whole build. Opaque executable content and server rules can still require broader preservation.
+Preserve files is prefilled in VS Code with `.htaccess`, `web.config`, `robots.txt`, `sitemap*.xml`, `manifest.json`, `*.webmanifest`, and `.well-known/**`. Editing the setting replaces the default list. Reset setting restores it. The Output channel and private report show the effective patterns and scope, separately from the list of matching source files. Common public metadata and supported static markup contribute their references without blocking the whole build. Opaque executable content and server rules can still require broader preservation.
 
-Hidden inputs such as `.env`, known credential files, private-key formats, dependency directories, and source maps are excluded by the inventory even if a Preserve Files pattern matches them. Review the export before deployment.
+Hidden inputs such as `.env`, known credential files, private-key formats, dependency directories, and source maps are excluded by the inventory even if a Preserve files pattern matches them. Review the export before deployment.
 
 ### Advanced contracts
 
