@@ -11,6 +11,7 @@
 - Shorten Settings copy and clarify which options apply to files and project builds.
 
 - Present configurable constants as development code removal. Keep existing `compileConstants` configurations working as a hidden alias.
+- Show SVG in uppercase in native settings and retain the lowercase key as a hidden alias.
 - Use sentence case in commands and owned labels, and remove decorative marks from build summaries.
 
 ### Engine and validation

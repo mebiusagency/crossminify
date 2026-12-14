@@ -94,7 +94,8 @@ exports.run=async()=>{
       await nativeSettings.update(compileKey,['window.PRODUCTION = true','EXTRA_FLAG = 99'],vscode.ConfigurationTarget.Global);
       const old=['window.PRODUCTION = false','EXTRA_FLAG = 7'];
       await fs.mkdir(path.dirname(workspaceSettings),{recursive:true});
-      const written={...JSON.parse(beforeLegacy?.toString('utf8')??'{}'),['crossminify.'+legacyKey]:old};
+      const written={...JSON.parse(beforeLegacy?.toString('utf8')??'{}'),['crossminify.'+legacyKey]:old,
+        'crossminify.minification.svg':true};
       await fs.writeFile(workspaceSettings,JSON.stringify(written));
       let inspected;
       for(let attempts=0;attempts<80;attempts++){
@@ -116,7 +117,19 @@ exports.run=async()=>{
       }finally{await fs.rm(legacyOutput.output,{force:true});}
       await nativeSettings.update(compileKey,[],target);
       await exportProfile('advanced',true,false);
-      console.log('Verified legacy workspace values, scope precedence and explicit clearing in the installed VS Code host.');
+      const legacySvg=vscode.Uri.file(path.join(root,'legacy.svg'));
+      await fs.writeFile(legacySvg.fsPath,'<svg xmlns="http://www.w3.org/2000/svg"><path d = "M 0 0 L 12 0 L 12 8 Z"/></svg>');
+      try{
+        const svgOutput=await vscode.commands.executeCommand('crossminify.minifyFile',legacySvg);
+        assert(svgOutput,'Minify file must accept the legacy SVG toggle');
+        assert.equal(path.basename(svgOutput.output),'legacy.min.svg');
+        assert.match(await fs.readFile(svgOutput.output,'utf8'),/d="M 0 0 L 12 0 L 12 8 Z"/);
+        await fs.rm(svgOutput.output);
+        await nativeSettings.update('minification.SVG',false,target);
+        assert.equal(await vscode.commands.executeCommand('crossminify.minifyFile',legacySvg),undefined,
+          'The new SVG toggle must override the legacy value at the same scope');
+      }finally{await fs.rm(legacySvg.fsPath,{force:true});}
+      console.log('Verified legacy constants and SVG settings, scope precedence and explicit clearing in the installed VS Code host.');
     }finally{
       if(beforeLegacy)await fs.writeFile(workspaceSettings,beforeLegacy);
       else await fs.rm(workspaceSettings,{force:true});

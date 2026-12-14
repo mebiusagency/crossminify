@@ -118,7 +118,7 @@ async function minifyFile(file,root,engines,settings){
   for(const [key,patterns] of [['omit',cross.omit],['preserve',cross.preserve],['skipMinification',cross.skipMinify]]){
     if(preserveMatcher(patterns)(relative))throw Error(name+' matches crossminify.exclusions.'+key+'.');
   }
-  if(settings.enabled[language]===false)throw Error('Enable crossminify.minification.'+language+' to minify this file.');
+  if(settings.enabled[language]===false)throw Error('Enable crossminify.minification.'+(language==='svg'?'SVG':language)+' to minify this file.');
 
   const physicalRoot=await fs.realpath(root);
   const parent=await fs.realpath(path.dirname(file));

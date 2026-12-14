@@ -20,7 +20,7 @@ const titleSamples={
   'copyProbe.crossMinify':{expected:'Cross Minify'}
 };
 const screenshotSettings=new Set([
-  'minification.html','minification.javascript','minification.svg','javascript.developmentCodeRemoval',
+  'minification.html','minification.javascript','minification.SVG','javascript.developmentCodeRemoval',
   'obfuscation.identifiers','obfuscation.fileRenaming','obfuscation.layout'
 ]);
 
@@ -94,7 +94,7 @@ async function main(vsix){
     await fs.writeFile(individual,'window.notice ( "Ready" ) ;');
     const workspaceSettings=path.join(workspace,'.vscode');
     await fs.mkdir(workspaceSettings);
-    await fs.writeFile(path.join(workspaceSettings,'settings.json'),JSON.stringify({[legacyConstantKey]:['window.PRODUCTION = false']}));
+    await fs.writeFile(path.join(workspaceSettings,'settings.json'),JSON.stringify({[legacyConstantKey]:['window.PRODUCTION = false'],'crossminify.minification.svg':true}));
     const samples=Object.fromEntries(Object.entries(titleSamples).map(([key,{title}])=>
       [key,{type:'boolean',default:false,title,description:'Native setting title used in this test.'}]));
     await fs.writeFile(path.join(harness,'package.json'),JSON.stringify({
@@ -172,12 +172,12 @@ async function main(vsix){
       probed[id]=rendered;
     }
     assert.equal(await readTitle(await findSetting(currentConstantKey)),'Development Code Removal');
-    assert.equal(await readTitle(await findSetting('crossminify.minification.svg')),'Svg');
+    assert.equal(await readTitle(await findSetting('crossminify.minification.SVG')),'SVG');
     await sendRequest(legacyConstantKey);
     await window.locator('.settings-editor').getByText(/no settings found/i).first().waitFor({timeout:15000});
     assert.equal(await window.locator('.settings-editor [data-key="'+legacyConstantKey+'"]').count(),0,
       'A configured legacy key must stay hidden');
-    console.log('Verified native title constraints and the hidden, explicitly configured legacy key.',JSON.stringify(probed));
+    console.log('Verified native title constraints and the hidden, explicitly configured legacy constants key.',JSON.stringify(probed));
     if(process.env.CROSSMINIFY_SETTINGS_TITLES_ONLY==='1')return;
 
     let menus=0;

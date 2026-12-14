@@ -130,7 +130,7 @@ test('refuses disabled, excluded, invalid, already minified and occupied inputs 
   for(const [file,message] of [
     ['assets/skip.css',/exclusions\.skipMinification/],['assets/remove.css',/exclusions\.omit/],
     ['manifest.json',/exclusions\.preserve/],['package.json',/protected input/],['readme.txt',/Select an HTML/],
-    ['icon.svg',/minification\.svg/],['admin.php',/filename/],['broken.json',/Invalid JSON/],
+    ['icon.svg',/minification\.SVG/],['admin.php',/filename/],['broken.json',/Invalid JSON/],
     ['min.min.js',/original file/],['existing.js',/already exists/],['blocked.js',/already exists/],
     ['missing.js',/ENOENT/]
   ])await assert.rejects(minifyFile(path.join(root,file),root,engines,settings),message);

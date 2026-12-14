@@ -88,7 +88,7 @@ Enable JavaScript minification for either command to apply the list. Terser subs
 
 Existing `crossminify.javascript.compileConstants` entries still work. Edit new configurations through `crossminify.javascript.developmentCodeRemoval`. Folder settings override workspace settings, which override user settings. If both keys are set at the same scope, the new key wins, including an explicit empty list. To make an existing list editable under the current control, move it to the new key in the same settings file.
 
-VS Code generates some native labels from their configuration keys. The Settings editor displays **Development Code Removal** and may show **Svg** or **Crossminify** in key-derived labels. CrossMinify uses sentence case, SVG and CrossMinify in the text it controls.
+VS Code generates some native labels from their configuration keys. The Settings editor displays **Development Code Removal** and may show **Crossminify** in key-derived category labels. The SVG setting uses `crossminify.minification.SVG` so its native label reads **SVG**. Existing lowercase `crossminify.minification.svg` entries still work under the same scope rules.
 
 ### Automatic project analysis
 

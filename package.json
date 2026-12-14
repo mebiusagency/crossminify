@@ -69,7 +69,7 @@
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Compact PHP whitespace while preserving strings and significant tokens.\n\n`<?php echo \"A  B\" ; ?>` → `<?php echo\"A  B\";?>`\n\nProject builds can also minify HTML in complete PHP pages."
+            "markdownDescription": "Compact PHP whitespace while preserving strings and significant tokens.\n\n`<?php echo \"Hello world\" ; ?>` → `<?php echo\"Hello world\";?>`\n\nProject builds can also minify HTML in complete PHP pages."
           },
           "crossminify.minification.css": {
             "type": "boolean",
@@ -89,11 +89,18 @@
             "scope": "resource",
             "markdownDescription": "Compact JSON while preserving strings, exact numbers and key order.\n\n`{ \"qty\" : 2 }` → `{\"qty\":2}`\n\nProject builds copy invalid JSON as-is. Minify file reports invalid JSON as an error."
           },
-          "crossminify.minification.svg": {
+          "crossminify.minification.SVG": {
             "type": "boolean",
             "default": false,
             "scope": "resource",
             "markdownDescription": "Compact SVG markup while preserving geometry and colors.\n\n**Project build:** `d=\"M 0 0 L 12 0 L 12 8 Z\"` → `d=\"M0 0H12V8Z\"`\n\n`H` and `V` draw the same lines with fewer coordinates. Minify file preserves path data."
+          },
+          "crossminify.minification.svg": {
+            "type": "boolean",
+            "default": false,
+            "scope": "resource",
+            "markdownDescription": "Legacy key for `#crossminify.minification.SVG#`.",
+            "included": false
           }
         }
       },
@@ -149,7 +156,7 @@
             "type": "boolean",
             "default": false,
             "scope": "resource",
-            "markdownDescription": "Drop console calls during `#crossminify.minification.javascript#`.\n\n`console.log(\"Loaded\"); startShop();` → `startShop();`\n\nCalls inside console arguments, such as `saveDraft()`, may also be removed."
+            "markdownDescription": "Remove console calls when minifying JavaScript.\n\n`console.log(\"Loaded\"); startShop();` → `startShop();`\n\nRequires `#crossminify.minification.javascript#`. Calls inside console arguments, such as `saveDraft()`, may also be removed."
           },
           "crossminify.javascript.developmentCodeRemoval": {
             "type": "array",
@@ -307,7 +314,7 @@
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Allow image path changes in project exports when `#crossminify.obfuscation.fileRenaming#` is enabled.\n\n`.svg`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.avif`, `.gif`, `.ico`. Raster bytes stay intact. See `#crossminify.minification.svg#`."
+            "markdownDescription": "Allow image path changes in project exports when `#crossminify.obfuscation.fileRenaming#` is enabled.\n\n`.svg`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.avif`, `.gif`, `.ico`. Raster bytes stay intact. See `#crossminify.minification.SVG#`."
           },
           "crossminify.assets.renameFonts": {
             "type": "boolean",
@@ -377,7 +384,7 @@
             "items": {
               "type": "string"
             },
-            "markdownDescription": "Copy matching files unchanged at their original paths in project exports. Recognized references also protect their targets. Minify file skips matches.\n\n**Input:** `styles/cards.css`\n\nA custom list replaces the defaults. An empty list clears them. **Reset Setting** restores them."
+            "markdownDescription": "Copy matching files unchanged at their original paths in project exports. Recognized references also protect their targets. Minify file skips matches.\n\n**Input:** `styles/cards.css`\n\nA custom list replaces the defaults. An empty list clears them. **Reset setting** restores them."
           },
           "crossminify.exclusions.skipMinification": {
             "type": "array",
