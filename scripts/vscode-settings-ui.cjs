@@ -44,7 +44,7 @@ async function verifyDescription(description,markdown,id){
   blocks.forEach((block,index)=>{
     if(!/→|\*\*(?:Input|Original):\*\*/.test(block))return;
     assert.deepEqual(paragraphs[index],{
-      labels:Array.from(block.matchAll(/\*\*([^*]+)\*\*/g),match=>match[1]),
+      labels:Array.from(block.replace(/`[^`]+`/g,'').matchAll(/\*\*([^*]+)\*\*/g),match=>match[1]),
       values:Array.from(block.matchAll(/`([^`]+)`/g),match=>match[1]),
       breaks:block.split('\n').length-1,
       arrows:(block.match(/→/g)||[]).length
