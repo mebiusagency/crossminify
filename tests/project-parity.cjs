@@ -14,11 +14,28 @@ async function fileContents(root){
   return Promise.all(files.map(async file=>[file,await fs.readFile(path.join(root,file))]));
 }
 
+function measureCssMath(baseline,previousEngines,previousSettings){
+  const {stylesheet}=require('./fixtures/css-math.cjs');
+  const previousMinify=require(path.join(baseline,'css-fidelity.cjs')).minifyCss;
+  const {minifyCss}=require('../css-fidelity.cjs');
+  const {verifyCssUrls}=require('../build.cjs');
+  const verify=(before,after)=>verifyCssUrls(before,after,'layout.css');
+  for(const profile of ['safe','balanced','advanced']){
+    const config={get:(key,fallback)=>key==='profile'?profile:fallback};
+    const before=Buffer.byteLength(previousMinify(stylesheet,previousSettings.readSettings(config).css,previousEngines.CleanCSS,verify));
+    const after=Buffer.byteLength(minifyCss(stylesheet,readSettings(config).css,engines.CleanCSS,verify));
+    const gain=before-after;
+    assert(gain>0,profile+' must compact the nested math fixture further');
+    console.log('CSS math '+profile+': '+before+' → '+after+' bytes ('+gain+' bytes saved, '+(100*gain/before).toFixed(2)+'%)');
+  }
+}
+
 async function main(baseline){
   assert(baseline,'Pass a checkout of the qualified revision.');
   const previous=require(path.join(baseline,'build.cjs'));
   const previousEngines=require(path.join(baseline,'engines.cjs'));
   const previousSettings=require(path.join(baseline,'settings.cjs'));
+  measureCssMath(baseline,previousEngines,previousSettings);
   const root=await fs.mkdtemp(path.join(os.tmpdir(),'crossminify-parity-'));
   try{
     const source=path.join(root,'site');

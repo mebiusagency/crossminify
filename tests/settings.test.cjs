@@ -14,6 +14,11 @@ test('JSON minification defaults on and can be disabled',()=>{assert.equal(readS
 
 test('native compile constants accept JSON scalars and reject ambiguous or executable inputs',()=>{
   const key='javascript.compileConstants';
+  const schema=require('../package.json').contributes.configuration
+    .find(group=>group.title==='JavaScript').properties['crossminify.'+key];
+  assert.deepEqual(schema.default,['window.PRODUCTION = true']);
+  assert(schema.markdownDescription.includes('`if (!window.PRODUCTION) { debug(); }` → Removed'));
+  assert.doesNotMatch(schema.markdownDescription,/\*\*Input:\*\*|window\.PRODUCTION = true/);
   const defaults=readSettings(config({}));
   assert.deepEqual({...defaults.compileConstants},{'window.PRODUCTION':true});
   assert.equal(defaults.compileConstantsInherited,true);

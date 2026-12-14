@@ -10,8 +10,11 @@
 - Add **CrossMinify: Minify File** for HTML, PHP, CSS, JavaScript, JSON and SVG. Create a sibling `.min` file from the Command Palette, editor or Explorer.
 - Shorten Settings copy and clarify which options apply to files and project builds.
 
+- Clarify Compile Constants with a development-code example and align wording across the native Settings.
+
 ### Engine and validation
 
+- Compact multiline CSS custom-property math in files and embedded styles, including nested groups and supported variable fallbacks.
 - Reject ambiguous source paths and mark incomplete exports until file and source checks finish.
 - Report unavailable local dependencies separately from relocation attempts rejected by verification.
 - Reuse CSS parse trees and rule contexts during fidelity checks, and index common residual resource names and page dependencies.

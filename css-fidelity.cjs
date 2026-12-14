@@ -26,13 +26,19 @@ const sensitiveProperty=/color|background|border|outline|shadow|fill|stroke|filt
 const sensitiveValue=/#|\\|\b(?:rgb|rgba|hsl|hsla|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark|device-cmyk|contrast-color|color-contrast|var|attr|env)\s*\(|\b(?:currentcolor|transparent)\b/i;
 // Compare exact value tokens, not rounded RGB conversions. Ignore formatting
 // whitespace around delimiters and between tokens, not the tokens themselves.
-function valueTokens(value){
+function valueTokens(value,preserveFallbackEdges=false){
   function read(nodes){const out=[];for(const n of nodes){
     if(n.type==='comment')continue;
     if(n.type==='space'){if(out.length&&!['space','div'].includes(out.at(-1)[0]))out.push(['space']);continue;}
     if(n.type==='div'&&out.at(-1)?.[0]==='space')out.pop();
-    if(n.type==='function')out.push(['function',n.value,!!n.unclosed,read(n.nodes)]);
-    else out.push([n.type,n.value,n.quote||'',!!n.unclosed]);
+    if(n.type==='function'){
+      const token=['function',n.value,!!n.unclosed,read(n.nodes)];
+      if(preserveFallbackEdges&&n.value.toLowerCase()==='var'){
+        const comma=n.nodes.find(child=>child.type==='div'&&child.value===',');
+        if(comma)token.push([Boolean(comma.after),Boolean(n.after)]);
+      }
+      out.push(token);
+    }else out.push([n.type,n.value,n.quote||'',!!n.unclosed]);
   }if(out.at(-1)?.[0]==='space')out.pop();return out;}
   return read(valueParser(value).nodes);
 }
@@ -53,7 +59,7 @@ function colorRecords(source){
     if(n.type==='atrule'&&/^(?:supports|property)$/i.test(n.name))records.push({key:[contextOf(n,contexts),'at',n.name],value:valueTokens(n.params),node:n});
     if(n.type!=='decl'||(!sensitiveProperty.test(n.prop)&&!sensitiveValue.test(n.value)))return;
     const raw=n.raws.value?.raw??n.value;
-    records.push({key:[contextOf(n,contexts),n.prop,!!n.important],value:valueTokens(raw),node:n,raw});
+    records.push({key:[contextOf(n,contexts),n.prop,!!n.important],value:valueTokens(raw,n.prop.startsWith('--')),node:n,raw});
   });
   return {ast,records};
 }
@@ -114,7 +120,7 @@ function minifyCss(source,options,Engine,verify,onNote=()=>{}){
     output=candidate({...cfg,level:{...cfg.level,2:false}},true);
     if(output!==null){onNote('CSS structural optimization reduced to preserve exact color declarations.');return output;}
   }
-  output=compactFormatting(source,cfg);
+  output=compactMathCustomProperties(compactFormatting(source,cfg),cfg);
   const formatted=colorRecords(output);
   verify(before.ast,formatted.ast);
   onNote('CSS value optimization skipped to preserve exact color declarations.');

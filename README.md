@@ -66,23 +66,25 @@ Minify File keeps HTML text spacing, compacts PHP tokens, preserves SVG path dat
 
 Existing `crossminify.advanced.html` settings carry over from HTML Minifier Next. Embedded CSS and JavaScript use CrossMinify's configured engines. URL rewriting by the HTML minifier, inline SVG optimization, and script or stylesheet merging are disabled to preserve project dependencies and element boundaries.
 
+In stylesheets, style elements and style attributes, supported custom-property math can be compacted across lines. Numeric spellings, units, operators and variable names are preserved. Spaces at the edges of a `var()` fallback can affect substitution, so a space is kept where one was present. This whitespace pass leaves values with comments, strings, escapes or unrecognized token sequences untouched.
+
 HTML whitespace collapse respects recognized `white-space` and `white-space-collapse` declarations in local stylesheets, style elements and style attributes. Matching elements retain their text spacing, including content that inherits the property.
 
 Advanced JSON engine options override visual engine settings, except project integrity constraints. Minification and cross-file renaming are independent. Disabling minification alone does not prevent necessary reference rewrites.
 
 ### JavaScript compile constants
 
-Wrap development code in `if (!window.PRODUCTION)`. The browser runs the block during development while the property is unset. When JavaScript minification is enabled, CrossMinify compiles `window.PRODUCTION` as `true` and removes the block in all three optimization profiles.
+Compile Constants substitute fixed values during JavaScript minification. This can simplify expressions or remove code that cannot run. With the default `window.PRODUCTION = true`, this block runs during development while the property is unset and is removed during minification.
 
 ```js
-if (!window.PRODUCTION) {
-  showDevelopmentTools();
-}
+if (!window.PRODUCTION) { debug(); }
 ```
 
-Edit, remove or add entries in **CrossMinify › JavaScript › Compile Constants**. Use `NAME = value` or `OBJECT.NAME = value` with a JSON string, finite number, boolean or `null`. A custom list replaces the default. Add `__DEV__ = false` explicitly to keep using that convention. Clearing the list disables these constants, and resetting it restores `window.PRODUCTION = true`.
+The default supplies the value during minification. The development code can use the condition as shown.
 
-Terser substitutes constants in classic scripts, modules and statically readable scripts embedded in HTML or PHP. Local bindings keep their own values. A project declaration, write or unresolved access that could change the flag suppresses the default for that name. CrossMinify reports a conflict if you set a conflicting constant explicitly. Preserved files and JavaScript interleaved with PHP instructions are protected. Expert Terser `compress.global_defs` entries take precedence over a native entry with the same key. Console removal is controlled separately.
+In **CrossMinify › JavaScript › Compile Constants**, use **Add Item** to enter `NAME = value` or `OBJECT.NAME = value`. Use a JSON string, finite number, boolean or `null`. For example, `__DEV__ = false` supplies a flag and `TIMEOUT = 80` supplies a number. The configured list replaces the defaults. An empty list disables constants. **Reset Setting** restores the default.
+
+Terser substitutes constants in classic scripts, modules and supported scripts embedded in HTML or PHP. Local bindings keep their own values. A declaration, write or unresolved access that could change the flag can suppress a default. An explicit conflicting value produces an error. Preserved files and JavaScript interleaved with PHP instructions are protected. In project builds, advanced Terser `compress.global_defs` takes precedence for the same key. Minify File checks the selected file and uses the native list.
 
 ### Automatic project analysis
 

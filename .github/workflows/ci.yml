@@ -78,7 +78,7 @@ jobs:
         run: |
           baseline=$(mktemp -d)
           trap 'rm -rf "$baseline"' EXIT
-          git fetch --depth=1 origin 6fd3c65e439b600478184f40b490eaac9c833d48
+          git fetch --depth=1 origin 92ee924a2071df415777e4932d862cc8f5462e9f
           git archive FETCH_HEAD | tar -xf - -C "$baseline"
           ln -s "$PWD/node_modules" "$baseline/node_modules"
           node tests/project-parity.cjs "$baseline"

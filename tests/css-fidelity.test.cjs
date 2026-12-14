@@ -172,3 +172,118 @@ test('Chromium exact computed colors and rendered pixels match across viewport s
     }
   }finally{await browser.close();}
 });
+
+test('formats nested math, groups and safe var fallbacks without changing math tokens',()=>{
+  const {compactMathCustomProperties}=require('../css-math.cjs');
+  const {declarations,stylesheet}=require('./fixtures/css-math.cjs');
+  const check=output=>{
+    const values=new Map();
+    require('postcss').parse(output).walkDecls(node=>{values.set(node.prop,node.value);});
+    for(const [name,,compact] of declarations)assert.equal(values.get(name),compact,name);
+  };
+  check(compactMathCustomProperties(stylesheet));
+  check(compactMathCustomProperties(stylesheet.replaceAll('\n','\r\n')));
+  for(const profile of ['safe','balanced','advanced']){
+    const output=min(stylesheet,config(profile).css);
+    check(output);
+    assert.equal(colorSignature(output),colorSignature(stylesheet),profile);
+    assert(output.includes('oklch(0.5123456 0.09123456 230.12345 / .987654321)'));
+  }
+  for(const options of [{format:'beautify'},{level:0},{level:'0'},{level:{1:false}},{level:{1:{removeWhitespace:false}}}]){
+    assert.equal(compactMathCustomProperties(stylesheet,options),stylesheet);
+  }
+});
+
+test('preserves fallback edge spaces and syntax outside the supported math grammar',()=>{
+  const {compactMathCustomProperties}=require('../css-math.cjs');
+  const unsupported=[
+    'calc(\n var(--length, rgb(1 2 3))\n)',
+    'calc(\n var(--length, "12px")\n)',
+    'calc(\n var(--length, /* keep */ 12px)\n)',
+    'calc(\n var(--f\\6f o, 12px)\n)',
+    'calc(\n env(safe-area-inset-left) + 12px\n)',
+    'calc(1px +var(--missing,\n 2px\n))',
+    'calc(\n 10px\n) 12px'
+  ];
+  for(const value of unsupported){
+    const css='a{--length:'+value+';}';
+    assert.equal(compactMathCustomProperties(css),css);
+  }
+  const css='a{--length:calc(1px + var(--missing,\n 2px\n));--empty:calc(var(--other,\n ) + 1px);}';
+  const compact='a{--length:calc(1px + var(--missing, 2px ));--empty:calc(var(--other, ) + 1px);}';
+  assert.equal(compactMathCustomProperties(css),compact);
+  assert.equal(colorSignature(css),colorSignature(compact));
+  const unsafe=compact.replace('missing, 2px )','missing,2px)');
+  assert.notEqual(colorSignature(css),colorSignature(unsafe));
+  class LostFallbackEdgeSpace{minify(){return {styles:unsafe,errors:[]};}}
+  assert.equal(min(css,{level:1},LostFallbackEdgeSpace),compact);
+});
+
+test('continues math formatting when the CSS engine falls back to safe formatting',()=>{
+  const {stylesheet,declarations}=require('./fixtures/css-math.cjs');
+  class LostDeclaration{minify(){return {styles:'.external{padding-left:1px}',errors:[]};}}
+  const out=min(stylesheet,{level:2},LostDeclaration);
+  for(const [name,,compact] of declarations)assert(out.includes(name+':'+compact),name);
+  assert.equal(colorSignature(out),colorSignature(stylesheet));
+});
+
+test('nested CSS math is equivalent in file, project, style element and style attribute output',async t=>{
+  const {declarations,stylesheet,markup}=require('./fixtures/css-math.cjs');
+  const {minifyFile}=require('../single-file.cjs');
+  const root=await mkdtemp(path.join(os.tmpdir(),'crossminify-math-')),out=root+'-out';
+  t.after(async()=>{await rm(root,{recursive:true,force:true});await rm(out,{recursive:true,force:true});});
+  await writeFile(path.join(root,'layout.css'),stylesheet);
+  await writeFile(path.join(root,'index.html'),markup);
+  const settings=config('advanced',{'obfuscation.identifiers':false});
+  await build(root,out,engines,settings);
+  const individualCss=await minifyFile(path.join(root,'layout.css'),root,engines,settings);
+  const individualHtml=await minifyFile(path.join(root,'index.html'),root,engines,settings);
+
+  const variants=[
+    [stylesheet,markup],
+    [await readFile(individualCss.output,'utf8'),await readFile(individualHtml.output,'utf8')],
+    [await readFile(path.join(out,'layout.css'),'utf8'),await readFile(path.join(out,'index.html'),'utf8')]
+  ];
+  for(const [css,html] of variants.slice(1)){
+    for(const [name,,compact] of declarations){
+      const value=name+':'+compact;
+      assert(css.includes(value),name+' in stylesheet');
+      assert.equal(html.split(value).length-1,2,name+' in inline style and style element');
+    }
+    assert.equal(colorSignature(css),colorSignature(stylesheet));
+  }
+  assert.equal(await readFile(path.join(root,'layout.css'),'utf8'),stylesheet);
+  assert.equal(await readFile(path.join(root,'index.html'),'utf8'),markup);
+
+  if(process.env.REQUIRE_BROWSER==='1'){
+    const browser=await require('playwright').chromium.launch();
+    try{
+      for(const viewport of [{width:360,height:240},{width:768,height:520},{width:1440,height:1000}]){
+        const states=[];
+        for(const [css,html] of variants){
+          const page=await browser.newPage({viewport,deviceScaleFactor:1});
+          try{
+            await page.route('https://css-math.test/**',route=>{
+              const cssRequest=route.request().url().endsWith('/layout.css');
+              return route.fulfill({contentType:cssRequest?'text/css':'text/html',body:cssRequest?css:html});
+            });
+            await page.goto('https://css-math.test/index.html');
+            const styles=await page.locator('body > div').evaluateAll(nodes=>nodes.map(node=>{
+              const style=getComputedStyle(node);
+              return [style.width,style.paddingLeft,style.marginLeft,style.backgroundColor];
+            }));
+            assert.equal(styles.length,3);
+            assert(parseFloat(styles[0][0])>100,'Responsive width uses the nested expression');
+            assert(parseFloat(styles[0][1])>1,'Inset uses fallbacks and arithmetic');
+            assert.equal(styles[0][2],'6.25px');
+            assert.deepEqual(styles[0],styles[1]);
+            assert.deepEqual(styles[0],styles[2]);
+            states.push({styles,pixels:await page.screenshot()});
+          }finally{await page.close();}
+        }
+        assert.deepEqual(states[1],states[0],'File CSS fidelity at '+viewport.width);
+        assert.deepEqual(states[2],states[0],'Project CSS fidelity at '+viewport.width);
+      }
+    }finally{await browser.close();}
+  }
+});
