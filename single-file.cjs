@@ -152,8 +152,9 @@ async function minifyFile(file,root,engines,settings){
       whitespaceRules:[],moduleFiles:new Set(),notes,isolated:true
     });
   }));
-  const output=path.join(parent,name.slice(0,-extension.length)+'.min'+extension);
-  await writeNeighbor(output,compiled,()=>verifySnapshot(sourcePath,physicalRoot,original));
+  const outputName=name.slice(0,-extension.length)+'.min'+extension;
+  const output=path.join(path.dirname(file),outputName);
+  await writeNeighbor(path.join(parent,outputName),compiled,()=>verifySnapshot(sourcePath,physicalRoot,original));
   const sourceBytes=bytes.length,outputBytes=Buffer.byteLength(compiled),savedBytes=sourceBytes-outputBytes;
   return {output,sourceBytes,outputBytes,savedBytes,reductionPercent:sourceBytes?100*savedBytes/sourceBytes:0,notes:[...new Set(notes)]};
 }
