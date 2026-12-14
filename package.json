@@ -201,7 +201,7 @@
               "Keep HTML comments.",
               "Remove ordinary HTML comments. Keep protected comments when required."
             ],
-            "markdownDescription": "Choose which HTML comments to keep. `profile` uses `#crossminify.profile#`.\n\nWith `remove`, `<!-- Build notes -->` is removed. Protected comments can remain."
+            "markdownDescription": "Keep or remove ordinary HTML comments. `profile` uses `#crossminify.profile#`.\n\nWith `remove`, `<!-- Build notes -->` is removed. Protected comments can remain."
           },
           "crossminify.html.attributeQuotes": {
             "type": "string",
@@ -229,7 +229,7 @@
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Rename private identifiers and update their references together across project files.\n\n**HTML:** `class=\"product-card\"` → `class=\"m0\"`  \n**CSS:** `.product-card{color:red}` → `.m0{color:red}`  \n**JavaScript:** `document.querySelector(\".product-card\")` → `document.querySelector(\".m0\")`\n\nPublic names stay unchanged by default. CrossMinify also keeps names when it cannot verify how they are used. List names used by external scripts or links in `#crossminify.obfuscation.keepIdentifiers#`."
+            "markdownDescription": "Rename private identifiers and update their references together across project files.\n\n**HTML:** `class=\"product-card\"` → `class=\"m0\"`  \n**CSS:** `.product-card{color:red}` → `.m0{color:red}`  \n**JavaScript:** `document.querySelector(\".product-card\")` → `document.querySelector(\".m0\")`\n\nPublic names stay unchanged by default. Names are preserved when their usage cannot be verified. List names used by external scripts or links in `#crossminify.obfuscation.keepIdentifiers#`."
           },
           "crossminify.obfuscation.keepIdentifiers": {
             "type": "array",
@@ -275,7 +275,7 @@
               "type": "string"
             },
             "order": 4,
-            "markdownDescription": "List the files you want to rename in project exports. Requires `#crossminify.obfuscation.fileRenaming#`.\n\n**Input:** `assets/banner.png`\n\nUse project-relative paths and `/` separators. CrossMinify only renames files when it can verify how to update their references."
+            "markdownDescription": "List the files you want to rename in project exports. Requires `#crossminify.obfuscation.fileRenaming#`.\n\n**Input:** `assets/banner.png`\n\nUse project-relative paths and `/` separators. Files are renamed only when their references can be safely updated."
           },
           "crossminify.obfuscation.layout": {
             "type": "string",
@@ -292,7 +292,7 @@
               "Place eligible files at the root of the export."
             ],
             "order": 3,
-            "markdownDescription": "Choose how eligible files are organized into folders in project exports. Requires `#crossminify.obfuscation.fileRenaming#`.\n\n**Original:** `assets/xz1q.png`  \n**Compact:** `vv58/xz1q.png`  \n**Flat:** `xz1q.png`\n\nPublic paths, PHP entry points and resources with unresolved or location-sensitive references can stay in place."
+            "markdownDescription": "Choose how eligible files are organized into folders in project exports. Requires `#crossminify.obfuscation.fileRenaming#`.\n\n**Original:** `assets/xz1q.png`  \n**Compact:** `vv58/xz1q.png`  \n**Flat:** `xz1q.png`\n\nPublic paths, PHP entry points and files with unknown references or code that depends on their location keep their original paths."
           },
           "crossminify.obfuscation.privateDirectoryFamilies": {
             "type": "array",
@@ -341,7 +341,7 @@
             "items": {
               "type": "string"
             },
-            "markdownDescription": "Include binary file types that CrossMinify does not export by default. File contents remain unchanged.\n\n**Example:** `.dat` includes files such as `assets/table.dat`.\n\nEnter extensions with a leading dot. Only add file types your website needs. `#crossminify.assets.renameBinary#` controls whether these files can be renamed or moved."
+            "markdownDescription": "Include binary file types not exported by default. File contents remain unchanged.\n\n**Example:** `.dat` includes files such as `assets/table.dat`.\n\nEnter extensions with a leading dot. Only add file types your website needs. `#crossminify.assets.renameBinary#` controls whether these files can be renamed or moved."
           },
           "crossminify.assets.renameBinary": {
             "type": "boolean",
@@ -384,7 +384,7 @@
             "items": {
               "type": "string"
             },
-            "markdownDescription": "Copy matching files unchanged at their original paths in project exports. When CrossMinify can resolve a reference in a preserved file, the referenced file also keeps its path. Minify file rejects matching files with an error.\n\n**Input:** `styles/cards.css`\n\nA custom list replaces the defaults. An empty list clears them. **Reset setting** restores them."
+            "markdownDescription": "Copy matching files unchanged at their original paths in project exports. Files referenced by preserved files also keep their paths when those references can be resolved. Minify file rejects matching files with an error.\n\n**Input:** `styles/cards.css`\n\nA custom list replaces the defaults. An empty list clears them. **Reset setting** restores them."
           },
           "crossminify.exclusions.skipMinification": {
             "type": "array",
@@ -448,7 +448,7 @@
                   "type": "string"
                 },
                 "default": [],
-                "markdownDescription": "List exact names to keep unchanged during identifier renaming, such as `checkoutButton` or `--brand-color`. CrossMinify adds these names to the Keep identifiers list in Settings."
+                "markdownDescription": "List exact names to keep unchanged during identifier renaming, such as `checkoutButton` or `--brand-color`. Names listed here are combined with those in Keep identifiers."
               },
               "renamePublicIds": {
                 "type": "boolean",
@@ -522,7 +522,7 @@
                   "type": "string"
                 },
                 "default": [],
-                "markdownDescription": "HTML attributes whose values are dictionary keys. Example: `data-copy`. CrossMinify rewrites supported references together."
+                "markdownDescription": "HTML attributes whose values are dictionary keys. Example: `data-copy`. Supported references are updated together."
               },
               "privateAssets": {
                 "type": "array",
@@ -530,7 +530,7 @@
                   "type": "string"
                 },
                 "default": [],
-                "markdownDescription": "List project-relative files to consider for renaming. CrossMinify adds these paths to the Private assets list in Settings. Requires File renaming."
+                "markdownDescription": "List project-relative files to consider for renaming. Files listed here are combined with those in Private assets. Requires File renaming."
               },
               "assetUrlAttributes": {
                 "type": "array",
@@ -601,11 +601,11 @@
                   "type": "string"
                 },
                 "default": [],
-                "markdownDescription": "List private folders to move as a unit while keeping their filenames. CrossMinify adds these paths to the Private directory families list in Settings. Requires File renaming and the compact layout. Use folders without subfolders for supported absolute fetch URLs. All generated URLs must stay inside the folder, and external scripts, links and server rules must be able to use the new path."
+                "markdownDescription": "List private folders to move as a unit while keeping their filenames. Folders listed here are combined with those in Private directory families. Requires File renaming and the compact layout. Use folders without subfolders for supported absolute fetch URLs. All generated URLs must stay inside the folder, and external scripts, links and server rules must be able to use the new path."
               }
             },
             "scope": "resource",
-            "markdownDescription": "Tell CrossMinify how your project uses names and files it cannot track automatically. For example, list the file paths your scripts build at runtime.\n\n[Advanced contracts and examples](https://github.com/mebiusagency/crossminify/blob/v1-foundation/README.md#advanced-contracts)"
+            "markdownDescription": "Specify how your project uses names and files that cannot be tracked automatically. For example, list the file paths your scripts build at runtime.\n\n[Advanced contracts and examples](https://github.com/mebiusagency/crossminify/blob/v1-foundation/README.md#advanced-contracts)"
           }
         }
       }

@@ -184,11 +184,13 @@ Use these only when the project has been audited. They declare facts about your 
 | `assetUrlAttributes` | Declare additional resource URL attributes. Names ending in `srcset` can include image URLs with descriptors. |
 | `regenerateMinAliases` | Regenerate paired .min assets from their original counterpart. |
 | `allowTopLevelMangle` | Allow configured Terser options to rename top-level names and properties in project builds. Terser processes scripts separately. |
-| `keepIdentifiers` | Add exact names to the **Keep identifiers** list. |
-| `privateAssets` | Add project-relative files to the **Private assets** list. |
-| `privateDirectoryFamilies` | Add private folders without subfolders to the **Private directory families** list for moves in the `compact` layout. |
+| `keepIdentifiers` | List exact names to keep unchanged during identifier renaming. |
+| `privateAssets` | List project-relative files to consider for renaming. |
+| `privateDirectoryFamilies` | List private folders without subfolders for moves in the `compact` layout. |
 
-The default is false for boolean contracts and an empty list for name/path lists. A dynamic URL scope is used only when it matches at least one source resource. These contracts are explicit project assertions, not automatic guarantees: an incomplete list or incorrect template assertion may break the exported website. Use workspace-specific settings, review the private report, and test the resulting site. CrossMinify combines the `keepIdentifiers`, `privateAssets` and `privateDirectoryFamilies` lists in `crossminify.options` with their corresponding native Settings lists and removes duplicate entries. An empty list in one place leaves the other list in effect. `privateAssets` and `privateDirectoryFamilies` require File renaming to be enabled.
+The default is false for boolean contracts and an empty list for name/path lists. A dynamic URL scope is used only when it matches at least one source resource. These contracts are explicit project assertions, not automatic guarantees: an incomplete list or incorrect template assertion may break the exported website. Use workspace-specific settings, review the private report, and test the resulting site.
+
+For project builds, the `keepIdentifiers`, `privateAssets` and `privateDirectoryFamilies` lists in `crossminify.options` are combined with their corresponding native Settings lists without duplicates. Both saved lists retain their original entries. An empty list in one place leaves the other list in effect. `privateAssets` and `privateDirectoryFamilies` require File renaming to be enabled.
 
 Example:
 

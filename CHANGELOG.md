@@ -16,6 +16,7 @@
 
 - Clarify what settings change, explain why renamed paths are stable, and verify the local variable example against Minify file.
 - Clarify asset paths, file exclusions and how native lists combine with their advanced JSON equivalents.
+- Finalize Settings descriptions for HTML comments, folder layout and advanced lists.
 
 ### Engine and validation
 
