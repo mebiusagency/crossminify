@@ -53,6 +53,7 @@ function excludedName(name){
     sensitiveExtension.test(name)||name.startsWith('.')&&!publicNames.has(lower);
 }
 function excludedFile(name){
+  if(isServerConfig(name))return false;
   const base=name.toLowerCase().replace(/(?:\.(?:gz|br))+$/,'');
   return excludedName(base)||denyNames.has(base)||unsupportedSources.has(suffix(base))||developmentExt.has(suffix(base))||
     /\.map$/.test(base)||base!==name.toLowerCase()&&/\.(?:css|js|html|php)$/.test(base);
