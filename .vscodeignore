@@ -2,6 +2,7 @@
 tests/**
 scripts/**
 docs/**
+media/readme/**
 .gitignore
 AGENTS.md
 .vscode/**

@@ -267,16 +267,32 @@ async function main(vsix){
     await sendRequest('readme');
     await window.locator('.extension-editor').filter({hasText:'CrossMinify'}).waitFor({timeout:15000});
     const readmeIntro='CrossMinify creates a separate production build of a local static or simple PHP website.';
-    let readmeVisible=false;
-    for(let i=0;i<80&&!readmeVisible;i++){
-      const matches=await Promise.all(window.frames().map(frame=>frame.getByText(readmeIntro,{exact:false})
+    let readmeFrame;
+    for(let i=0;i<80&&!readmeFrame;i++){
+      const frames=window.frames();
+      const matches=await Promise.all(frames.map(frame=>frame.getByText(readmeIntro,{exact:false})
         .first().isVisible().catch(()=>false)));
-      readmeVisible=matches.includes(true);
-      if(!readmeVisible)await delay(250);
+      readmeFrame=frames[matches.indexOf(true)];
+      if(!readmeFrame)await delay(250);
     }
-    assert(readmeVisible,'The installed VSIX must show its README in the native extension Details tab');
-    await capture('readme');
-    console.log('Verified the installed README in the native extension Details tab.');
+    assert(readmeFrame,'The installed VSIX must show its README in the native extension Details tab');
+    const figures=readmeFrame.locator('img[src*="/media/readme/"]');
+    await figures.nth(6).waitFor({state:'attached',timeout:15000});
+    assert.equal(await figures.count(),7,'The installed README must contain each of the seven figures');
+    for(const figure of await figures.all()){
+      await figure.scrollIntoViewIfNeeded({timeout:15000});
+      const loaded=await figure.evaluate(async img=>{
+        await img.decode();
+        return img.naturalWidth===1680&&img.naturalHeight>0;
+      });
+      assert(loaded,'A packaged README figure failed to load: '+await figure.getAttribute('src'));
+    }
+    for(const [index,suffix] of [[0,'overview'],[1,'minification'],[2,'cross-file-obfuscation'],
+      [3,'file-renaming'],[4,'directory-restructuring'],[5,'high-fidelity'],[6,'transparency-control']]){
+      await figures.nth(index).scrollIntoViewIfNeeded({timeout:15000});
+      await capture('readme-'+suffix);
+    }
+    console.log('Verified all seven README figures in the native extension Details tab.');
     await sendRequest('minify-file');
     await window.locator('.tab').filter({hasText:'individual.js'}).first().waitFor({timeout:15000});
     const palette=window.locator('.quick-input-widget');

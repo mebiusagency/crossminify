@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="470" viewBox="0 0 840 470" role="img" aria-labelledby="title description" xml:space="preserve">
+<title id="title">Cross-file obfuscation</title><desc id="description">A single class mapping rewrites HTML markup, a CSS selector and a JavaScript DOM selector. Public anchors and unresolved selectors can preserve names.</desc>
+  <rect x="0.5" y="0.5" width="839" height="469" fill="#181325" stroke="#423552" rx="20"/>
+  <path d="M32 29H48V34H37V55H48V60H32Z" fill="#ECE5F5" stroke="none" stroke-width="1"/>
+  <path d="M68 29H52V34H63V55H52V60H68Z" fill="#B58CF2" stroke="none" stroke-width="1"/>
+  <text x="86" y="54" fill="#ECE5F5" font-size="30" font-family="Segoe UI" font-weight="700" text-anchor="start">Cross-file obfuscation</text>
+  <line x1="32" y1="75" x2="808" y2="75" stroke="#423552" stroke-width="1.5"/>
+  <rect x="32" y="120" width="776" height="232" fill="#211931" stroke="none" rx="10"/>
+  <text x="53" y="147" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="700" text-anchor="start">File</text>
+  <text x="183" y="147" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="700" text-anchor="start">Source uses</text>
+  <text x="529" y="147" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="700" text-anchor="start">Exported uses</text>
+  <line x1="488" y1="178" x2="488" y2="319" stroke="#B58CF2" stroke-width="2"/>
+  <text x="53" y="184" fill="#ECE5F5" font-size="20" font-family="Segoe UI" font-weight="700" text-anchor="start">HTML</text>
+  <text x="183" y="184" fill="#C3B7D1" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">class=&quot;product-card&quot;</text>
+  <text x="529" y="184" fill="#B58CF2" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">class=&quot;m0&quot;</text>
+  <circle cx="488" cy="178" r="4.5" fill="#181325" stroke="#B58CF2"/>
+  <line x1="495" y1="178" x2="513" y2="178" stroke="#B58CF2" stroke-width="2"/>
+  <polygon points="513,178 505,174 505,182" fill="#B58CF2" stroke="none" stroke-width="1"/>
+  <line x1="52" y1="218" x2="784" y2="218" stroke="#423552" stroke-width="1.5"/>
+  <text x="53" y="246" fill="#ECE5F5" font-size="20" font-family="Segoe UI" font-weight="700" text-anchor="start">CSS</text>
+  <text x="183" y="246" fill="#C3B7D1" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">.product-card{color:red}</text>
+  <text x="529" y="246" fill="#B58CF2" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">.m0{color:red}</text>
+  <circle cx="488" cy="240" r="4.5" fill="#181325" stroke="#B58CF2"/>
+  <line x1="495" y1="240" x2="513" y2="240" stroke="#B58CF2" stroke-width="2"/>
+  <polygon points="513,240 505,236 505,244" fill="#B58CF2" stroke="none" stroke-width="1"/>
+  <line x1="52" y1="280" x2="784" y2="280" stroke="#423552" stroke-width="1.5"/>
+  <text x="53" y="308" fill="#ECE5F5" font-size="20" font-family="Segoe UI" font-weight="700" text-anchor="start">JavaScript</text>
+  <text x="183" y="308" fill="#C3B7D1" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">document.querySelector(</text>
+  <text x="183" y="332" fill="#C3B7D1" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">  &quot;.product-card&quot;)</text>
+  <text x="529" y="308" fill="#B58CF2" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">document.querySelector(</text>
+  <text x="529" y="332" fill="#B58CF2" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">  &quot;.m0&quot;)</text>
+  <circle cx="488" cy="302" r="4.5" fill="#181325" stroke="#B58CF2"/>
+  <line x1="495" y1="302" x2="513" y2="302" stroke="#B58CF2" stroke-width="2"/>
+  <polygon points="513,302 505,298 505,306" fill="#B58CF2" stroke="none" stroke-width="1"/>
+  <rect x="32" y="372" width="380" height="70" fill="#181325" stroke="#E8C388" rx="10"/>
+  <rect x="428" y="372" width="380" height="70" fill="#181325" stroke="#E8C388" rx="10"/>
+  <text x="49" y="398" fill="#E8C388" font-size="20" font-family="Segoe UI" font-weight="700" text-anchor="start">Public name kept</text>
+  <text x="49" y="426" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="400" text-anchor="start">A link still points to #contact</text>
+  <text x="445" y="398" fill="#E8C388" font-size="20" font-family="Segoe UI" font-weight="700" text-anchor="start">Unresolved use</text>
+  <text x="445" y="426" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="400" text-anchor="start">A runtime selector can block renaming</text>
+  <text x="420" y="108" fill="#B58CF2" font-size="21" font-family="Consolas" font-weight="400" text-anchor="middle">product-card  →  m0</text>
+</svg>

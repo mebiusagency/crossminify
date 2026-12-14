@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="746" viewBox="0 0 840 746" role="img" aria-labelledby="title description" xml:space="preserve">
+<title id="title">Minification</title><desc id="description">Six supported formats. Examples distinguish whitespace, CSS rule merging, local JavaScript names, compile-time code removal and SVG geometry compaction.</desc>
+  <rect x="0.5" y="0.5" width="839" height="745" fill="#181325" stroke="#423552" rx="20"/>
+  <path d="M32 29H48V34H37V55H48V60H32Z" fill="#ECE5F5" stroke="none" stroke-width="1"/>
+  <path d="M68 29H52V34H63V55H52V60H68Z" fill="#B58CF2" stroke="none" stroke-width="1"/>
+  <text x="86" y="54" fill="#ECE5F5" font-size="30" font-family="Segoe UI" font-weight="700" text-anchor="start">Minification</text>
+  <line x1="32" y1="75" x2="808" y2="75" stroke="#423552" stroke-width="1.5"/>
+  <rect x="32" y="97" width="776" height="81" fill="#211931" stroke="none" rx="10"/>
+  <text x="49" y="123" fill="#ECE5F5" font-size="20" font-family="Segoe UI" font-weight="700" text-anchor="start">HTML</text>
+  <text x="194" y="123" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="400" text-anchor="start">Text spacing kept in Minify file</text>
+  <text x="49" y="147" fill="#C3B7D1" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">&lt;p title = &quot;Ready&quot;&gt;A  B&lt;/p&gt;</text>
+  <line x1="53" y1="161" x2="77" y2="161" stroke="#B58CF2" stroke-width="2"/>
+  <polygon points="77,161 69,157 69,165" fill="#B58CF2" stroke="none" stroke-width="1"/>
+  <text x="89" y="168" fill="#B58CF2" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">&lt;p title=&quot;Ready&quot;&gt;A  B&lt;/p&gt;</text>
+  <rect x="32" y="188" width="776" height="81" fill="#211931" stroke="none" rx="10"/>
+  <text x="49" y="214" fill="#ECE5F5" font-size="20" font-family="Segoe UI" font-weight="700" text-anchor="start">PHP</text>
+  <text x="194" y="214" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="400" text-anchor="start">String bytes and tokens kept</text>
+  <text x="49" y="238" fill="#C3B7D1" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">&lt;?php echo &quot;A  B&quot; ; ?&gt;</text>
+  <line x1="53" y1="252" x2="77" y2="252" stroke="#B58CF2" stroke-width="2"/>
+  <polygon points="77,252 69,248 69,256" fill="#B58CF2" stroke="none" stroke-width="1"/>
+  <text x="89" y="259" fill="#B58CF2" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">&lt;?php echo&quot;A  B&quot;;?&gt;</text>
+  <rect x="32" y="279" width="776" height="81" fill="#211931" stroke="none" rx="10"/>
+  <text x="49" y="305" fill="#ECE5F5" font-size="20" font-family="Segoe UI" font-weight="700" text-anchor="start">CSS</text>
+  <text x="194" y="305" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="400" text-anchor="start">Rule merging in project mode</text>
+  <text x="49" y="329" fill="#C3B7D1" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">.card{display:block}.card{color:red}</text>
+  <line x1="53" y1="343" x2="77" y2="343" stroke="#B58CF2" stroke-width="2"/>
+  <polygon points="77,343 69,339 69,347" fill="#B58CF2" stroke="none" stroke-width="1"/>
+  <text x="89" y="350" fill="#B58CF2" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">.card{display:block;color:red}</text>
+  <rect x="32" y="370" width="776" height="81" fill="#211931" stroke="none" rx="10"/>
+  <text x="49" y="396" fill="#ECE5F5" font-size="20" font-family="Segoe UI" font-weight="700" text-anchor="start">JavaScript</text>
+  <text x="194" y="396" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="400" text-anchor="start">Local binding shortened</text>
+  <text x="49" y="420" fill="#C3B7D1" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">function(numberOfItems)</text>
+  <line x1="53" y1="434" x2="77" y2="434" stroke="#B58CF2" stroke-width="2"/>
+  <polygon points="77,434 69,430 69,438" fill="#B58CF2" stroke="none" stroke-width="1"/>
+  <text x="89" y="441" fill="#B58CF2" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">function(n)</text>
+  <rect x="32" y="461" width="776" height="81" fill="#211931" stroke="none" rx="10"/>
+  <text x="49" y="487" fill="#ECE5F5" font-size="20" font-family="Segoe UI" font-weight="700" text-anchor="start">JSON</text>
+  <text x="194" y="487" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="400" text-anchor="start">Whitespace only</text>
+  <text x="49" y="511" fill="#C3B7D1" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">{ &quot;count&quot; : 9007199254740993123, &quot;text&quot; : &quot;A  B&quot; }</text>
+  <line x1="53" y1="525" x2="77" y2="525" stroke="#B58CF2" stroke-width="2"/>
+  <polygon points="77,525 69,521 69,529" fill="#B58CF2" stroke="none" stroke-width="1"/>
+  <text x="89" y="532" fill="#B58CF2" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">{&quot;count&quot;:9007199254740993123,&quot;text&quot;:&quot;A  B&quot;}</text>
+  <rect x="32" y="552" width="776" height="81" fill="#211931" stroke="none" rx="10"/>
+  <text x="49" y="578" fill="#ECE5F5" font-size="20" font-family="Segoe UI" font-weight="700" text-anchor="start">SVG</text>
+  <text x="194" y="578" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="400" text-anchor="start">Project mode with SVG enabled</text>
+  <text x="49" y="602" fill="#C3B7D1" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">M 0 0 L 12 0 L 12 8 Z</text>
+  <line x1="53" y1="616" x2="77" y2="616" stroke="#B58CF2" stroke-width="2"/>
+  <polygon points="77,616 69,612 69,620" fill="#B58CF2" stroke="none" stroke-width="1"/>
+  <text x="89" y="623" fill="#B58CF2" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">M0 0H12V8Z</text>
+  <rect x="32" y="643" width="776" height="75" fill="#181325" stroke="#726183" rx="10"/>
+  <text x="49" y="669" fill="#ECE5F5" font-size="20" font-family="Segoe UI" font-weight="700" text-anchor="start">Development code removal</text>
+  <text x="49" y="698" fill="#C3B7D1" font-size="17" font-family="Consolas" font-weight="400" text-anchor="start">if (!window.PRODUCTION) { debug(); } startShop();</text>
+  <line x1="577" y1="692" x2="602" y2="692" stroke="#B58CF2" stroke-width="2"/>
+  <polygon points="602,692 594,688 594,696" fill="#B58CF2" stroke="none" stroke-width="1"/>
+  <text x="614" y="698" fill="#B58CF2" font-size="18" font-family="Consolas" font-weight="400" text-anchor="start">startShop();</text>
+</svg>
