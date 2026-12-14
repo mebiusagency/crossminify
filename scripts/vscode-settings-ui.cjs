@@ -80,6 +80,8 @@ async function main(vsix){
     const harness=path.join(root,'harness'),request=path.join(root,'setting-request');
     const screenshotDir=process.env.CROSSMINIFY_SETTINGS_SCREENSHOTS;
     await Promise.all([fs.mkdir(workspace),fs.mkdir(harness)]);
+    const individual=path.join(workspace,'individual.js');
+    await fs.writeFile(individual,'window.notice ( "Ready" ) ;');
     await fs.writeFile(path.join(harness,'package.json'),JSON.stringify({name:'crossminify-settings-test',publisher:'local-test',version:'0.0.1',engines:{vscode:'^1.101.0'}}));
     if(screenshotDir){
       await Promise.all([fs.mkdir(screenshotDir,{recursive:true}),fs.mkdir(path.join(user,'User'),{recursive:true})]);
@@ -211,6 +213,33 @@ async function main(vsix){
     assert(readmeVisible,'The installed VSIX must show its README in the native extension Details tab');
     await capture('readme');
     console.log('Verified the installed README in the native extension Details tab.');
+    await sendRequest('minify-file');
+    await window.locator('.tab').filter({hasText:'individual.js'}).first().waitFor({timeout:15000});
+    const palette=window.locator('.quick-input-widget');
+    await window.keyboard.press('F1');
+    await palette.locator('input').fill('CrossMinify');
+    await palette.getByText('CrossMinify: Minify File',{exact:true}).waitFor({timeout:15000});
+    await palette.getByText('CrossMinify: Obfuscate & Minify Project',{exact:true}).waitFor({timeout:15000});
+    await capture('minify-file-command-palette');
+    await window.keyboard.press('Escape');
+
+    const action=window.getByRole('menuitem',{name:/CrossMinify: Minify File/});
+    await window.locator('.editor-instance .view-lines:visible').first().click({button:'right',timeout:15000});
+    await action.waitFor({timeout:15000});
+    await capture('minify-file-editor-menu');
+    await window.keyboard.press('Escape');
+
+    const explorer=window.locator('.explorer-folders-view');
+    await explorer.getByText('individual.js',{exact:true}).first().click({button:'right',timeout:15000});
+    await action.waitFor({timeout:15000});
+    await capture('minify-file-explorer-menu');
+    await action.click({timeout:15000});
+    await window.getByText(/individual\.min\.js ·/).first().waitFor({timeout:15000});
+    const output=await fs.readFile(path.join(workspace,'individual.min.js'),'utf8');
+    assert.equal(output,'window.notice("Ready");');
+    await capture('minify-file-result');
+    console.log('Verified Minify File in the command palette and both native menus, and ran it from Explorer.');
+
   }finally{
     await browser?.close();
     app?.kill();
@@ -230,7 +259,10 @@ async function run(){
     });
     if(id===null){await delay(40);continue;}
     await fs.rm(request);
-    if(id==='readme')await vscode.commands.executeCommand('extension.open','mebiusagency.crossminify','readme');
+    if(id==='minify-file'){
+      const workspace=vscode.workspace.workspaceFolders[0].uri;
+      await vscode.window.showTextDocument(vscode.Uri.joinPath(workspace,'individual.js'));
+    }else if(id==='readme')await vscode.commands.executeCommand('extension.open','mebiusagency.crossminify','readme');
     else await vscode.commands.executeCommand('workbench.action.openSettings','@id:'+id);
   }
 }

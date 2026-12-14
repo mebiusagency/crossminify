@@ -1,0 +1,62 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const os=require('node:os');
+const path=require('node:path');
+const {build}=require('../build.cjs');
+const engines=require('../engines.cjs');
+const {readSettings}=require('../settings.cjs');
+
+async function fileContents(root){
+  const paths=await fs.readdir(root,{recursive:true,withFileTypes:true});
+  const files=paths.filter(entry=>entry.isFile()).map(entry=>
+    path.relative(root,path.join(entry.parentPath,entry.name))).sort();
+  return Promise.all(files.map(async file=>[file,await fs.readFile(path.join(root,file))]));
+}
+
+async function main(baseline){
+  assert(baseline,'Pass a checkout of the qualified revision.');
+  const previous=require(path.join(baseline,'build.cjs'));
+  const previousEngines=require(path.join(baseline,'engines.cjs'));
+  const previousSettings=require(path.join(baseline,'settings.cjs'));
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'crossminify-parity-'));
+  try{
+    const source=path.join(root,'site');
+    const files={
+      'index.html':'<!doctype html><link rel="stylesheet" href="styles/theme.min.css"><p class="card">A  B</p><img src="graphics/photo.png" alt="Cover"><img src="graphics/arrow.svg" alt="Arrow"><script src="logic/shop.js"></script>',
+      'styles/theme.css':'.card { white-space: pre; color: oklch(0.5123456 0.09123456 230.12345); }',
+      'styles/theme.min.css':'.card{white-space:pre;color:oklch(0.5123456 0.09123456 230.12345)}',
+      'graphics/photo.png':Buffer.from('89504e470d0a1a0a','hex'),
+      'graphics/arrow.svg':'<svg xmlns="http://www.w3.org/2000/svg"><path d="M 0 0 L 12 0 L 12 8 Z"/></svg>',
+      'logic/shop.js':'if (!window.PRODUCTION) { showDevTools(); } document.querySelector(".card").title = "Ready";',
+      'data/info.json':'{"identifier" : 9007199254740993, "value": "A  B"}',
+      'read.php':'<?php echo "A  B" ; ?>',
+      'robots.txt':'User-agent: *\n'
+    };
+    for(const [name,content] of Object.entries(files)){
+      const target=path.join(source,name);
+      await fs.mkdir(path.dirname(target),{recursive:true});
+      await fs.writeFile(target,content);
+    }
+    const original=await fileContents(source);
+    for(const profile of ['safe','balanced','advanced'])for(const layout of ['original','compact','flat']){
+      const settings={
+        profile,'minification.svg':true,'obfuscation.fileRenaming':true,'obfuscation.layout':layout,
+        'obfuscation.privateAssets':['graphics/photo.png','graphics/arrow.svg','logic/shop.js'],
+        options:profile==='advanced'?{regenerateMinAliases:true}:{}
+      };
+      const config={get:(key,fallback)=>settings[key]??fallback};
+      const previousOut=path.join(root,'old-'+profile+'-'+layout),currentOut=path.join(root,'new-'+profile+'-'+layout);
+      const before=await previous.build(source,previousOut,previousEngines,previousSettings.readSettings(config));
+      const after=await build(source,currentOut,engines,readSettings(config));
+      delete before.durationMs;
+      delete after.durationMs;
+      assert.deepEqual(after,before,profile+'/'+layout+' report');
+      assert.deepEqual(await fileContents(currentOut),await fileContents(previousOut),profile+'/'+layout+' bytes and paths');
+      assert.deepEqual(await fileContents(source),original,'source files and bytes');
+      console.log(profile+'/'+layout+': identical output bytes, paths and report ('+after.files+' files)');
+    }
+  }finally{await fs.rm(root,{recursive:true,force:true});}
+}
+
+main(process.argv[2]).catch(error=>{console.error(error);process.exitCode=1;});

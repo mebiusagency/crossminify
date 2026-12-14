@@ -1,9 +1,41 @@
 'use strict';
 const vscode=require('vscode'),path=require('node:path'),fs=require('node:fs/promises');
-const {build}=require('./build.cjs'),{readSettings}=require('./settings.cjs'),engines=require('./engines.cjs'),{summaryLines,successLines,notificationText}=require('./report.cjs');
+const {minifyFile}=require('./single-file.cjs');
+const {build}=require('./build.cjs'),{readSettings}=require('./settings.cjs'),engines=require('./engines.cjs'),{summaryLines,successLines,notificationText,sizeChange}=require('./report.cjs');
 function activate(context){const channel=vscode.window.createOutputChannel('CrossMinify');context.subscriptions.push(channel);let busy=false;
 context.subscriptions.push(vscode.commands.registerCommand('crossminify.openSettings',()=>vscode.commands.executeCommand('workbench.action.openSettings','@ext:mebiusagency.crossminify')));
-context.subscriptions.push(vscode.commands.registerCommand('crossminify.projectMinify',async()=>{if(busy){vscode.window.showWarningMessage('CrossMinify is already building a project.');return;}busy=true;try{
+context.subscriptions.push(vscode.commands.registerCommand('crossminify.minifyFile',async(uri,selection)=>{
+  if(busy){vscode.window.showWarningMessage('CrossMinify is already transforming files.');return;}
+  busy=true;
+  try{
+    if(!vscode.workspace.isTrusted)throw Error('The workspace must be trusted in VS Code.');
+    if(selection?.length>1)throw Error('Select one file to minify.');
+    uri??=vscode.window.activeTextEditor?.document.uri;
+    if(!uri||uri.scheme!=='file')throw Error('Select a saved local file.');
+    const sameFile=(first,second)=>process.platform==='win32'?
+      first.toLowerCase()===second.toLowerCase():first===second;
+    if(vscode.workspace.textDocuments.some(doc=>doc.uri.scheme==='file'&&doc.isDirty&&sameFile(uri.fsPath,doc.uri.fsPath))){
+      throw Error('Save changes before minifying this file.');
+    }
+
+    const folder=vscode.workspace.getWorkspaceFolder(uri);
+    const settings=readSettings(vscode.workspace.getConfiguration('crossminify',uri));
+    const result=await minifyFile(uri.fsPath,folder?.uri.fsPath,engines,settings);
+    const summary=path.basename(result.output)+' · '+sizeChange({...result,files:1});
+    channel.appendLine('\n'+summary+'\n'+result.sourceBytes+' to '+result.outputBytes+' bytes');
+    for(const note of result.notes)channel.appendLine(note);
+    const actions=result.notes.length?['Open file','Show details']:['Open file'];
+    Promise.resolve(vscode.window.showInformationMessage(summary,...actions)).then(async action=>{
+      if(action==='Open file')await vscode.window.showTextDocument(vscode.Uri.file(result.output));
+      if(action==='Show details')channel.show(true);
+    }).catch(error=>vscode.window.showErrorMessage('CrossMinify: '+error.message));
+    return result;
+  }catch(error){
+    channel.appendLine(String(error.stack??error));
+    vscode.window.showErrorMessage('CrossMinify: '+error.message);
+  }finally{busy=false;}
+}));
+context.subscriptions.push(vscode.commands.registerCommand('crossminify.projectMinify',async()=>{if(busy){vscode.window.showWarningMessage('CrossMinify is already transforming files.');return;}busy=true;try{
   if(!vscode.workspace.isTrusted)throw Error('The workspace must be trusted in VS Code.');
   const ws=vscode.workspace.workspaceFolders??[];let folder=ws.length===1?ws[0]:undefined;
   if(ws.length>1){folder=await vscode.window.showWorkspaceFolderPick({placeHolder:'Source folder to build'});if(!folder)return;}

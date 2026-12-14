@@ -4,7 +4,7 @@
 
 Developed by [MEBIUS Agency](https://mebius.cc). The extension identifier in VS Code is `mebiusagency.crossminify`.
 
-CrossMinify creates a separate production build of a local static or simple PHP website. It analyzes supported relationships across project files, synchronizes private identifiers and resource paths, and minifies content with embedded engines. The original source directory is never overwritten. Source files are verified against their original SHA-256 content hashes before and after export; timestamp-only updates do not cancel a build, but actual content or file identity changes do. The extension does not execute your website or add a runtime decoder.
+CrossMinify creates a separate production build of a local static or simple PHP website. It analyzes supported relationships across project files, synchronizes private identifiers and resource paths, and minifies content with embedded engines. Both commands preserve the original source files. Project builds verify source files against their SHA-256 hashes before and after export; timestamp-only updates do not cancel a build, but actual content or file identity changes do. The extension does not execute your website or add a runtime decoder.
 
 ## Getting started
 
@@ -16,6 +16,19 @@ CrossMinify creates a separate production build of a local static or simple PHP 
 The generated directory is a sibling of the source directory. Use **Open folder** or **Open report** after the build. The private JSON report is written next to the generated directory, not inside it. Never deploy that report because it contains original-to-output name mappings.
 
 If VS Code closes during export, a directory containing `.crossminify-incomplete` still needs verification. Run a fresh build before deploying.
+
+## Minify a file
+
+Open a saved local file and run **CrossMinify: Minify File** from the Command Palette, the editor context menu or the file's Explorer menu. The command supports HTML, PHP, CSS, JavaScript, JSON and SVG. It writes a sibling such as `style.min.css` and offers **Open file** with the size change.
+
+| Command | Output | Scope |
+| --- | --- | --- |
+| Minify File | Sibling `.min` file | Content of the selected file. JavaScript local names may be shortened. |
+| Obfuscate & Minify Project | Separate build directory and private report | Project minification, coordinated identifiers and optional resource renaming and layout. |
+
+Save edits first. Minify File rejects an existing destination, a `.min` input or a disabled language. The original source, its neighbors and resource paths stay intact. A later project build uses its normal rules for `.min` files, including the optional `regenerateMinAliases` contract.
+
+Review filename-sensitive code and test the result with its original dependencies before substituting it. Compile constants apply to the selected file only. Verify that their values remain consistent with the rest of the site.
 
 ## What CrossMinify does
 
@@ -44,6 +57,12 @@ Choose `safe`, `balanced` (recommended), or `advanced` under **Optimization**. T
 - **Assets:** independently retain image, font, video, audio, binary, code or data paths. Additional Binary Extensions accepts explicitly declared suffixes such as `.dat` or `.mesh`, which are exported byte-for-byte and use the normal binary path rules. Nonstandard binary formats are no longer implicitly included; declare only deployment resources, never source code or secrets.
 - **Exclusions:** preserve files unchanged, skip minification, keep paths or omit files.
 - **Advanced:** access embedded Clean-CSS, Terser and HTML Minifier options and explicit static-analysis contracts.
+
+**Both commands** use the global profile, the language switches and options, the JavaScript controls, and compatible advanced engine options. **Preserve Files**, **Skip Minification** and **Omit** prevent Minify File from processing a match. Workspace patterns still match paths relative to the project folder. Outside a workspace, patterns match the selected filename.
+
+**Project builds** also use Obfuscation, Files & Folders, Assets, Keep Paths and Advanced project contracts.
+
+Minify File keeps HTML text spacing, compacts PHP tokens, preserves SVG path data and skips CSS rule merging. It keeps global JavaScript names, module interfaces and object property names. Advanced settings that would exceed this scope are skipped and reported under **Show details**. Use **Minification › SVG** to enable standalone SVG minification.
 
 Existing `crossminify.advanced.html` settings carry over from HTML Minifier Next. Embedded CSS and JavaScript use CrossMinify's configured engines. URL rewriting by the HTML minifier, inline SVG optimization, and script or stylesheet merging are disabled to preserve project dependencies and element boundaries.
 

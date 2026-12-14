@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),vscode=require('vscode'),path=require
 const vm=require('node:vm');
 exports.run=async()=>{
   const extension=vscode.extensions.getExtension('mebiusagency.crossminify');assert(extension);assert.equal(extension.packageJSON.version,require('../package.json').version,'Unexpected extension version loaded');await extension.activate();
-  const commands=await vscode.commands.getCommands(true);assert(commands.includes('crossminify.projectMinify'));assert(commands.includes('crossminify.openSettings'));assert(!vscode.extensions.getExtension('emapco.nu-minify'));
+  const commands=await vscode.commands.getCommands(true);assert(commands.includes('crossminify.projectMinify'));assert(commands.includes('crossminify.openSettings'));assert(commands.includes('crossminify.minifyFile'));assert(!vscode.extensions.getExtension('emapco.nu-minify'));
   console.log('CrossMinify host: VS Code '+vscode.version+', Node '+process.version+', '+process.platform+'-'+process.arch);
   // Installed candidate must not contain project fixtures, development code or reports.
   if(process.env.CROSSMINIFY_PACKAGED_SMOKE==='1'){
@@ -89,4 +89,29 @@ exports.run=async()=>{
     await nativeSettings.update('profile',undefined,target);
   }
   console.log('The default compile constant passed on a fresh extension profile for all three optimization profiles.');
+  const sourceUri=vscode.Uri.file(path.join(root,'app.js'));
+  await vscode.window.showTextDocument(sourceUri);
+  const individual=await vscode.commands.executeCommand('crossminify.minifyFile');
+  assert(individual,'The command must handle the active editor');
+  assert.equal(individual.output,path.join(root,'app.min.js'));
+  assert.equal(await fs.readFile(sourceUri.fsPath,'utf8'),script);
+  assert.match(await fs.readFile(individual.output,'utf8'),/localResult/);
+  assert.equal(await vscode.commands.executeCommand('crossminify.minifyFile',sourceUri,[sourceUri]),undefined,
+    'An existing sibling must keep its contents');
+  const cssUri=vscode.Uri.file(path.join(root,'style.css'));
+  const fromExplorer=await vscode.commands.executeCommand('crossminify.minifyFile',cssUri,[cssUri]);
+  assert.equal(fromExplorer.output,path.join(root,'style.min.css'),'The explicit menu URI must win over the active editor');
+  assert.equal(await fs.readFile(fromExplorer.output,'utf8'),'.testPanel{color:red}');
+  const dirtyUri=vscode.Uri.file(path.join(root,'dirty.js'));
+  await fs.writeFile(dirtyUri.fsPath,'window.source = true;');
+  const document=await vscode.workspace.openTextDocument(dirtyUri);
+  const edit=new vscode.WorkspaceEdit();
+  edit.insert(dirtyUri,new vscode.Position(0,0),'// unsaved\n');
+  assert(await vscode.workspace.applyEdit(edit));
+  assert(document.isDirty);
+  assert.equal(await vscode.commands.executeCommand('crossminify.minifyFile',dirtyUri),undefined);
+  await assert.rejects(fs.access(path.join(root,'dirty.min.js')),{code:'ENOENT'});
+  assert.equal(await fs.readFile(dirtyUri.fsPath,'utf8'),'window.source = true;');
+  console.log('Verified Minify File on a fresh extension profile with active-editor and Explorer arguments.');
+
 };

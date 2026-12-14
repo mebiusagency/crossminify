@@ -72,6 +72,16 @@ jobs:
       - run: npm run test:unit
       - name: Real minifier integration
         run: npm run test:integration
+      - name: Compare project exports with the qualified V1 build
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          baseline=$(mktemp -d)
+          trap 'rm -rf "$baseline"' EXIT
+          git fetch --depth=1 origin 6fd3c65e439b600478184f40b490eaac9c833d48
+          git archive FETCH_HEAD | tar -xf - -C "$baseline"
+          ln -s "$PWD/node_modules" "$baseline/node_modules"
+          node tests/project-parity.cjs "$baseline"
       - name: Install Chromium (Linux)
         if: runner.os == 'Linux'
         run: npx playwright install --with-deps chromium
@@ -148,17 +158,17 @@ jobs:
       - name: Smoke test installed standalone VSIX (Windows and macOS)
         if: runner.os != 'Linux'
         run: node scripts/vscode-smoke.cjs crossminify-test-${{ steps.platform.outputs.target }}.vsix
-      - name: Verify the installed settings editor (Linux)
+      - name: Verify installed commands and Settings (Linux)
         if: runner.os == 'Linux'
         env:
           CROSSMINIFY_SETTINGS_SCREENSHOTS: settings-ui-screenshots
         run: xvfb-run -a node scripts/vscode-settings-ui.cjs crossminify-test-${{ steps.platform.outputs.target }}.vsix
-      - name: Verify the installed settings editor (Windows)
+      - name: Verify installed commands and Settings (Windows)
         if: runner.os == 'Windows'
         env:
           CROSSMINIFY_SETTINGS_SCREENSHOTS: settings-ui-screenshots
         run: node scripts/vscode-settings-ui.cjs crossminify-test-${{ steps.platform.outputs.target }}.vsix
-      - name: Save native Settings and README captures
+      - name: Save native commands, Settings and README captures
         if: ${{ !cancelled() && (runner.os == 'Linux' || runner.os == 'Windows') }}
         uses: actions/upload-artifact@v4
         with:

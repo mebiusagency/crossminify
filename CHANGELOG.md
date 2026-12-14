@@ -7,6 +7,9 @@
 - Document installation, support, licensing and the limits of project-wide transformations in the packaged README.
 - Clarify native Settings with compact, verified examples. Show one label per menu option and illustrate folder layout with the same filename in all three modes.
 
+- Add **CrossMinify: Minify File** for HTML, PHP, CSS, JavaScript, JSON and SVG. Create a sibling `.min` file from the Command Palette, editor or Explorer.
+- Shorten Settings copy and clarify which options apply to files and project builds.
+
 ### Engine and validation
 
 - Reject ambiguous source paths and mark incomplete exports until file and source checks finish.
