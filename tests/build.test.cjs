@@ -229,17 +229,96 @@ test('compact feedback distinguishes disabled options and aggregates HTML and JS
   assert.deepEqual(successLines({summary,renamed:0,renamedFiles:0,features:{identifiers:false,fileRenaming:false}}),['Successfully CrossMinified ✓','55.0% minification (HTML 40%, JS 70%)','0 identifiers obfuscated (disabled)','0 file paths changed (disabled)','4 files exported']);
 });
 
-test('custom binary formats are opt-in, byte-preserving and follow binary path settings',async t=>{
-  const {root,out}=await fixture(t);t.after(()=>Promise.all(['-custom','-retained'].map(s=>fs.rm(out+s,{recursive:true,force:true}))));await fs.mkdir(path.join(root,'media'));
-  const bytes=Buffer.from([0,2,128,255]);await fs.writeFile(path.join(root,'media','geometry.mesh'),bytes);
-  await fs.writeFile(path.join(root,'index.html'),'<object data="media/geometry.mesh"></object>');
-  const settings={css:{},js:{},html:{},cross:{layout:'flat',autoPrivateAssets:true,enableIdentifiers:true}};
-  const baseline=await build(root,out,passthrough,settings);assert(baseline.excluded.some(p=>p.endsWith('geometry.mesh')));assert(!baseline.fileMap['media/geometry.mesh']);
-  const enabled=await build(root,out+'-custom',passthrough,{...settings,cross:{...settings.cross,additionalBinaryExtensions:['.mesh']}});
-  const target=enabled.fileMap['media/geometry.mesh'];assert(target,JSON.stringify(enabled.skippedFiles));assert.deepEqual(await fs.readFile(path.join(out+'-custom',target)),bytes);
-  assert((await fs.readFile(path.join(out+'-custom','index.html'),'utf8')).includes(target));
-  const retained=await build(root,out+'-retained',passthrough,{...settings,cross:{...settings.cross,additionalBinaryExtensions:['.mesh'],assetTypes:{binary:false}}});
-  assert(!retained.fileMap['media/geometry.mesh']);assert.deepEqual(await fs.readFile(path.join(out+'-retained','media','geometry.mesh')),bytes);
+test('automatically included binary resources follow selection, layout and exclusion rules',async t=>{
+  const {root,out}=await fixture(t);
+  const bytes=Buffer.from([0,2,128,255]),names=['models/scene.glb','models/geometry.mesh','data/table.dat'];
+  const markup=names.map(name=>'<object data="'+name+'"></object>').join('');
+  await fs.writeFile(path.join(root,'index.html'),markup);
+  for(const name of [...names,'drafts/spare.custom']){
+    await fs.mkdir(path.dirname(path.join(root,name)),{recursive:true});
+    await fs.writeFile(path.join(root,name),bytes);
+  }
+  const crypto=require('node:crypto'),digest=data=>crypto.createHash('sha256').update(data).digest('hex');
+  let number=0;
+  async function check(cross,renamed){
+    const directory=out+'-'+number++;
+    t.after(()=>fs.rm(directory,{recursive:true,force:true}));
+    const report=await build(root,directory,passthrough,{css:{},js:{},html:{},cross});
+    assert.deepEqual(Object.keys(report.fileMap).sort(),[...renamed].sort(),JSON.stringify(report.skippedFiles));
+    const html=await fs.readFile(path.join(directory,'index.html'),'utf8');
+    for(const name of names){
+      const target=report.fileMap[name]||name;
+      assert(html.includes('data="'+target+'"'));
+      if(renamed.includes(name)){
+        const folder=path.posix.dirname(target);
+        if(cross.layout==='original')assert.equal(folder,path.posix.dirname(name));
+        if(cross.layout==='compact')assert.notEqual(folder,path.posix.dirname(name));
+        if(cross.layout==='flat')assert.equal(folder,'.');
+      }
+      assert.equal(digest(await fs.readFile(path.join(directory,target))),digest(bytes));
+      assert.equal(digest(await fs.readFile(path.join(root,name))),digest(bytes));
+    }
+    assert.equal(report.summary.webText.files,1);
+    assert.equal(report.summary.otherFiles.savedBytes,0);
+    return {report,directory};
+  }
+  for(const layout of ['original','compact','flat']){
+    await check({layout,privateAssets:names},names);
+    await check({layout,autoPrivateAssets:true},names);
+  }
+  await check({},[]);
+  await check({autoPrivateAssets:true,assetTypes:{binary:false}},[]);
+  await check({autoPrivateAssets:true,keepPaths:['models/scene.glb']},names.slice(1));
+  await check({autoPrivateAssets:true,keepPaths:['models/**']},['data/table.dat']);
+  await check({autoPrivateAssets:true,keepPaths:['**/*.glb']},names.slice(1));
+  const {report,directory}=await check({autoPrivateAssets:true,omit:['drafts/**']},names);
+  assert.deepEqual(report.omitted.map(name=>name.replaceAll('\\','/')),['drafts/spare.custom']);
+  await assert.rejects(fs.access(path.join(directory,'drafts','spare.custom')),{code:'ENOENT'});
+  const {signatureAllocator}=require('../signatures.cjs');
+  const first=signatureAllocator(new Set()).allocate(names[0],'file',id=>['models/'+id+'.glb'])[0];
+  await fs.writeFile(path.join(root,first),bytes);
+  const collision=await check({layout:'original',privateAssets:names},names);
+  assert.notEqual(collision.report.fileMap[names[0]],first);
+  assert.equal(digest(await fs.readFile(path.join(collision.directory,first))),digest(bytes));
+});
+
+test('unsupported text is copied, keeps paths conservative and accepts a legacy binary classification',async t=>{
+  const {root,out}=await fixture(t), payload='site,assets/model.mesh\n';
+  await fs.mkdir(path.join(root,'assets'));
+  await fs.writeFile(path.join(root,'assets','model.mesh'),payload);
+  await fs.writeFile(path.join(root,'index.html'),'<object data="assets/model.mesh"></object>');
+  const settings={css:{},js:{},html:{},cross:{autoPrivateAssets:true}};
+  const safe=await build(root,out,passthrough,settings);
+  assert(!safe.fileMap['assets/model.mesh']);
+  assert(safe.notes.some(note=>note.includes('untracked references')));
+  assert.equal(await fs.readFile(path.join(out,'assets','model.mesh'),'utf8'),payload);
+  const legacy=out+'-legacy';
+  t.after(()=>fs.rm(legacy,{recursive:true,force:true}));
+  const configured=await build(root,legacy,passthrough,{...settings,cross:{...settings.cross,additionalBinaryExtensions:['.mesh']}});
+  assert(configured.fileMap['assets/model.mesh'],JSON.stringify(configured.skippedFiles));
+  assert.equal(await fs.readFile(path.join(legacy,configured.fileMap['assets/model.mesh']),'utf8'),payload);
+});
+
+test('automatic inventory keeps implicit source and secret exclusions, including with legacy extensions',async t=>{
+  const {root,out}=await fixture(t);
+  const denied=['.env','service-account.json','keys/server.ppk','src/template.phtml','src/view.tsx','src/program.go',
+    'deploy/settings.toml','server.sqlite','main.mjs.map.br','script.js.gz','npm-shrinkwrap.json',
+    'vendor/package.bin','node_modules/package.bin','.git/config','private.key.gz'];
+  for(const name of denied){
+    const target=path.join(root,name);
+    await fs.mkdir(path.dirname(target),{recursive:true});
+    await fs.writeFile(target,'private fixture');
+  }
+  await fs.mkdir(path.join(root,'.well-known'),{recursive:true});
+  await fs.writeFile(path.join(root,'.well-known','verification'),'public fixture');
+  await fs.writeFile(path.join(root,'public.csv'),'title,data\n');
+  await fs.writeFile(path.join(root,'module.wasm'),Buffer.from([0,97,115,109,1,0,0,0]));
+  const report=await build(root,out,passthrough,{cross:{additionalBinaryExtensions:['.go','.ppk','.sqlite']}});
+  for(const name of denied)await assert.rejects(fs.access(path.join(out,name)),{code:'ENOENT'},name);
+  assert.equal(await fs.readFile(path.join(out,'.well-known','verification'),'utf8'),'public fixture');
+  assert.equal(await fs.readFile(path.join(out,'public.csv'),'utf8'),'title,data\n');
+  assert.deepEqual(await fs.readFile(path.join(out,'module.wasm')),await fs.readFile(path.join(root,'module.wasm')));
+  assert.equal(report.summary.webText.files,0);
 });
 
 test('timestamp-only changes to text and binary files during build do not cancel export',async t=>{

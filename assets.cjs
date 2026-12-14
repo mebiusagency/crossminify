@@ -92,13 +92,16 @@ function renameAssets(text,paths,options={}){
   const publicStructured=new Set(inferredEdges.filter(e=>e.kind==='public-structured-data').map(e=>e.target));
   const custom=new Set(normalizeBinaryExtensions(options.additionalBinaryExtensions||[]));
   const supported=new Set([...allowed,...custom]);
+  const binaryPaths=new Set([...(options.binaryPaths||[])].map(norm));
+  const isBinary=p=>binaryPaths.has(p)||types.binary.has(path.extname(p).toLowerCase())||custom.has(path.extname(p).toLowerCase());
+  const canRename=p=>binaryPaths.has(p)||supported.has(path.extname(p).toLowerCase());
   const trustedPhp=preserveMatcher(options.trustedPhpTemplates||[]),isTrustedPhp=p=>path.extname(p).toLowerCase()==='.php'&&trustedPhp(p);
   const dynamicMatcher=preserveMatcher(options.dynamicAssetPaths||[]),dynamicProtected=new Set(paths.map(norm).filter(dynamicMatcher));
   // An explicit scope is a user assertion about all unresolved runtime URLs.
   // With no matching paths, retain the default global safety barriers.
   const scopedDynamic=dynamicProtected.size>0;
   const selected=new Set((options.privateAssets||[]).map(norm));
-  if(options.autoPrivateAssets)for(const p of inventory)if(supported.has(path.extname(p).toLowerCase()))selected.add(p);
+  if(options.autoPrivateAssets)for(const p of inventory)if(canRename(p))selected.add(p);
   const all=new Map(inventory.map(p=>[p.toLowerCase(),p]));
   const proposed=new Map(),skip=Object.create(null),notes=new Set(),hits=new Map(),edges=new Map();
   const dependencyIssues=new Map(),excluded=new Set((options.excludedPaths||[]).map(norm));
@@ -131,7 +134,7 @@ function renameAssets(text,paths,options={}){
   const changesIndexing=(from,to)=>indexingRules.some(rule=>rule.test('/'+from)!==rule.test('/'+to));
   const attrs=new Set([...urlAttrs,...(options.assetUrlAttributes||[]),...(analysis?.rewriteableAssetAttributes||[])]);
   const familyPlans=new Map(),familyOf=new Map(),keptPaths=new Set([...(options.keepPaths||[]).map(norm),...dynamicProtected]);
-  const enabledType=p=>{const e=path.extname(p).toLowerCase();return options.assetTypes?.[custom.has(e)?'binary':assetType(e)]!==false;};
+  const enabledType=p=>{const e=path.extname(p).toLowerCase();return options.assetTypes?.[isBinary(p)?'binary':assetType(e)]!==false;};
   const familyExt=new Set([...'.png .jpg .jpeg .webp .avif .gif .ico .woff .woff2 .ttf .otf .mp4 .webm .ogv .mp3 .ogg .wav .bin'.split(' '),...custom]);
   const inferredFamilies=new Map();
   if(options.autoPrivateAssets&&layout!=='original')for(const edge of inferredEdges){
@@ -148,7 +151,7 @@ function renameAssets(text,paths,options={}){
       !(inbound.get(p)||[]).some(edge=>edge.preserve!==false&&edge.familyDirectory!==dir));
     const permitted=automatic||layout==='compact'&&configuredFamilies.has(dir);
     if(!permitted||serverConfig||!dir.split('/').every(x=>/^[\w-]+$/.test(x))||!members.length||
-      members.some(p=>path.dirname(p)!==dir||!(familyExt.has(path.extname(p).toLowerCase())||automatic&&path.extname(p)==='.json')||!/^[-\w.]+$/.test(path.basename(p))||
+      members.some(p=>path.dirname(p)!==dir||!(isBinary(p)||familyExt.has(path.extname(p).toLowerCase())||automatic&&path.extname(p)==='.json')||!/^[-\w.]+$/.test(path.basename(p))||
         familyOf.has(p)||keptPaths.has(p)||!automatic&&inferredProtected.has(p)||!enabledType(p))||
       (options.excludedPaths||[]).some(p=>norm(p)===dir||norm(p).startsWith(dir+'/'))){
       skip[dir+'/']='Directory family requires a complete private leaf directory without server configuration';continue;
@@ -207,10 +210,7 @@ function renameAssets(text,paths,options={}){
     const targets=[...new Set(group.map(pair=>pair.target))].sort(),members=[source,...targets];
     const consumers=new Set(group.map(pair=>pair.consumer)),sourceDir=path.dirname(source);
     if(targets.includes(source)||!/\.(?:png|jpe?g|webp|avif|gif|mp4|webm|ogv|mp3|ogg|wav)$/i.test(path.extname(source)))continue;
-    if(targets.some(file=>{
-      const extension=path.extname(file).toLowerCase();
-      return !(types.binary.has(extension)||custom.has(extension))||path.relative(sourceDir,path.dirname(file)).startsWith('..');
-    }))continue;
+    if(targets.some(file=>!isBinary(file)||path.relative(sourceDir,path.dirname(file)).startsWith('..')))continue;
     const originalStem=path.basename(source,path.extname(source)),tails=new Map(),used=new Set();
     for(const file of members){
       const base=path.basename(file).slice(originalStem.length);
@@ -252,15 +252,15 @@ function renameAssets(text,paths,options={}){
     }
     relatedGroups.push({source,members,marker:rewrittenMarker,consumers});
   }
-  for(const p of [...selected].sort()){if(familyOf.has(p))continue;if(!enabledType(p)){skip[p]='Asset category path preserved by settings';continue;}if(publicStructured.has(p)){skip[p]='Asset has a public URL in structured data';continue;}if(keptPaths.has(p)||inferredProtected.has(p)){skip[p]=inferredProtected.has(p)?'Path protected by project dependency analysis':dynamicProtected.has(p)?'Path protected by explicit dynamic URL scope':'Path explicitly preserved';continue;}const e=path.extname(p).toLowerCase();if(!all.has(p.toLowerCase())||all.get(p.toLowerCase())!==p||!supported.has(e)||!p.split('/').every(x=>/^[\w.-]+$/.test(x)&&x!=='.'&&x!=='..')||p.split('/').some(x=>x.startsWith('.'))||/^(?:robots\.txt|sitemap\.xml|manifest\.json)$/i.test(path.basename(p))||/\.min\./i.test(p)||all.has(p.toLowerCase()+'.gz')||all.has(p.toLowerCase()+'.br')||all.has(p.replace(/(\.[^.]+)$/i,'.min$1').toLowerCase())){skip[p]='Unsupported, missing, public or paired file';continue;}
-    if(layout!=='original'&&(!movable.has(e)&&!movableDictionaries.has(p)||serverConfig)){skip[p]='Relocation is limited to supported assets without local server configuration';continue;}
+  for(const p of [...selected].sort()){if(familyOf.has(p))continue;if(!enabledType(p)){skip[p]='Asset category path preserved by settings';continue;}if(publicStructured.has(p)){skip[p]='Asset has a public URL in structured data';continue;}if(keptPaths.has(p)||inferredProtected.has(p)){skip[p]=inferredProtected.has(p)?'Path protected by project dependency analysis':dynamicProtected.has(p)?'Path protected by explicit dynamic URL scope':'Path explicitly preserved';continue;}const e=path.extname(p).toLowerCase();if(!all.has(p.toLowerCase())||all.get(p.toLowerCase())!==p||!canRename(p)||!p.split('/').every(x=>/^[\w.-]+$/.test(x)&&x!=='.'&&x!=='..')||p.split('/').some(x=>x.startsWith('.'))||/^(?:robots\.txt|sitemap\.xml|manifest\.json)$/i.test(path.basename(p))||/\.min\./i.test(p)||all.has(p.toLowerCase()+'.gz')||all.has(p.toLowerCase()+'.br')||all.has(p.replace(/(\.[^.]+)$/i,'.min$1').toLowerCase())){skip[p]='Unsupported, missing, public or paired file';continue;}
+    if(layout!=='original'&&(!isBinary(p)&&!movable.has(e)&&!movableDictionaries.has(p)||serverConfig)){skip[p]='Relocation is limited to supported assets without local server configuration';continue;}
     const dir=layout==='flat'?'.':layout==='compact'?relocateDir(path.dirname(p)):path.dirname(p);
     const next=dir&&signatures.allocate(p,'file',name=>[path.join(dir,name+e)])?.[0];
     if(!next){skip[p]='No compatible file signature';continue;}
     proposed.set(p,next);
   }
   if(options.autoPrivateAssets&&serverConfig){for(const p of proposed.keys())skip[p]='Automatic asset selection is disabled by local server configuration';return {files:new Map(text),map:new Map(),skipped:skip,notes:['Automatic asset renaming disabled because local server configuration may define public paths.'],dependencies:[]};}
-  if(!options.auditOnly&&options.opaqueInputs?.length&&!options.assumeClosedWorld){for(const p of proposed.keys())skip[p]='Excluded executable or template inputs';return {files:new Map(text),map:new Map(),skipped:skip,notes:['Asset renaming disabled because executable/template files were excluded.']};}
+  if(!options.auditOnly&&options.opaqueInputs?.length&&!options.assumeClosedWorld){for(const p of proposed.keys())skip[p]='Excluded executable or template inputs';return {files:new Map(text),map:new Map(),skipped:skip,notes:[options.opaqueResources?.length?'Asset renaming disabled because copied resources may contain untracked references.':'Asset renaming disabled because executable/template files were excluded.']};}
   if(!proposed.size&&!options.auditOnly&&!options.recordDependencies)return {files:new Map(text),map:new Map(),skipped:skip,notes:[],dependencies:[]};
   const pathsByName=new Set(inventory);
   const candidateStems=new Set([...proposed.keys()].map(file=>path.basename(file,path.extname(file)).toLowerCase()));

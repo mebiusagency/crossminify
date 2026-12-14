@@ -330,31 +330,31 @@
         "order": 7
       },
       {
-        "title": "Assets",
+        "title": "Renaming",
         "properties": {
           "crossminify.assets.renameImages": {
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Rename eligible image files in project exports. Requires `#crossminify.obfuscation.fileRenaming#`. `#crossminify.obfuscation.layout#` controls whether they also move to another folder.\n\n`.svg`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.avif`, `.gif`, `.ico`. Raster image contents remain unchanged. See `#crossminify.minification.SVG#`."
+            "markdownDescription": "Rename eligible image files in project exports. Requires `#crossminify.obfuscation.fileRenaming#`. The folder layout determines their location in project exports.\n\n`.svg`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.avif`, `.gif`, `.ico`. Raster image contents remain unchanged. See `#crossminify.minification.SVG#`."
           },
           "crossminify.assets.renameFonts": {
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Rename eligible font files in project exports. Requires `#crossminify.obfuscation.fileRenaming#`. `#crossminify.obfuscation.layout#` controls whether they also move to another folder.\n\n`.woff`, `.woff2`, `.ttf`, `.otf`. File contents remain unchanged."
+            "markdownDescription": "Rename eligible font files in project exports. Requires `#crossminify.obfuscation.fileRenaming#`. The folder layout determines their location in project exports.\n\n`.woff`, `.woff2`, `.ttf`, `.otf`. File contents remain unchanged."
           },
           "crossminify.assets.renameVideo": {
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Rename eligible video files in project exports. Requires `#crossminify.obfuscation.fileRenaming#`. `#crossminify.obfuscation.layout#` controls whether they also move to another folder.\n\n`.mp4`, `.webm`, `.ogv`. File contents remain unchanged."
+            "markdownDescription": "Rename eligible video files in project exports. Requires `#crossminify.obfuscation.fileRenaming#`. The folder layout determines their location in project exports.\n\n`.mp4`, `.webm`, `.ogv`. File contents remain unchanged."
           },
           "crossminify.assets.renameAudio": {
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Rename eligible audio files in project exports. Requires `#crossminify.obfuscation.fileRenaming#`. `#crossminify.obfuscation.layout#` controls whether they also move to another folder.\n\n`.mp3`, `.ogg`, `.wav`. File contents remain unchanged."
+            "markdownDescription": "Rename eligible audio files in project exports. Requires `#crossminify.obfuscation.fileRenaming#`. The folder layout determines their location in project exports.\n\n`.mp3`, `.ogg`, `.wav`. File contents remain unchanged."
           },
           "crossminify.assets.additionalBinaryExtensions": {
             "type": "array",
@@ -363,25 +363,26 @@
             "items": {
               "type": "string"
             },
-            "markdownDescription": "Include binary file types not exported by default. File contents remain unchanged.\n\n**Example:** `.dat` includes files such as `assets/table.dat`.\n\nStart each extension with a dot. Only add file types your website needs. `#crossminify.assets.renameBinary#` controls whether these files can be renamed or moved."
+            "markdownDescription": "Legacy classification for additional binary extensions. Resources are now included automatically.",
+            "included": false
           },
           "crossminify.assets.renameBinary": {
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Rename eligible binary files in project exports. Requires `#crossminify.obfuscation.fileRenaming#`. `#crossminify.obfuscation.layout#` controls whether they also move to another folder.\n\nIncludes `.bin` and `#crossminify.assets.additionalBinaryExtensions#`. File contents remain unchanged."
+            "markdownDescription": "Rename eligible binary files without changing their contents.\n\n`.bin`, `.dat`, `.mesh`, `.glb`, `.wasm` and other binary formats.\n\nRequires `#crossminify.obfuscation.fileRenaming#`. The folder layout determines their location in project exports."
           },
           "crossminify.assets.renameCode": {
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Rename eligible CSS and JavaScript files in project exports. Requires `#crossminify.obfuscation.fileRenaming#`. `#crossminify.obfuscation.layout#` controls whether they also move to another folder.\n\n`.css`, `.js`, `.mjs`, `.cjs`. Minification is configured separately."
+            "markdownDescription": "Rename eligible CSS and JavaScript files in project exports. Requires `#crossminify.obfuscation.fileRenaming#`. The folder layout determines their location in project exports.\n\n`.css`, `.js`, `.mjs`, `.cjs`. Minification is configured separately."
           },
           "crossminify.assets.renameData": {
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Rename eligible data and document files in project exports. Requires `#crossminify.obfuscation.fileRenaming#`. `#crossminify.obfuscation.layout#` controls whether they also move to another folder.\n\n`.json`, `.xml`, `.txt`, `.pdf`. See `#crossminify.minification.json#` for JSON contents."
+            "markdownDescription": "Rename eligible data and document files in project exports. Requires `#crossminify.obfuscation.fileRenaming#`. The folder layout determines their location in project exports.\n\n`.json`, `.xml`, `.txt`, `.pdf`. See `#crossminify.minification.json#` for JSON contents."
           }
         },
         "order": 8
@@ -406,7 +407,7 @@
             "items": {
               "type": "string"
             },
-            "markdownDescription": "Copy matching files unchanged at their original paths in project exports. Files referenced by preserved files also keep their paths when those references can be resolved. Minify file rejects matching files with an error.\n\n**Input:** `styles/cards.css`\n\nCustom lists replace the defaults, even when empty. **Reset setting** restores them."
+            "markdownDescription": "Copy matching files unchanged at their original paths in project exports. Files referenced by preserved files also keep their paths when those references can be resolved. Minify file rejects matching files with an error.\n\n**Examples:**  \n`styles/cards.css` → Specific file  \n`styles/**` → Entire folder  \n`**/*.css` → All files with this extension\n\nCustom lists replace the defaults, even when empty. **Reset setting** restores them."
           },
           "crossminify.exclusions.skipMinification": {
             "type": "array",
@@ -415,7 +416,7 @@
             },
             "default": [],
             "scope": "resource",
-            "markdownDescription": "Skip minification of matching files. Project builds may still update names and references. Minify file rejects matching files with an error.\n\n**Input:** `styles/cards.css`\n\nUse `#crossminify.exclusions.preserve#` to keep file contents and paths unchanged."
+            "markdownDescription": "Skip minification of matching files. Project builds may still update names and references. Minify file rejects matching files with an error.\n\n**Examples:**  \n`scripts/widget.js` → Specific file  \n`scripts/widgets/**` → Entire folder  \n`**/*.js` → All files with this extension\n\nUse `#crossminify.exclusions.preserve#` to keep file contents and paths unchanged."
           },
           "crossminify.exclusions.keepPaths": {
             "type": "array",
@@ -424,7 +425,7 @@
             },
             "default": [],
             "scope": "resource",
-            "markdownDescription": "Keep matching files at their original paths in project exports. Their contents can still change.\n\n**Input:** `images/public/**`\n\nUse `#crossminify.exclusions.preserve#` to keep the contents unchanged as well."
+            "markdownDescription": "Keep matching files at their original paths in project exports. Their contents can still change.\n\n**Examples:**  \n`models/scene.glb` → Specific file  \n`models/**` → Entire folder  \n`**/*.glb` → All files with this extension\n\nUse `#crossminify.exclusions.preserve#` to keep the contents unchanged as well."
           },
           "crossminify.exclusions.omit": {
             "type": "array",
@@ -433,7 +434,7 @@
             },
             "default": [],
             "scope": "resource",
-            "markdownDescription": "Leave matching files out of project exports. Minify file rejects matching files with an error.\n\n**Input:** `assets/draft.png`\n\nA recognized reference to an omitted file blocks the project build. Check external scripts, links and URLs generated at runtime."
+            "markdownDescription": "Leave matching files out of project exports. Minify file rejects matching files with an error.\n\n**Examples:**  \n`assets/draft.png` → Specific file  \n`drafts/**` → Entire folder  \n`**/*.tmp` → All files with this extension\n\nA recognized reference to an omitted file blocks the project build. Check external scripts, links and URLs generated at runtime."
           }
         }
       },

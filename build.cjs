@@ -21,7 +21,18 @@ function verifyCssUrls(before,after,p){const a=new Set([...cssUrls(before)].map(
 const codeExt=new Set(['.css','.js','.mjs','.cjs','.html','.htm','.php']);
 const assetExt=new Set(['.svg','.png','.jpg','.jpeg','.webp','.avif','.gif','.ico','.woff','.woff2','.ttf','.otf','.mp4','.webm','.ogv','.mp3','.ogg','.wav','.bin','.gz','.br','.json','.xml','.txt','.pdf','.webmanifest']);
 const auditExt=new Set(['.svg','.json','.xml','.txt','.webmanifest']);
-const denyNames=new Set(['package.json','package-lock.json','composer.json','composer.lock','readme.txt','license.txt','changelog.txt','debug.log']);
+const denyNames=new Set([
+  'package.json','package-lock.json','npm-shrinkwrap.json','composer.json','composer.lock',
+  'readme','readme.txt','readme.md','license','license.txt','license.md','changelog','changelog.txt','changelog.md',
+  'contributing.md','agents.md','dockerfile','makefile','gemfile','rakefile','procfile','debug.log'
+]);
+const unsupportedSources=new Set((
+  '.phtml .php3 .php4 .php5 .phar .inc .shtml .shtm .ts .tsx .jsx .vue .svelte .astro .twig .jinja .jinja2 .mustache .hbs .erb .ejs .jsp .asp .aspx .ashx .asmx .cgi .fcgi .cfm .cfml '+
+  '.py .pyc .rb .pl .sh .ps1 .bat .cmd .exe .dll .so .dylib .c .h .cc .cpp .cs .java .class .go .rs .swift .kt .scala .lua '+
+  '.scss .sass .less .styl .coffee'
+).split(' '));
+const developmentExt=new Set('.crt .cer .p8 .ppk .ini .conf .config .yaml .yml .toml .lock .log .bak .sql .db .sqlite .sqlite3'.split(' '));
+const dependencyDirs=new Set(['node_modules','vendor','bower_components','__pycache__']);
 const publicNames=new Set(['.htaccess','.well-known']);
 const sensitiveName=/^(?:(?:secrets?|credentials?|private[-_]?key|service[-_]?account)(?:[._-].*)?|id_(?:rsa|dsa|ecdsa|ed25519)(?:[._-].*)?)$/i;
 const sensitiveExtension=/\.(?:key|pem|pfx|p12|jks|keystore|kdbx)$/i;
@@ -38,14 +49,19 @@ const phpBlocks=s=>phpInstructionSpans(s).map(span=>s.slice(span.start,span.cons
 const processingInstructions=s=>s.match(/<\?(?!xml\b)[\s\S]*?(?:\?>|$)/gi)??[];
 function excludedName(name){
   const lower=name.toLowerCase();
-  return lower==='node_modules'||lower==='vendor'||sensitiveName.test(name)||
+  return dependencyDirs.has(lower)||sensitiveName.test(name)||
     sensitiveExtension.test(name)||name.startsWith('.')&&!publicNames.has(lower);
 }
-async function collect(root,additionalBinaryExtensions=[],preserved=preserveMatcher(preserveDefaults)){
-  const custom=new Set(normalizeBinaryExtensions(additionalBinaryExtensions)),files=[],excluded=[];
+function excludedFile(name){
+  const base=name.toLowerCase().replace(/(?:\.(?:gz|br))+$/,'');
+  return excludedName(base)||denyNames.has(base)||unsupportedSources.has(suffix(base))||developmentExt.has(suffix(base))||
+    /\.map$/.test(base)||base!==name.toLowerCase()&&/\.(?:css|js|html|php)$/.test(base);
+}
+async function collect(root){
+  const files=[],excluded=[];
   async function scan(dir){
     for(const entry of (await fs.readdir(dir,{withFileTypes:true})).sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0)){
-      const {name}=entry,f=path.join(dir,name),rel=path.relative(root,f),lower=name.toLowerCase();
+      const {name}=entry,f=path.join(dir,name),rel=path.relative(root,f);
       if(entry.isSymbolicLink()||excludedName(name)){
         excluded.push(rel);
         continue;
@@ -54,18 +70,27 @@ async function collect(root,additionalBinaryExtensions=[],preserved=preserveMatc
         await scan(f);
         continue;
       }
-      const e=suffix(f),wellKnownToken=!e&&rel.replaceAll('\\','/').startsWith('.well-known/')&&preserved(rel);
-      if(!entry.isFile()||denyNames.has(lower)||/\.map(?:\.gz|\.br)?$/i.test(name)||
-        /\.(?:css|js|html|php)\.(?:gz|br)$/i.test(name)||
-        !(codeExt.has(e)||assetExt.has(e)||custom.has(e)||serverFile.test(name)||wellKnownToken)){
+      if(!entry.isFile()||excludedFile(name)){
         excluded.push(rel);
         continue;
       }
-      files.push({f,rel,e});
+      files.push({f,rel,e:suffix(f)});
     }
   }
   await scan(root);
   return {files,excluded};
+}
+async function classifyResource(file){
+  // Read only a prefix. A text BOM or printable sample is insufficient
+  // evidence to treat an unknown extension as a binary rename candidate.
+  const buffer=Buffer.alloc(8192), handle=await fs.open(file,'r');
+  try{
+    const {bytesRead}=await handle.read(buffer,0,buffer.length,0);
+    if(!bytesRead)return 'empty';
+    const sample=buffer.subarray(0,bytesRead);
+    if(/^(?:efbbbf|fffe|feff|0000feff)/.test(sample.subarray(0,4).toString('hex')))return 'opaque';
+    return sample.some(byte=>byte<32&&![9,10,12,13,27].includes(byte))?'binary':'opaque';
+  }finally{await handle.close();}
 }
 function preservedMetadata(file,source){
   if(source.length>2_000_000)return null;
@@ -303,12 +328,14 @@ async function buildProject(root,out,engines,settings,log=()=>{},progress=()=>{}
   const realRoot=await fs.realpath(root),realParent=await fs.realpath(path.dirname(out));const physicalOut=path.join(realParent,path.basename(out));if(physicalOut===realRoot||inside(realRoot,physicalOut))throw Error('Output must be outside the source directory.');
   root=realRoot;out=physicalOut;
   const cfg=settings.cross||{},matches=preserveMatcher(cfg.preserve??preserveDefaults);
-  const collected=await collect(root,cfg.additionalBinaryExtensions,matches),excluded=collected.excluded;const omitMatcher=preserveMatcher(cfg.omit||[]),omitted=collected.files.filter(f=>omitMatcher(f.rel)).map(f=>f.rel),omittedSet=new Set(omitted);const files=collected.files.filter(f=>!omittedSet.has(f.rel)),byRel=new Map(files.map(f=>[f.rel,f]));
-  const opaqueInputs=excluded.filter(p=>/\.(?:tsx?|jsx|vue|svelte|astro|twig|jinja2?|mustache|hbs|erb|ejs|jsp|aspx|py|rb)$/i.test(p));
+  const collected=await collect(root),excluded=collected.excluded;const omitMatcher=preserveMatcher(cfg.omit||[]),omitted=collected.files.filter(f=>omitMatcher(f.rel)).map(f=>f.rel),omittedSet=new Set(omitted);const files=collected.files.filter(f=>!omittedSet.has(f.rel)),byRel=new Map(files.map(f=>[f.rel,f]));
+  const opaqueInputs=excluded.filter(p=>unsupportedSources.has(suffix(p.replace(/(?:\.(?:gz|br))+$/i,''))));
   const preserved=files.filter(f=>matches(f.rel)).map(f=>f.rel),preservedSet=new Set(preserved);
   const skipMinify=preserveMatcher(cfg.skipMinify||[]),keepPath=preserveMatcher(cfg.keepPaths||[]);
   const keepPaths=files.filter(f=>keepPath(f.rel)||preservedSet.has(f.rel)).map(f=>f.rel),noMinify=files.filter(f=>skipMinify(f.rel)).map(f=>f.rel),noMinifySet=new Set(noMinify);
-  const cross={...cfg,opaqueInputs,excludedPaths:[...excluded,...omitted],keepPaths,recordDependencies:true};const enabled=settings.enabled||{};
+  const binaryPaths=new Set(),opaqueResources=[];
+  const legacyBinary=new Set(normalizeBinaryExtensions(cfg.additionalBinaryExtensions||[]));
+  const cross={...cfg,opaqueInputs,binaryPaths,opaqueResources,excludedPaths:[...excluded,...omitted],keepPaths,recordDependencies:true};const enabled=settings.enabled||{};
   const aliases=new Map(),text=new Map(),snapshots=new Map(),entries=[],opaquePreserved=[];
   // Source and export checks within a build run sequentially.
   const checksum=createDigest();
@@ -325,14 +352,24 @@ async function buildProject(root,out,engines,settings,log=()=>{},progress=()=>{}
     if(cfg.regenerateMinAliases&&!preservedSet.has(f.rel)&&!preservedSet.has(original)&&original!==f.rel&&byRel.has(original)){
       aliases.set(f.rel,original);
     }
-    const readText=!aliases.has(f.rel)&&(codeExt.has(f.e)||auditExt.has(f.e)||isServerConfig(f.rel)||!f.e&&preservedSet.has(f.rel));
+    const readText=!aliases.has(f.rel)&&(codeExt.has(f.e)||auditExt.has(f.e)||isServerConfig(f.rel)||!f.e&&f.rel.replaceAll('\\','/').startsWith('.well-known/')&&preservedSet.has(f.rel));
     let raw;
     const read=readText?async file=>{
       raw=await fs.readFile(file);
       return hash(raw);
     }:checksum;
     snapshots.set(f.rel,await snapshot(f.f,root,read));
-    if(!readText)continue;
+    if(!readText){
+      if(!assetExt.has(f.e)&&!codeExt.has(f.e)){
+        const kind=legacyBinary.has(f.e)?'binary':await classifyResource(f.f);
+        if(kind==='binary')binaryPaths.add(f.rel);
+        if(kind==='opaque'){
+          opaqueInputs.push(f.rel);
+          opaqueResources.push(f.rel);
+        }
+      }
+      continue;
+    }
     const source=raw.toString('utf8');
     if(!Buffer.from(source,'utf8').equals(raw)){
       if(!preservedSet.has(f.rel))throw Error(`${f.rel}: Non-UTF-8 encoding.`);
@@ -342,7 +379,7 @@ async function buildProject(root,out,engines,settings,log=()=>{},progress=()=>{}
     text.set(f.rel,source);
   }
   for(const [p,s] of text)if(suffix(p)==='.php'&&locationSensitivePHP(s)&&!preservedSet.has(p)){preservedSet.add(p);preserved.push(p);if(!keepPaths.includes(p))keepPaths.push(p);}
-  if(!files.some(file=>codeExt.has(file.e)||file.e==='.json'||file.e==='.svg'))throw Error('No HTML, PHP, CSS, JavaScript, JSON or SVG files found.');
+  if(!files.length)throw Error('No deployable files found.');
   const knownPaths=new Set(collected.files.map(f=>f.rel.replaceAll('\\','/'))),metadataEdges=[];
   const preservedReferences=new Set(),indexingRules=[];
   for(const file of preserved){
@@ -421,6 +458,7 @@ async function buildProject(root,out,engines,settings,log=()=>{},progress=()=>{}
   scopedIdentifiers.push(...globals.renamed);
   const notes=[...r.notes,...asset.notes];if(preservedText)notes.push('Cross-file renaming disabled because preserved files have unresolved references: '+opaquePreserved.join(', ')+'.');if(omitted.length)notes.push('Explicitly omitted files passed recognized static reference checks; external or unresolved dynamic consumers are not covered.');
   if(conflicts.length)notes.push('Default JavaScript compile constants skipped for project globals, writes or unresolved access: '+conflicts.join(', ')+'.');
+  if(opaqueResources.length)notes.push('Cross-file changes are limited because these copied resources may contain untracked references: '+opaqueResources.join(', ')+'.');
   const opts=minifyOptions(settings,root);
   const whitespaceRules=[];
   if(opts.html.collapseWhitespace)for(const [p,s] of r.files){

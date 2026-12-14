@@ -54,13 +54,13 @@ Choose `safe`, `balanced` (recommended), or `advanced` under **Optimization**. T
 - **CSS, JavaScript, HTML:** select optimization levels and common language options.
 - **Obfuscation:** control cross-file identifier mangling and preserved names.
 - **Files & folders:** opt in to file renaming, select files or folders manually, include automatically detected file candidates, and choose a layout.
-- **Assets:** choose which file types File renaming can rename or move. Use **Additional binary extensions** to export extra binary file types, such as `.dat` or `.mesh`, without changing file contents. Start each extension with a dot followed by a letter, with up to 16 letters or digits after the dot. Matching is case-insensitive. Source and metadata extensions are reserved. Only add file types your website needs. **Rename binary** controls whether these files can be renamed or moved.
+- **Renaming:** choose which file types File renaming can rename or move. **Rename binary** covers eligible binary resources such as `.bin`, `.dat`, `.mesh`, `.glb` and `.wasm`.
 - **Exclusions:** preserve files unchanged, skip minification, keep paths or omit files.
 - **Advanced:** set custom Clean-CSS, Terser and HTML Minifier options or declare static-analysis contracts.
 
 **Both commands** use the global profile, the language switches and options, the JavaScript controls, and compatible custom JSON engine options. **Minify file** reports an error when the selected file matches **Preserve files**, **Skip minification** or **Omit**. Workspace patterns still match paths relative to the project folder. Outside a workspace, patterns match the selected filename.
 
-**Project builds** also use Obfuscation, Files & folders, Assets, Keep paths and Advanced project contracts.
+**Project builds** also use Obfuscation, Files & folders, Renaming, Keep paths and Advanced project contracts.
 
 Minify file keeps HTML text spacing, compacts PHP tokens, preserves SVG drawing commands and skips CSS rule merging. It keeps global JavaScript names, module interfaces and object property names. Custom engine options that would exceed this scope are skipped and reported under **Show details**. Use **Minification › SVG** to enable standalone SVG minification.
 
@@ -118,11 +118,11 @@ An isolated PHP source can shorten private instance methods on final classes whe
 | `compact` | Move eligible resources into short directory paths and update their references. |
 | `flat` | Move eligible resources to the project root and update their references. |
 
-File renaming is disabled by default. The `selected` scope considers files manually listed in **Selected files**. The `referenced` scope also considers files automatically detected through project references. File renaming generates the new names and applies them when the references can be safely updated. Use `referenced` if external scripts, websites or links do not depend on the old paths or can be updated.
+File renaming is disabled by default. The `selected` scope considers files manually listed in **Selected files**. The `referenced` scope also considers files automatically detected through project references. File renaming generates the new names and applies them when recognized references can be safely updated. Eligible binary resources can be renamed independently of minification. Additional binary extensions are detected from their bytes, so a separate list is no longer needed. Existing `crossminify.assets.additionalBinaryExtensions` entries still supply a binary classification for eligible files. Inventory exclusions always apply. Use `referenced` if external scripts, websites or links do not depend on the old paths or can be updated.
 
 The `compact` and `flat` layouts support eligible media, stylesheets and JavaScript with resolved references. PHP entry points, public routes, hidden files, paired assets, unresolved references and location-dependent scripts remain in place. Local server configuration and unknown consumers can block relocation. A proven relocation-only issue preserves the affected candidate instead of disabling independent paths. Finite root-relative DOM URL assignments on direct document lookups and static or conditional DOM selector strings can be rewritten without executing code. PHP output remains opaque unless supported bounded project analysis or a narrow finite plain-text or boolean-attribute expression establishes the relevant dependency. Finite PHP attribute values preserve only their possible identifier names and resource targets; the PHP instructions are not rewritten. Unbounded output remains protected.
 
-The private report lists missing, excluded or differently cased local inputs found during supported static reference scans. A separate diagnostic records relocation attempts rejected by the export verifier. Server routes, external URLs and runtime-generated references can fall outside these checks.
+The private report lists missing, excluded or differently cased local inputs found during supported static reference scans. A separate diagnostic records relocation attempts rejected by the export verifier. Server routes, external URLs and runtime-generated references can fall outside these checks. A file with an unrecognized format and no clear evidence of binary content is copied without renaming and can limit cross-file rewrites because its references are not understood. Internal references in opaque binary formats are not inspected. Use **Keep paths** for the files and any dependencies whose URLs must stay stable.
 
 Use **Selected folders** to move folders as a unit in the `compact` layout and keep the filenames inside. Choose folders without subfolders that are referenced by supported dynamic absolute fetch expressions. Every generated URL must stay inside the folder. Check that external scripts, links and server rules can use the new path.
 
@@ -163,7 +163,9 @@ If a file matches both Omit and Preserve files, Omit takes precedence.
 
 Preserve files is prefilled in VS Code with `.htaccess`, `web.config`, `robots.txt`, `sitemap*.xml`, `manifest.json`, `*.webmanifest`, and `.well-known/**`. Editing the setting replaces the default list. Reset setting restores it. The Output channel and private report show the effective patterns and scope, separately from the list of matching source files. Common public metadata and supported static markup contribute their references without blocking the whole build. Opaque executable content and server rules can still require broader preservation.
 
-Hidden inputs such as `.env`, known credential files, private-key formats, dependency directories, and source maps are excluded by the inventory even if a Preserve files pattern matches them. Review the export before deployment.
+Project builds include regular files by default. HTML, PHP, CSS, JavaScript, JSON and SVG can be minified. Other resources are copied as authored. Inclusion, minification and renaming are independent.
+
+The inventory still excludes hidden inputs such as `.env`, recognized credentials and private keys, development files, unsupported executable and template sources, dependency directories, source maps and symlinks. Public exceptions such as `.htaccess` and `.well-known` remain. These safeguards cannot identify every confidential file. Start from a deployment-only folder and review the export before deploying.
 
 ### Advanced contracts
 
@@ -219,7 +221,7 @@ The size summary separates all exported HTML, PHP, CSS, JavaScript, JSON and SVG
 
 ## Scope and compatibility
 
-CrossMinify targets local UTF-8 static sites and simple PHP templates, not an arbitrary application bundler. It cannot prove the behavior of dynamic code, external libraries, templates, reflection, service workers, generated selectors or server routing. Unknown input types and development files are not copied automatically. Use a deployment-only folder and review excluded inputs. Local Subresource Integrity hashes must be regenerated separately after minification. Source map directives are not supported in production output.
+CrossMinify targets local UTF-8 static sites and simple PHP templates, not an arbitrary application bundler. It cannot prove the behavior of dynamic code, external libraries, templates, reflection, service workers, generated selectors or server routing. Unknown formats can be copied without conversion. Use a deployment-only folder and review the exported files and exclusions. Local Subresource Integrity hashes must be regenerated separately after minification. Source map directives are not supported in production output.
 
 Obfuscation increases resistance to reading and reverse engineering; it is not encryption or access control.
 

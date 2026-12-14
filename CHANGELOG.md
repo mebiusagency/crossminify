@@ -19,6 +19,9 @@
 - Finalize Settings descriptions for HTML comments, folder layout and advanced lists.
 - Refine Settings wording and expose Selected files and Selected folders with hidden aliases for their previous keys.
 
+- Include deployment resources by default, detect eligible binary formats automatically and retain the hidden legacy extension setting.
+- Label the seven type-specific path controls Renaming and add file, folder and extension examples to Exclusions.
+
 ### Engine and validation
 
 - Compact multiline CSS custom-property math in files and embedded styles, including nested groups and supported variable fallbacks.

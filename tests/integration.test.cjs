@@ -78,11 +78,11 @@ test('real Compact and Flat layouts preserve stylesheet, module and binary depen
     assert(r.resourceDependencies.some(e=>e.from==='scripts/main.mjs'&&e.target==='scripts/feature.mjs'));
   }
 });
-test('real Compact dynamic directory family preserves binary bytes and runtime suffix expression', {skip:!engines}, async t=>{
+test('real Compact dynamic directory family preserves auto-included binary bytes and runtime suffix expression', {skip:!engines}, async t=>{
   const root=await fs.mkdtemp(path.join(os.tmpdir(),'crossminify-family-')),out=root+'-out',legacyOut=root+'-legacy-out';
   t.after(()=>Promise.all([root,out,legacyOut].map(dir=>fs.rm(dir,{recursive:true,force:true}))));
-  await fs.mkdir(path.join(root,'media','luma'),{recursive:true});await fs.writeFile(path.join(root,'media','luma','one.bin'),Buffer.from([1,2,3]));await fs.writeFile(path.join(root,'media','luma','two.bin'),Buffer.from([4,5,6]));
-  const js='function loadResource(id){const resource="/media/luma/"+id+".bin";return fetch(resource)}';await fs.writeFile(path.join(root,'main.js'),js);await fs.writeFile(path.join(root,'index.html'),'<script src="main.js"></script>');
+  await fs.mkdir(path.join(root,'media','luma'),{recursive:true});await fs.writeFile(path.join(root,'media','luma','one.dat'),Buffer.from([1,2,3]));await fs.writeFile(path.join(root,'media','luma','two.dat'),Buffer.from([4,5,6]));
+  const js='function loadResource(id){const resource="/media/luma/"+id+".dat";return fetch(resource)}';await fs.writeFile(path.join(root,'main.js'),js);await fs.writeFile(path.join(root,'index.html'),'<script src="main.js"></script>');
   const exportFolder=(directory,key)=>{
     const values={'obfuscation.fileRenaming':true,'obfuscation.layout':'compact',[key]:['media/luma']};
     return build(root,directory,engines,readSettings({get:(name,fallback)=>values[name]??fallback}));
@@ -94,7 +94,7 @@ test('real Compact dynamic directory family preserves binary bytes and runtime s
     assert.deepEqual(await fs.readFile(path.join(out,name)),await fs.readFile(path.join(legacyOut,name)),name);
   }
   assert.equal(r.renamedFiles,0);assert.equal(r.changedPaths,2,JSON.stringify(r.skippedFiles));
-  assert.equal(r.summary.movedOnly,2);const dest=r.fileMap['media/luma/one.bin'];assert(dest.endsWith('/one.bin'));
-  const output=await fs.readFile(path.join(out,'main.js'),'utf8');assert(output.includes('/'+dest.slice(0,-'one.bin'.length)));assert(!output.includes('/media/luma/'));
-  assert.deepEqual(await fs.readFile(path.join(out,dest)),Buffer.from([1,2,3]));assert.deepEqual(await fs.readFile(path.join(out,r.fileMap['media/luma/two.bin'])),Buffer.from([4,5,6]));assert.equal(await fs.readFile(path.join(root,'main.js'),'utf8'),js);
+  assert.equal(r.summary.movedOnly,2);const dest=r.fileMap['media/luma/one.dat'];assert(dest.endsWith('/one.dat'));
+  const output=await fs.readFile(path.join(out,'main.js'),'utf8');assert(output.includes('/'+dest.slice(0,-'one.dat'.length)));assert(!output.includes('/media/luma/'));
+  assert.deepEqual(await fs.readFile(path.join(out,dest)),Buffer.from([1,2,3]));assert.deepEqual(await fs.readFile(path.join(out,r.fileMap['media/luma/two.dat'])),Buffer.from([4,5,6]));assert.equal(await fs.readFile(path.join(root,'main.js'),'utf8'),js);
 });

@@ -28,7 +28,8 @@ const titleSamples={
 const screenshotSettings=new Set([
   'minification.html','minification.javascript','minification.SVG','javascript.developmentCodeRemoval',
   'obfuscation.identifiers','obfuscation.fileRenaming','obfuscation.layout',
-  'obfuscation.selectedFiles','obfuscation.selectedFolders','assets.renameAudio'
+  'obfuscation.selectedFiles','obfuscation.selectedFolders','assets.renameAudio','assets.renameBinary',
+  'exclusions.keepPaths','exclusions.preserve','exclusions.skipMinification','exclusions.omit'
 ]);
 
 async function verifyDescription(description,markdown,id){
@@ -224,7 +225,7 @@ async function main(vsix){
         menus++;
       }
     }
-    assert.equal(review.length,37);
+    assert.equal(review.length,36);
     for(const item of review)console.log('Native copy:',JSON.stringify(item));
     console.log(`Verified ${review.length} setting controls and titles in the installed Settings editor.`);
     console.log(`Opened ${menus} menus and verified single labels, option descriptions and defaults.`);

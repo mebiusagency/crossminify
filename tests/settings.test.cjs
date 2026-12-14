@@ -35,7 +35,7 @@ test('native compile constants accept JSON scalars and reject ambiguous or execu
 test('development code removal keeps the legacy key hidden and respects configuration scope',()=>{
   const current='javascript.developmentCodeRemoval',legacy='javascript.compileConstants';
   const fields=Object.assign({},...require('../package.json').contributes.configuration.map(group=>group.properties));
-  assert.equal(Object.values(fields).filter(field=>field.included!==false).length,37);
+  assert.equal(Object.values(fields).filter(field=>field.included!==false).length,36);
   assert.equal(fields['crossminify.'+legacy].included,false);
   assert.deepEqual(fields['crossminify.'+legacy].default,fields['crossminify.'+current].default);
 
@@ -185,7 +185,9 @@ test('native enum menus use one label and explain profile inheritance',()=>{
   assert.equal(explicit.js.compress.passes,1);assert.equal(explicit.css.level[2],false);
 });
 
-test('additional binary formats require explicit normalized suffixes',()=>{
+test('the hidden legacy binary classification accepts normalized suffixes',()=>{
+  const fields=Object.assign({},...require('../package.json').contributes.configuration.map(group=>group.properties));
+  assert.equal(fields['crossminify.assets.additionalBinaryExtensions'].included,false);
   assert.deepEqual(readSettings(config({})).cross.additionalBinaryExtensions,[]);
   assert.deepEqual(readSettings(config({'assets.additionalBinaryExtensions':['.DAT','.dat','.mesh','.bin']})).cross.additionalBinaryExtensions,['.dat','.mesh']);
   for(const ext of ['dat','.php','.json','.env','.ts','../dat','.map'])assert.throws(()=>readSettings(config({'assets.additionalBinaryExtensions':[ext]})),/additionalBinaryExtensions/);

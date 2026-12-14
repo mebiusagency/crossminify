@@ -104,13 +104,13 @@ test('a statically proven media companion keeps its relative location and shared
    ['original','metadata/','',true],['compact','metadata/','',true],['flat','','',true],
    ['flat','metadata/','',true],['compact','metadata/','console.log(preview.currentSrc);',false]
  ]){
-   const source='imagery/preview-card.png',target='imagery/'+child+'preview-card.bin';
+   const source='imagery/preview-card.png',target='imagery/'+child+'preview-card.mesh';
    const unrelated='imagery/other-card.png';
    const html='<!doctype html><html><body><img id="preview" src="'+source+'?size=2"><img src="'+unrelated+'">'+
     '<script src="logic/entry.js"></script></body></html>';
    const script='const preview=document.getElementById("preview");'+
      'preview.addEventListener("load",()=>{const address=new URL(preview.currentSrc,document.baseURI);'+
-     'address.pathname=address.pathname.replace(/\\/([^/]+)\\.(png)$/,"/'+child+'$1.bin");fetch(address);});'+extra;
+     'address.pathname=address.pathname.replace(/\\/([^/]+)\\.(png)$/,"/'+child+'$1.mesh");fetch(address);});'+extra;
    const {root,out}=await fixture(t,new Map([['index.html',html],['logic/entry.js',script]]),[source,target,unrelated]);
    const report=await build(root,out,require('../engines.cjs'),{...opts,cross:{...opts.cross,layout,enableIdentifiers:false}});
    assert.equal(Boolean(report.fileMap[source]),move,JSON.stringify(report.skippedFiles));
