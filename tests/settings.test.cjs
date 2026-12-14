@@ -89,9 +89,26 @@ test('public preservation defaults come from native settings and can be cleared'
   assert.deepEqual(readSettings(config({'exclusions.preserve':[]})).cross.preserve,[]);
 });
 
-test('native private directory lists and advanced contracts merge without duplication',()=>{
-  const s=readSettings(config({'obfuscation.fileRenaming':true,'obfuscation.privateDirectoryFamilies':['media/first','media/second'],options:{privateDirectoryFamilies:['media/first']}}));
-  assert.deepEqual(s.cross.privateDirectoryFamilies,['media/first','media/second']);
+test('native and advanced contract lists combine without duplication',()=>{
+  const values={
+    'obfuscation.fileRenaming':true,
+    'obfuscation.keepIdentifiers':['sharedName','nativeName'],
+    'obfuscation.privateAssets':['images/shared.png','images/native.png'],
+    'obfuscation.privateDirectoryFamilies':['media/shared','media/native'],
+    options:{
+      keepIdentifiers:['sharedName','jsonName'],
+      privateAssets:['images/shared.png','images/json.png'],
+      privateDirectoryFamilies:['media/shared','media/json']
+    }
+  };
+  const enabled=readSettings(config(values)).cross;
+  assert.deepEqual(enabled.keepIdentifiers,['sharedName','jsonName','nativeName']);
+  assert.deepEqual(enabled.privateAssets,['images/shared.png','images/json.png','images/native.png']);
+  assert.deepEqual(enabled.privateDirectoryFamilies,['media/shared','media/json','media/native']);
+  const disabled=readSettings(config({...values,'obfuscation.fileRenaming':false})).cross;
+  assert.deepEqual(disabled.keepIdentifiers,enabled.keepIdentifiers);
+  assert.deepEqual(disabled.privateAssets,[]);
+  assert.deepEqual(disabled.privateDirectoryFamilies,[]);
 });
 test('malformed native and advanced settings fail with actionable setting names',()=>{
   for(const [o,key] of [[{'advanced.css':null},'advanced.css'],[{'obfuscation.privateAssets':'asset.png'},'obfuscation.privateAssets'],[{'minification.json':'true'},'minification.json'],[{options:{privateJsonKeys:'name'}},'privateJsonKeys'],[{options:{typo:true}},'typo']])assert.throws(()=>readSettings(config(o)),new RegExp(key.replaceAll('.','\\.')),key);

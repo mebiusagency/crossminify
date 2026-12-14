@@ -48,21 +48,21 @@ Review filename-sensitive code and test the result with its original dependencie
 
 Run **CrossMinify: Open settings** or search VS Code Settings for `@ext:mebiusagency.crossminify`.
 
-Choose `safe`, `balanced` (recommended), or `advanced` under **Optimization**. These are also the values accepted by `crossminify.profile` in JSON. A language setting set to `profile` inherits that choice. A specific language option overrides it, and advanced JSON engine options take precedence. Test the export with any profile.
+Choose `safe`, `balanced` (recommended), or `advanced` under **Optimization**. These are also the values accepted by `crossminify.profile` in JSON. HTML, CSS and JavaScript options set to `profile` inherit that choice. A specific language option overrides it, and advanced JSON engine options take precedence. Test the export with any profile.
 
 - **Minification:** enable or disable HTML, PHP, CSS, JavaScript, JSON and SVG minification.
 - **CSS, JavaScript, HTML:** select optimization levels and common language options.
 - **Obfuscation:** control cross-file identifier mangling and preserved names.
 - **Files & folders:** opt in to file renaming, select private paths or referenced candidates, and choose a layout.
-- **Assets:** independently retain image, font, video, audio, binary, code or data paths. Additional binary extensions accepts explicitly declared suffixes such as `.dat` or `.mesh`, which are exported byte-for-byte and use the normal binary path rules. Nonstandard binary formats are no longer implicitly included; declare only deployment resources, never source code or secrets.
+- **Assets:** choose which file types File renaming can rename or move. Use **Additional binary extensions** to export extra binary file types, such as `.dat` or `.mesh`, without changing file contents. Start each extension with a dot followed by a letter, with up to 16 letters or digits after the dot. Matching is case-insensitive. Source and metadata extensions are reserved. Only add file types your website needs. **Rename binary** controls whether these files can be renamed or moved.
 - **Exclusions:** preserve files unchanged, skip minification, keep paths or omit files.
 - **Advanced:** access embedded Clean-CSS, Terser and HTML Minifier options and explicit static-analysis contracts.
 
-**Both commands** use the global profile, the language switches and options, the JavaScript controls, and compatible advanced engine options. **Preserve files**, **Skip minification** and **Omit** prevent Minify file from processing a match. Workspace patterns still match paths relative to the project folder. Outside a workspace, patterns match the selected filename.
+**Both commands** use the global profile, the language switches and options, the JavaScript controls, and compatible advanced engine options. **Minify file** reports an error when the selected file matches **Preserve files**, **Skip minification** or **Omit**. Workspace patterns still match paths relative to the project folder. Outside a workspace, patterns match the selected filename.
 
 **Project builds** also use Obfuscation, Files & folders, Assets, Keep paths and Advanced project contracts.
 
-Minify file keeps HTML text spacing, compacts PHP tokens, preserves SVG path data and skips CSS rule merging. It keeps global JavaScript names, module interfaces and object property names. Advanced settings that would exceed this scope are skipped and reported under **Show details**. Use **Minification › SVG** to enable standalone SVG minification.
+Minify file keeps HTML text spacing, compacts PHP tokens, preserves SVG drawing commands and skips CSS rule merging. It keeps global JavaScript names, module interfaces and object property names. Advanced settings that would exceed this scope are skipped and reported under **Show details**. Use **Minification › SVG** to enable standalone SVG minification.
 
 Existing `crossminify.advanced.html` settings carry over from HTML Minifier Next. Embedded CSS and JavaScript use CrossMinify's configured engines. URL rewriting by the HTML minifier, inline SVG optimization, and script or stylesheet merging are disabled to preserve project dependencies and element boundaries.
 
@@ -114,17 +114,17 @@ An isolated PHP source can shorten private instance methods on final classes whe
 
 | Mode | Result |
 | --- | --- |
-| `original` (default) | Keep the directory hierarchy. Selected private filenames may still be shortened when File renaming is enabled. |
+| `original` (default) | Keep the original folders. Eligible files can be renamed in place. |
 | `compact` | Move eligible resources into short directory paths and update their references. |
 | `flat` | Move eligible resources to the project root and update their references. |
 
-File renaming is disabled by default. The `selected` scope uses explicitly named private files. The `referenced` scope also considers eligible files linked inside the project. Make sure outside consumers can use the updated export paths or do not depend on these files.
+File renaming is disabled by default. The `selected` scope uses the **Private assets** list for individual file candidates. The `referenced` scope also considers eligible files referenced inside the project. In both modes, CrossMinify renames a file only when it can verify how to update its references. Use `referenced` if external scripts, websites or links do not depend on the old paths or can be updated.
 
 The `compact` and `flat` layouts support eligible media, stylesheets and JavaScript with resolved references. PHP entry points, public routes, hidden files, paired assets, unresolved references and location-dependent scripts remain in place. Local server configuration and unknown consumers can block relocation. A proven relocation-only issue preserves the affected candidate instead of disabling independent paths. Finite root-relative DOM URL assignments on direct document lookups and static or conditional DOM selector strings can be rewritten without executing code. PHP output remains opaque unless supported bounded project analysis or a narrow finite plain-text or boolean-attribute expression establishes the relevant dependency. Finite PHP attribute values preserve only their possible identifier names and resource targets; the PHP instructions are not rewritten. Unbounded output remains protected.
 
 The private report lists missing, excluded or differently cased local inputs found during supported static reference scans. A separate diagnostic records relocation attempts rejected by the export verifier. Server routes, external URLs and runtime-generated references can fall outside these checks.
 
-The `compact` layout can also move explicitly private leaf directory families referenced by supported dynamic absolute fetch expressions while preserving basenames. Only declare a family if all possible suffixes remain within that directory and external consumers do not rely on its original path.
+The `compact` layout can also move explicitly private leaf directory families referenced by supported dynamic absolute fetch expressions while preserving basenames. Declare a folder only if every generated URL stays inside it and external scripts, links and server rules can use the new path.
 
 With `referenced` file renaming enabled, the `compact` and `flat` layouts can discover a complete leaf directory when a bounded absolute fetch expression resolves to every member. The directory moves as one group and basenames remain stable. Incomplete directories, conflicting dependencies and destination collisions retain their original paths.
 
@@ -152,10 +152,12 @@ Use project-relative patterns with `/` separators, such as `assets/**` or `**/*.
 
 | Control | Effect |
 | --- | --- |
-| Preserve files | Copy the original bytes at the original export path. Protect recognized dependencies from that file and continue independent transformations. |
-| Skip minification | Keep formatting but allow supported identifier/reference updates. |
+| Preserve files | Copy matching files unchanged at their original paths. Files they reference also keep their paths when CrossMinify can resolve the references. |
+| Skip minification | Skip minification of matching files. Project builds may still update names and references. |
 | Keep paths | Keep the original file path while allowing content changes. |
-| Omit | Do not export matching files. Known incoming static references block the build. Unknown or external consumers cannot be verified. |
+| Omit | Leave matching files out of the export. A recognized reference to an omitted file blocks the build. Check external scripts and links, as well as URLs built at runtime. |
+
+If a file matches both Omit and Preserve files, Omit takes precedence.
 
 Preserve files is prefilled in VS Code with `.htaccess`, `web.config`, `robots.txt`, `sitemap*.xml`, `manifest.json`, `*.webmanifest`, and `.well-known/**`. Editing the setting replaces the default list. Reset setting restores it. The Output channel and private report show the effective patterns and scope, separately from the list of matching source files. Common public metadata and supported static markup contribute their references without blocking the whole build. Opaque executable content and server rules can still require broader preservation.
 
@@ -171,7 +173,7 @@ Use these only when the project has been audited. They declare facts about your 
 | --- | --- |
 | `renamePublicIds` | Allow semantic/public anchor IDs and standalone SVG IDs to be renamed. |
 | `assumeClosedWorld` | Declare that excluded templates and opaque PHP do not introduce hidden references. |
-| `trustedPhpTemplates` | Restrict that PHP output contract to audited project-relative PHP templates. Dynamic class and ID attributes and other unsupported markup remain protected. |
+| `trustedPhpTemplates` | Apply the PHP output assumption to specific audited templates using project-relative paths or patterns. Dynamic class and ID attributes and other unsupported markup remain protected. |
 | `dynamicAssetPaths` | Exhaustively declare local paths that unresolved runtime URLs may use. Preserve matching resources and the locations of dynamic consumers. Other static candidates still undergo the normal graph checks. Unknown modules, external code and unaudited PHP remain blockers. |
 | `privateDataAttributes`, `privateFontFamilies` | Select explicitly private data attributes and font family names. |
 | `privateJsonKeys`, `privateJsonFiles` | Declare selected private keys and their JSON source files. |
@@ -179,11 +181,14 @@ Use these only when the project has been audited. They declare facts about your 
 | `privateNestedJsonKeys` | Enable static nested JavaScript property chains and array indices. Containers that escape, mutations and unknown paths prevent renaming. Nested mode does not support PHP or dynamic attribute bindings. |
 | `jsonKeyAttributes`, `idValueAttributes` | Declare attributes containing private dictionary keys or IDs. |
 | `privateIdBindings`, `privateIdKeyObjects`, `trustedSelectorBindings` | Declare audited bindings whose dynamic values already follow transformed names. |
-| `assetUrlAttributes` | Additional simple URL or srcset attributes. |
+| `assetUrlAttributes` | Declare additional resource URL attributes. Names ending in `srcset` can include image URLs with descriptors. |
 | `regenerateMinAliases` | Regenerate paired .min assets from their original counterpart. |
-| `allowTopLevelMangle` | Expert override for potentially unsafe top-level/property mangling. Independent script calls do not automatically share global bindings. |
+| `allowTopLevelMangle` | Allow configured Terser options to rename top-level names and properties in project builds. Terser processes scripts separately. |
+| `keepIdentifiers` | Add exact names to the **Keep identifiers** list. |
+| `privateAssets` | Add project-relative files to the **Private assets** list. |
+| `privateDirectoryFamilies` | Add private folders without subfolders to the **Private directory families** list for moves in the `compact` layout. |
 
-The default is false for boolean contracts and an empty list for name/path lists. A dynamic URL scope is used only when it matches at least one source resource. These contracts are explicit project assertions, not automatic guarantees: an incomplete list or incorrect template assertion may break the exported website. Use workspace-specific settings, review the private report, and test the resulting site. Visual settings also accept preserved identifiers, private assets and private directory families.
+The default is false for boolean contracts and an empty list for name/path lists. A dynamic URL scope is used only when it matches at least one source resource. These contracts are explicit project assertions, not automatic guarantees: an incomplete list or incorrect template assertion may break the exported website. Use workspace-specific settings, review the private report, and test the resulting site. CrossMinify combines the `keepIdentifiers`, `privateAssets` and `privateDirectoryFamilies` lists in `crossminify.options` with their corresponding native Settings lists and removes duplicate entries. An empty list in one place leaves the other list in effect. `privateAssets` and `privateDirectoryFamilies` require File renaming to be enabled.
 
 Example:
 
