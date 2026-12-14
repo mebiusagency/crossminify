@@ -1,5 +1,6 @@
 'use strict';
 
+const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { examples } = require('./examples.cjs');
@@ -58,7 +59,7 @@ function overview() {
   c.arrow(182, 53, 182, 150);
   c.arrow(540, 53, 540, 73);
   c.center(540, 97, 'Analyze dependencies', { size: 23, bold: true });
-  c.center(540, 124, 'Rewrite IDs and optional paths', { color: muted, size: 18 });
+  c.center(540, 124, 'Rewrite identifiers · optional paths', { color: muted, size: 18 });
   c.arrow(540, 132, 540, 150);
   c.rect(66, 154, 588, 40, mist);
   c.center(360, 181, 'Minify supported content', { size: 24, bold: true, color: accent });
@@ -148,7 +149,7 @@ function layout(data) {
     }
   }
   c.arrow(361, 218, 361, 235);
-  c.codeCenter(361, 260, 'src="' + data.layouts.compact + '"', { size: 19, color: muted });
+  c.codeCenter(361, 260, 'src="' + data.layoutReferences.compact + '"', { size: 19, color: muted });
   return c.svg();
 }
 
@@ -183,7 +184,11 @@ async function render() {
   ]);
   const output = path.join(__dirname, 'src');
   await fs.mkdir(output, { recursive: true });
-  for (const [name, markup] of figures) await fs.writeFile(path.join(output, name + '.svg'), markup);
+  for (const [name, markup] of figures) {
+    const file = path.join(output, name + '.svg');
+    if (process.argv.includes('--check')) assert.equal(await fs.readFile(file, 'utf8'), markup, name + ' differs from the engine fixture');
+    else await fs.writeFile(file, markup);
+  }
 }
 
 if (require.main === module) render().catch(error => {

@@ -128,14 +128,17 @@ async function examples() {
     assert.equal(unknown.report.map['product-card'], undefined);
     assert.match(await unknown.read('index.html'), /class="product-card"/);
 
-    const layouts = {};
+    const layouts = {}, layoutReferences = {};
     let syntheticReport;
     let binary;
     for (const [layout, expected] of Object.entries({ original: 'assets/xz1q.png', compact: 'vv58/xz1q.png', flat: 'xz1q.png' })) {
       const result = await project(sourceFiles, { ...projectSettings, 'obfuscation.layout': layout });
       const { report } = result;
       assert.equal(report.fileMap[bannerPath], expected, JSON.stringify(report.skippedFiles));
-      assert((await result.read('index.html')).includes(expected));
+      const html = await result.read('index.html');
+      const reference = html.match(/<img src="([^"]+)" alt="Product image"/)?.[1];
+      assert.equal(reference, './' + expected);
+      layoutReferences[layout] = reference;
       assert.deepEqual(await result.bytes(expected), banner);
       assert.deepEqual(await result.bytes('public/badge.png'), banner);
       assert.equal(await result.read('robots.txt'), sourceFiles['robots.txt']);
@@ -177,7 +180,7 @@ async function examples() {
     assert.equal(settingCount, 36);
     return {
       single, mergedCss, drawing, compactDrawing, preciseNumber, color, mapped,
-      bannerPath, layouts, binary, collisionPath, syntheticReport, graph,
+      bannerPath, layouts, layoutReferences, binary, collisionPath, syntheticReport, graph,
       settingCount,
     };
   } finally {
