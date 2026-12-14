@@ -51,7 +51,7 @@
   <rect x="32" y="403" width="776" height="65" fill="#181325" stroke="#726183" rx="10"/>
   <text x="50" y="428" fill="#ECE5F5" font-size="20" font-family="Segoe UI" font-weight="700" text-anchor="start">Binary integrity</text>
   <text x="228" y="427" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="400" text-anchor="start">Identical SHA-256 for both 68-byte files</text>
-  <text x="50" y="455" fill="#B58CF2" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">6b1048f8a6d40bac0b2954c18fefa40c4ea7a96120fc2e54b7317c0e43c2bbec</text>
+  <text x="50" y="455" fill="#B58CF2" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">5e3d382db4dd83d59aa5742793ad6b7903409e865c83bcbc54835049f043bc15</text>
   <text x="32" y="504" fill="#ECE5F5" font-size="20" font-family="Segoe UI" font-weight="700" text-anchor="start">Source integrity</text>
   <text x="228" y="504" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="400" text-anchor="start">Original files stay intact. Exports are written separately.</text>
   <text x="228" y="529" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="400" text-anchor="start">All transformations run locally.</text>

@@ -28,7 +28,7 @@ The exporter writes the PNGs at 2× scale to media/readme. The Windows renderer 
 | Cross-file identifiers | product-card becomes m0 in HTML, CSS and JavaScript. The public contact anchor stays. An unresolved selector prevents the illustrated class rewrite. |
 | File paths | Original produces assets/xz1q.png, Compact produces vv58/xz1q.png and Flat produces xz1q.png. All three builds update the image reference. Occupying the four-character filename extends it to xz1qg.png. |
 | Inventory and exclusions | A referenced binary with a synthetic extension is copied byte-for-byte under its new name. Unreferenced text is included. The fixture also exercises Preserve files, Skip minification, Keep paths and Omit. |
-| Fidelity | The source and export share the exact OKLCH expression and JSON integer. The PNG has SHA-256 6b1048f8a6d40bac0b2954c18fefa40c4ea7a96120fc2e54b7317c0e43c2bbec before and after the move. |
+| Fidelity | The source and export share the exact OKLCH expression and JSON integer. The PNG has SHA-256 5e3d382db4dd83d59aa5742793ad6b7903409e865c83bcbc54835049f043bc15 before and after the move. |
 | Private report | The Compact fixture records one changed path with both a rename and a move. Exported web text goes from 382 to 341 bytes, or 10.7% less. The whole export goes from 542 to 501 bytes, or 7.6% less. These figures are uncompressed. |
 | Settings | The manifest declares 41 native settings. The count shown in the figure comes from the manifest. |
 

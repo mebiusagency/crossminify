@@ -2,6 +2,7 @@
 
 const assert = require('node:assert/strict');
 const { hash } = require('node:crypto');
+const { crc32 } = require('node:zlib');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
@@ -15,7 +16,7 @@ const { contributes } = require('../../package.json');
 const settings = (overrides = {}) => readSettings({ get: (name, fallback) => overrides[name] ?? fallback });
 const digest = value => hash('sha256', value);
 const bannerPath = 'assets/banner.png';
-const banner = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64');
+const banner = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=', 'base64');
 const drawing = 'M 0 0 L 12 0 L 12 8 Z';
 const preciseNumber = '9007199254740993123';
 const color = 'oklch(62.35% .193 293.4)';
@@ -46,6 +47,12 @@ async function writeProject(root, files) {
 }
 
 async function examples() {
+  // Verify every chunk of the synthetic PNG before checking binary fidelity.
+  for (let offset = 8; offset < banner.length;) {
+    const end = offset + 8 + banner.readUInt32BE(offset);
+    assert.equal(banner.readUInt32BE(end), crc32(banner.subarray(offset + 4, end)));
+    offset = end + 4;
+  }
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'crossminify-docs-'));
   try {
     let count = 0;
