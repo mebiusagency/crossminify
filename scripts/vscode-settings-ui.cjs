@@ -11,6 +11,12 @@ const {preserveDefaults}=require('../settings.cjs');
 const configuration=require('../package.json').contributes.configuration;
 const currentConstantKey='crossminify.javascript.developmentCodeRemoval';
 const legacyConstantKey='crossminify.javascript.compileConstants';
+const selectedFilesKey='crossminify.obfuscation.selectedFiles';
+const selectedFoldersKey='crossminify.obfuscation.selectedFolders';
+const legacySelections={
+  'crossminify.obfuscation.privateAssets':['assets/banner.png'],
+  'crossminify.obfuscation.privateDirectoryFamilies':['media/tiles']
+};
 const titleSamples={
   'copyProbe.compileConstants':{title:'Development code removal',expected:'Compile Constants'},
   'copyProbe.developmentCodeRemoval':{expected:'Development Code Removal'},
@@ -21,7 +27,8 @@ const titleSamples={
 };
 const screenshotSettings=new Set([
   'minification.html','minification.javascript','minification.SVG','javascript.developmentCodeRemoval',
-  'obfuscation.identifiers','obfuscation.fileRenaming','obfuscation.layout'
+  'obfuscation.identifiers','obfuscation.fileRenaming','obfuscation.layout',
+  'obfuscation.selectedFiles','obfuscation.selectedFolders','assets.renameAudio'
 ]);
 
 async function verifyDescription(description,markdown,id){
@@ -94,7 +101,11 @@ async function main(vsix){
     await fs.writeFile(individual,'window.notice ( "Ready" ) ;');
     const workspaceSettings=path.join(workspace,'.vscode');
     await fs.mkdir(workspaceSettings);
-    await fs.writeFile(path.join(workspaceSettings,'settings.json'),JSON.stringify({[legacyConstantKey]:['window.PRODUCTION = false'],'crossminify.minification.svg':true}));
+    await fs.writeFile(path.join(workspaceSettings,'settings.json'),JSON.stringify({
+      [legacyConstantKey]:['window.PRODUCTION = false'],
+      'crossminify.minification.svg':true,
+      ...legacySelections
+    }));
     const samples=Object.fromEntries(Object.entries(titleSamples).map(([key,{title}])=>
       [key,{type:'boolean',default:false,title,description:'Native setting title used in this test.'}]));
     await fs.writeFile(path.join(harness,'package.json'),JSON.stringify({
@@ -171,13 +182,19 @@ async function main(vsix){
       assert.equal(rendered,sample.expected,id+' native title');
       probed[id]=rendered;
     }
-    assert.equal(await readTitle(await findSetting(currentConstantKey)),'Development Code Removal');
     assert.equal(await readTitle(await findSetting('crossminify.minification.SVG')),'SVG');
-    await sendRequest(legacyConstantKey);
-    await window.locator('.settings-editor').getByText(/no settings found/i).first().waitFor({timeout:15000});
-    assert.equal(await window.locator('.settings-editor [data-key="'+legacyConstantKey+'"]').count(),0,
-      'A configured legacy key must stay hidden');
-    console.log('Verified native title constraints and the hidden, explicitly configured legacy constants key.',JSON.stringify(probed));
+    for(const [current,legacy,title] of [
+      [currentConstantKey,legacyConstantKey,'Development Code Removal'],
+      [selectedFilesKey,'crossminify.obfuscation.privateAssets','Selected Files'],
+      [selectedFoldersKey,'crossminify.obfuscation.privateDirectoryFamilies','Selected Folders']
+    ]){
+      assert.equal(await readTitle(await findSetting(current)),title);
+      await sendRequest(legacy);
+      await window.locator('.settings-editor').getByText(/no settings found/i).first().waitFor({timeout:15000});
+      assert.equal(await window.locator('.settings-editor [data-key="'+legacy+'"]').count(),0,
+        legacy+' must stay hidden even when configured');
+    }
+    console.log('Verified native titles and hidden, explicitly configured legacy keys.',JSON.stringify(probed));
     if(process.env.CROSSMINIFY_SETTINGS_TITLES_ONLY==='1')return;
 
     let menus=0;
@@ -216,12 +233,15 @@ async function main(vsix){
     await layout.locator('.setting-item-description a').click({timeout:15000});
     await window.locator('.settings-editor [data-key="crossminify.obfuscation.fileRenaming"]')
       .first().waitFor({timeout:15000});
+    const scope=await findSetting('crossminify.obfuscation.fileRenamingScope');
+    await scope.locator('.setting-item-description').getByRole('link',{name:/Selected Files/}).click({timeout:15000});
+    await window.locator('.settings-editor [data-key="'+selectedFilesKey+'"]').first().waitFor({timeout:15000});
     const row=await findSetting('crossminify.exclusions.preserve');
     const control=row.locator('.setting-item-control');
     await control.waitFor({timeout:15000});
     const values=await control.evaluate(element=>[element.innerText,...Array.from(element.querySelectorAll('input'),input=>input.value)].join('\n'));
     for(const pattern of preserveDefaults)assert(values.includes(pattern),'Missing pattern in native list control: '+pattern);
-    assert.match(await row.innerText(),/A custom list replaces the defaults/);
+    assert.match(await row.innerText(),/Custom lists replace the defaults, even when empty/);
     console.log(`The installed VS Code Settings editor on ${process.platform} displays all ${preserveDefaults.length} Preserve Files defaults.`);
     const compileKey=currentConstantKey;
     const constants=await findSetting(compileKey);
@@ -301,6 +321,12 @@ async function main(vsix){
 async function run(){
   const vscode=require('vscode'),request=process.env.CROSSMINIFY_SETTINGS_TEST_REQUEST;
   assert(request,'Missing native settings test request path');
+  const workspace=vscode.workspace.workspaceFolders[0].uri;
+  const settings=vscode.workspace.getConfiguration('crossminify',workspace);
+  for(const [key,value] of Object.entries(legacySelections)){
+    const inspected=settings.inspect(key.slice('crossminify.'.length));
+    assert.deepEqual(inspected?.workspaceFolderValue??inspected?.workspaceValue,value,key+' must stay readable');
+  }
   for(;;){
     const id=await fs.readFile(request,'utf8').catch(error=>{
       if(error.code==='ENOENT')return null;
@@ -309,7 +335,6 @@ async function run(){
     if(id===null){await delay(40);continue;}
     await fs.rm(request);
     if(id==='minify-file'){
-      const workspace=vscode.workspace.workspaceFolders[0].uri;
       await vscode.window.showTextDocument(vscode.Uri.joinPath(workspace,'individual.js'));
     }else if(id==='readme')await vscode.commands.executeCommand('extension.open','mebiusagency.crossminify','readme');
     else await vscode.commands.executeCommand('workbench.action.openSettings','@id:'+id);

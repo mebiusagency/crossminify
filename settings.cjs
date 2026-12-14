@@ -8,7 +8,14 @@ const compileConstantsKey='javascript.developmentCodeRemoval';
 const legacyCompileConstantsKey='javascript.compileConstants';
 const svgKey='minification.SVG';
 const legacySvgKey='minification.svg';
-const compatibilityKeys=new Set([compileConstantsKey,legacyCompileConstantsKey,svgKey,legacySvgKey]);
+const selectedFilesKey='obfuscation.selectedFiles';
+const legacySelectedFilesKey='obfuscation.privateAssets';
+const selectedFoldersKey='obfuscation.selectedFolders';
+const legacySelectedFoldersKey='obfuscation.privateDirectoryFamilies';
+const compatibilityKeys=new Set([
+  compileConstantsKey,legacyCompileConstantsKey,svgKey,legacySvgKey,
+  selectedFilesKey,legacySelectedFilesKey,selectedFoldersKey,legacySelectedFoldersKey
+]);
 const compileConstantsDefault=configuration.find(group=>group.title==='JavaScript')
   .properties['crossminify.'+compileConstantsKey].default;
 const plain=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
@@ -53,11 +60,15 @@ function compileConstants(items,key){
   return definitions;
 }
 function readSettings(config){
-  const get=(k,d)=>{
-    const value=config.get(k,d);
+  const validate=(k,value,d)=>{
     const valid=Array.isArray(d)?Array.isArray(value)&&value.every(x=>typeof x==='string'&&x.trim().length>0):plain(d)?plain(value):typeof value===typeof d;
     if(!valid)throw Error('Invalid setting crossminify.'+k+': expected '+(Array.isArray(d)?'a list of non-empty strings':plain(d)?'an object':typeof d)+'.');
     return value;
+  };
+  const get=(k,d)=>validate(k,config.get(k,d),d);
+  const selection=(key,legacyKey)=>{
+    const resolved=compatibleSetting(config,key,legacyKey,[]);
+    return validate(resolved.key,resolved.value,[]);
   };
   // Validate all visible settings, including those belonging to disabled features.
   // This avoids silently carrying invalid configuration into a later build.
@@ -96,8 +107,10 @@ function readSettings(config){
   const fileRenaming=get('obfuscation.fileRenaming',false),fileScope=get('obfuscation.fileRenamingScope','selected');if(!['selected','referenced'].includes(fileScope))throw Error('Invalid file renaming scope.');
   cross.fileRenamingEnabled=fileRenaming;
   cross.autoPrivateAssets=fileRenaming&&fileScope==='referenced';
-  cross.privateDirectoryFamilies=fileRenaming?[...new Set([...(cross.privateDirectoryFamilies||[]),...get('obfuscation.privateDirectoryFamilies',[])])]:[];
-  cross.privateAssets=fileRenaming?[...new Set([...(cross.privateAssets||[]),...get('obfuscation.privateAssets',[])])]:[];
+  const selectedFiles=selection(selectedFilesKey,legacySelectedFilesKey);
+  const selectedFolders=selection(selectedFoldersKey,legacySelectedFoldersKey);
+  cross.privateDirectoryFamilies=fileRenaming?[...new Set([...(cross.privateDirectoryFamilies||[]),...selectedFolders])]:[];
+  cross.privateAssets=fileRenaming?[...new Set([...(cross.privateAssets||[]),...selectedFiles])]:[];
   cross.additionalBinaryExtensions=normalizeBinaryExtensions(get('assets.additionalBinaryExtensions',[]));
   cross.assetTypes=Object.fromEntries(['images','fonts','video','audio','binary','code','data'].map(type=>[type,get('assets.rename'+type[0].toUpperCase()+type.slice(1),true)]));
   cross.enableIdentifiers=get('obfuscation.identifiers',true);

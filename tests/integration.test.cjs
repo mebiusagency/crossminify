@@ -1,6 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path'),http=require('node:http'),{execFileSync}=require('node:child_process');
 const {build}=require('../build.cjs');
+const {readSettings}=require('../settings.cjs');
 let engines,playwright;try{engines=require('../engines.cjs');}catch(e){if(process.env.REQUIRE_REAL_ENGINES==='1')throw e;}
 try{playwright=require('playwright');}catch(e){if(process.env.REQUIRE_BROWSER==='1')throw e;}
 const settings={css:{level:1},js:{compress:true,mangle:true},html:{collapseWhitespace:true,removeComments:true,removeAttributeQuotes:true},cross:{privateAssets:['assets/banner.svg','styles/theme.css','scripts/feature.mjs']}};
@@ -78,10 +79,20 @@ test('real Compact and Flat layouts preserve stylesheet, module and binary depen
   }
 });
 test('real Compact dynamic directory family preserves binary bytes and runtime suffix expression', {skip:!engines}, async t=>{
-  const root=await fs.mkdtemp(path.join(os.tmpdir(),'crossminify-family-')),out=root+'-out';t.after(async()=>{await fs.rm(root,{recursive:true,force:true});await fs.rm(out,{recursive:true,force:true});});
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'crossminify-family-')),out=root+'-out',legacyOut=root+'-legacy-out';
+  t.after(()=>Promise.all([root,out,legacyOut].map(dir=>fs.rm(dir,{recursive:true,force:true}))));
   await fs.mkdir(path.join(root,'media','luma'),{recursive:true});await fs.writeFile(path.join(root,'media','luma','one.bin'),Buffer.from([1,2,3]));await fs.writeFile(path.join(root,'media','luma','two.bin'),Buffer.from([4,5,6]));
   const js='function loadResource(id){const resource="/media/luma/"+id+".bin";return fetch(resource)}';await fs.writeFile(path.join(root,'main.js'),js);await fs.writeFile(path.join(root,'index.html'),'<script src="main.js"></script>');
-  const r=await build(root,out,engines,{...settings,cross:{layout:'compact',privateDirectoryFamilies:['media/luma']}});
+  const exportFolder=(directory,key)=>{
+    const values={'obfuscation.fileRenaming':true,'obfuscation.layout':'compact',[key]:['media/luma']};
+    return build(root,directory,engines,readSettings({get:(name,fallback)=>values[name]??fallback}));
+  };
+  const r=await exportFolder(out,'obfuscation.selectedFolders');
+  const legacy=await exportFolder(legacyOut,'obfuscation.privateDirectoryFamilies');
+  assert.deepEqual(r.fileMap,legacy.fileMap);
+  for(const name of ['index.html','main.js',...Object.values(r.fileMap)]){
+    assert.deepEqual(await fs.readFile(path.join(out,name)),await fs.readFile(path.join(legacyOut,name)),name);
+  }
   assert.equal(r.renamedFiles,0);assert.equal(r.changedPaths,2,JSON.stringify(r.skippedFiles));
   assert.equal(r.summary.movedOnly,2);const dest=r.fileMap['media/luma/one.bin'];assert(dest.endsWith('/one.bin'));
   const output=await fs.readFile(path.join(out,'main.js'),'utf8');assert(output.includes('/'+dest.slice(0,-'one.bin'.length)));assert(!output.includes('/media/luma/'));

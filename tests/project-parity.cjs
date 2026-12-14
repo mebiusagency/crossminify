@@ -90,13 +90,17 @@ async function main(baseline){
     for(const profile of ['safe','balanced','advanced'])for(const layout of ['original','compact','flat']){
       const settings={
         profile,'minification.svg':true,'obfuscation.fileRenaming':true,'obfuscation.layout':layout,
-        'obfuscation.privateAssets':['graphics/photo.png','graphics/arrow.svg','logic/shop.js'],
         options:profile==='advanced'?{regenerateMinAliases:true}:{}
       };
-      const config={get:(key,fallback)=>settings[key]??fallback};
+      const selectedFiles=['graphics/photo.png','graphics/arrow.svg','logic/shop.js'];
+      const config=selectionKey=>{
+        const values={...settings,[selectionKey]:selectedFiles};
+        return {get:(key,fallback)=>values[key]??fallback};
+      };
       const previousOut=path.join(root,'old-'+profile+'-'+layout),currentOut=path.join(root,'new-'+profile+'-'+layout);
-      const before=await previous.build(source,previousOut,previousEngines,previousSettings.readSettings(config));
-      const after=await build(source,currentOut,engines,readSettings(config));
+      const before=await previous.build(source,previousOut,previousEngines,
+        previousSettings.readSettings(config('obfuscation.privateAssets')));
+      const after=await build(source,currentOut,engines,readSettings(config('obfuscation.selectedFiles')));
       delete before.durationMs;
       delete after.durationMs;
       assert.deepEqual(after,before,profile+'/'+layout+' report');

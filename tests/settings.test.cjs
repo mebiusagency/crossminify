@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const {readSettings,preserveMatcher}=require('../settings.cjs');
 const config=o=>({get:(k,d)=>Object.hasOwn(o,k)?o[k]:d});
 test('native defaults are safe and independent of external settings',()=>{const s=readSettings(config({}));assert.equal(s.profile,'balanced');assert.equal(s.css.rebase,false);assert.deepEqual(s.css.inline,['none']);assert.equal(s.js.compress.unsafe,false);assert.equal(s.cross.enableIdentifiers,true);assert.deepEqual(s.cross.privateAssets,[]);});
-test('advanced profile and overrides are resolved without changing project invariants',()=>{const s=readSettings(config({profile:'advanced','advanced.css':{rebase:true,inline:['all']},'advanced.javascript':{format:{quote_style:'best'}},'obfuscation.fileRenaming':true,'obfuscation.privateAssets':['images/logo.svg']}));assert.equal(s.js.compress.passes,3);assert.equal(s.js.format.quote_style,0);assert.equal(s.css.rebase,false);assert.deepEqual(s.cross.privateAssets,['images/logo.svg']);});
+test('advanced profile and overrides are resolved without changing project invariants',()=>{const s=readSettings(config({profile:'advanced','advanced.css':{rebase:true,inline:['all']},'advanced.javascript':{format:{quote_style:'best'}},'obfuscation.fileRenaming':true,'obfuscation.selectedFiles':['images/logo.svg']}));assert.equal(s.js.compress.passes,3);assert.equal(s.js.format.quote_style,0);assert.equal(s.css.rebase,false);assert.deepEqual(s.cross.privateAssets,['images/logo.svg']);});
 test('root-relative glob patterns work across platforms',()=>{const m=preserveMatcher(['**/*.min.js','assets/**','index.html']);for(const p of ['app.min.js','a\\app.min.js','assets/x.png','index.html'])assert(m(p),p);assert(!m('index.css'));assert.throws(()=>preserveMatcher(['../secret']),/Invalid/);});
 
 test('guided visual controls select engine options without changing the profile',()=>{const s=readSettings(config({'css.optimization':'advanced','javascript.compression':'thorough','javascript.renameLocalVariables':false,'javascript.removeConsole':true,'html.comments':'keep','html.attributeQuotes':'remove'}));assert.equal(s.profile,'balanced');assert.deepEqual(s.css.level[2].skipProperties,['border']);assert.equal(s.js.compress.passes,3);assert.equal(s.js.mangle,false);assert.equal(s.js.compress.drop_console,true);assert.equal(s.html.removeComments,false);assert.equal(s.html.removeAttributeQuotes,true);assert.equal(s.css.rebase,false);});
@@ -64,6 +64,41 @@ test('development code removal keeps the legacy key hidden and respects configur
 
 test('layout defaults to original and does not implicitly opt in assets',()=>{assert.equal(readSettings(config({})).cross.layout,'original');const b=readSettings(config({'obfuscation.layout':'flat'}));assert.equal(b.cross.layout,'flat');assert.deepEqual(b.cross.privateAssets,[]);});
 
+test('selected files and folders inherit legacy values by scope and allow explicit clearing',()=>{
+  const fields=Object.assign({},...require('../package.json').contributes.configuration.map(group=>group.properties));
+  const pairs=[
+    ['obfuscation.selectedFiles','obfuscation.privateAssets','privateAssets',['assets/new.png'],['assets/old.png']],
+    ['obfuscation.selectedFolders','obfuscation.privateDirectoryFamilies','privateDirectoryFamilies',['media/new'],['media/old']]
+  ];
+  for(const [current,legacy,field,newList,oldList] of pairs){
+    const currentSchema=fields['crossminify.'+current],legacySchema=fields['crossminify.'+legacy];
+    assert.notEqual(currentSchema.included,false);
+    assert.equal(legacySchema.included,false);
+    assert.deepEqual(currentSchema.default,[]);
+    assert.deepEqual(legacySchema.default,currentSchema.default);
+    for(const key of [current,legacy]){
+      const configured=readSettings(config({'obfuscation.fileRenaming':true,[key]:oldList}));
+      assert.deepEqual(configured.cross[field],oldList,key);
+      assert.throws(()=>readSettings(config({[key]:[' ']})),new RegExp(key.replaceAll('.','\\.')));
+    }
+    const resolved=(currentValues,legacyValues)=>readSettings({
+      ...config({'obfuscation.fileRenaming':true}),
+      inspect:key=>key===current?{defaultValue:[],...currentValues}:key===legacy?legacyValues:undefined
+    }).cross[field];
+    assert.deepEqual(resolved({},{}),[]);
+    for(const scope of ['globalValue','workspaceValue','workspaceFolderValue']){
+      const saved={[scope]:oldList};
+      assert.deepEqual(resolved({},saved),oldList,scope+' legacy fallback');
+      assert.deepEqual(resolved({[scope]:newList},saved),newList,scope+' current key');
+      assert.deepEqual(resolved({[scope]:[]},saved),[],scope+' explicit empty list');
+    }
+    assert.deepEqual(resolved({globalValue:newList},{workspaceValue:oldList}),oldList);
+    assert.deepEqual(resolved({workspaceValue:newList},{workspaceFolderValue:oldList}),oldList);
+    assert.deepEqual(resolved({workspaceFolderValue:newList},{workspaceValue:oldList}),newList);
+    assert.deepEqual(resolved({workspaceValue:[]},{globalValue:oldList}),[]);
+  }
+});
+
 test('automatic asset selection requires explicit file renaming opt-in',()=>{assert.equal(readSettings(config({'obfuscation.fileRenamingScope':'referenced'})).cross.autoPrivateAssets,false);assert.equal(readSettings(config({'obfuscation.fileRenaming':true,'obfuscation.fileRenamingScope':'referenced'})).cross.autoPrivateAssets,true);assert.equal(readSettings(config({})).cross.autoPrivateAssets,false);});
 
 test('standalone SVG minification is opt-in and accepts both casings',()=>{
@@ -93,8 +128,8 @@ test('native and advanced contract lists combine without duplication',()=>{
   const values={
     'obfuscation.fileRenaming':true,
     'obfuscation.keepIdentifiers':['sharedName','nativeName'],
-    'obfuscation.privateAssets':['images/shared.png','images/native.png'],
-    'obfuscation.privateDirectoryFamilies':['media/shared','media/native'],
+    'obfuscation.selectedFiles':['images/shared.png','images/native.png'],
+    'obfuscation.selectedFolders':['media/shared','media/native'],
     options:{
       keepIdentifiers:['sharedName','jsonName'],
       privateAssets:['images/shared.png','images/json.png'],
@@ -105,6 +140,15 @@ test('native and advanced contract lists combine without duplication',()=>{
   assert.deepEqual(enabled.keepIdentifiers,['sharedName','jsonName','nativeName']);
   assert.deepEqual(enabled.privateAssets,['images/shared.png','images/json.png','images/native.png']);
   assert.deepEqual(enabled.privateDirectoryFamilies,['media/shared','media/json','media/native']);
+  const cleared=readSettings(config({
+    ...values,
+    'obfuscation.privateAssets':['images/old.png'],
+    'obfuscation.privateDirectoryFamilies':['media/old'],
+    'obfuscation.selectedFiles':[],
+    'obfuscation.selectedFolders':[]
+  })).cross;
+  assert.deepEqual(cleared.privateAssets,values.options.privateAssets);
+  assert.deepEqual(cleared.privateDirectoryFamilies,values.options.privateDirectoryFamilies);
   const disabled=readSettings(config({...values,'obfuscation.fileRenaming':false})).cross;
   assert.deepEqual(disabled.keepIdentifiers,enabled.keepIdentifiers);
   assert.deepEqual(disabled.privateAssets,[]);

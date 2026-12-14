@@ -34,7 +34,7 @@ test('creates a verified sibling for all six languages and preserves the sources
   };
   const root=await fixture(t,{...Object.fromEntries(Object.entries(sources).map(([name,[source]])=>[name,source])),'other.txt':'  untouched  \n'});
   const settings=config({'minification.svg':true,'obfuscation.fileRenaming':true,'obfuscation.layout':'flat',
-    'obfuscation.privateAssets':['theme.css'],'options':{allowTopLevelMangle:true}});
+    'obfuscation.selectedFiles':['theme.css'],'options':{allowTopLevelMangle:true}});
   for(const [name,[before,after]] of Object.entries(sources)){
     const extension=path.extname(name),original=path.join(root,name);
     const result=await minifyFile(original,root,engines,settings);
