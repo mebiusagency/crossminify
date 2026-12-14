@@ -14,6 +14,8 @@
 - Show SVG in uppercase in native settings and retain the lowercase key as a hidden alias.
 - Use sentence case in commands and owned labels, and remove decorative marks from build summaries.
 
+- Clarify what settings change, explain why renamed paths are stable, and verify the local variable example against Minify file.
+
 ### Engine and validation
 
 - Compact multiline CSS custom-property math in files and embedded styles, including nested groups and supported variable fallbacks.

@@ -51,7 +51,7 @@
               "Remove ordinary HTML comments. Project builds can also collapse safe text whitespace.",
               "Remove optional HTML quotes and run three JavaScript passes. Project builds can also merge compatible CSS rules."
             ],
-            "markdownDescription": "Set the optimization level. Start with `balanced`.\n\nLanguage settings set to `profile` use this level. A language-specific choice overrides it, and advanced JSON options take precedence.\n\nTest your export with any profile."
+            "markdownDescription": "Choose how much to minify HTML, CSS and JavaScript.\n\nCSS and JavaScript use this choice when their level is set to `profile`. Advanced JSON options take precedence."
           }
         }
       },
@@ -63,13 +63,13 @@
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Compact HTML markup.\n\n`<p title = \"Ready\">Text</p>` → `<p title=\"Ready\">Text</p>`\n\nMinify file preserves text spacing for external styles and scripts."
+            "markdownDescription": "Remove unnecessary spacing and syntax from HTML.\n\n`<p title = \"Ready\">Text</p>` → `<p title=\"Ready\">Text</p>`\n\nMinify file preserves text spacing for external styles and scripts."
           },
           "crossminify.minification.php": {
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Compact PHP whitespace while preserving strings and significant tokens.\n\n`<?php echo \"Hello world\" ; ?>` → `<?php echo\"Hello world\";?>`\n\nProject builds can also minify HTML in complete PHP pages."
+            "markdownDescription": "Remove unnecessary spaces from PHP code while preserving strings and significant tokens.\n\n`<?php echo \"Hello world\" ; ?>` → `<?php echo\"Hello world\";?>`\n\nProject builds can also minify HTML in complete PHP pages."
           },
           "crossminify.minification.css": {
             "type": "boolean",
@@ -81,13 +81,13 @@
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Compact JavaScript files, embedded scripts and supported event handlers.\n\n`window.showNotice ( \"Ready\" ) ;` → `window.showNotice(\"Ready\");`\n\n`#crossminify.javascript.renameLocalVariables#` controls local names."
+            "markdownDescription": "Reduce the size of JavaScript files, embedded scripts and supported event handlers.\n\n`window.showNotice ( \"Ready\" ) ;` → `window.showNotice(\"Ready\");`\n\n`#crossminify.javascript.renameLocalVariables#` controls local names."
           },
           "crossminify.minification.json": {
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Compact JSON while preserving strings, exact numbers and key order.\n\n`{ \"qty\" : 2 }` → `{\"qty\":2}`\n\nProject builds copy invalid JSON as-is. Minify file reports invalid JSON as an error."
+            "markdownDescription": "Remove unnecessary JSON whitespace while preserving strings, exact numbers and key order.\n\n`{ \"qty\" : 2 }` → `{\"qty\":2}`\n\nProject builds copy invalid JSON as-is. Minify file reports invalid JSON as an error."
           },
           "crossminify.minification.SVG": {
             "type": "boolean",
@@ -122,7 +122,7 @@
               "Optimize individual CSS declarations.",
               "Also merge compatible rules in project builds."
             ],
-            "markdownDescription": "Choose how much CSS is optimized. `profile` uses `#crossminify.profile#`."
+            "markdownDescription": "Choose the CSS optimization level. Select `profile` to use the global `#crossminify.profile#`."
           }
         }
       },
@@ -144,13 +144,13 @@
               "Run one compression pass.",
               "Run three passes and optimize variables further. This can take longer."
             ],
-            "markdownDescription": "Choose how much JavaScript is compressed. `profile` uses `#crossminify.profile#`."
+            "markdownDescription": "Choose the JavaScript compression level. Select `profile` to use the global `#crossminify.profile#`."
           },
           "crossminify.javascript.renameLocalVariables": {
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Shorten JavaScript parameters and local variables.\n\n`function(numberOfItems)` → `function(n)`\n\nRequires `#crossminify.minification.javascript#`."
+            "markdownDescription": "Shorten JavaScript parameter and local variable names.\n\n`function(numberOfItems){return showItems(numberOfItems)}` → `function(n){return showItems(n)}`\n\nRequires `#crossminify.minification.javascript#`."
           },
           "crossminify.javascript.removeConsole": {
             "type": "boolean",
@@ -238,7 +238,7 @@
             "items": {
               "type": "string"
             },
-            "markdownDescription": "Keep selected names intact in project builds. Applies to `#crossminify.obfuscation.identifiers#`.\n\n**Input:** `card` for `.card`, or `--brand-color` for a CSS custom property.\n\nEnter class and ID names without `.` or `#`."
+            "markdownDescription": "Keep the listed names unchanged when `#crossminify.obfuscation.identifiers#` renames identifiers in a project build.\n\n**Input:** `card` for `.card`, or `--brand-color` for a CSS custom property.\n\nEnter class and ID names without `.` or `#`."
           }
         }
       },
@@ -250,7 +250,7 @@
             "default": false,
             "scope": "resource",
             "order": 1,
-            "markdownDescription": "Shorten eligible filenames and update recognized references in project exports.\n\n`assets/banner.png` → `assets/xz1q.png` with `original` layout.\n\nThe base name starts with four characters derived from the source path using SHA-256 and can grow to avoid collisions.\n\nSee `#crossminify.obfuscation.fileRenamingScope#` and `#crossminify.obfuscation.layout#`."
+            "markdownDescription": "Shorten eligible filenames and update recognized references in project exports.\n\n`assets/banner.png` → `assets/xz1q.png` with `original` layout.\n\nThe signature starts with four characters based on the file's original path within the project. Editing the file keeps the same base signature. Name conflicts can lengthen it.\n\nSee `#crossminify.obfuscation.fileRenamingScope#` and `#crossminify.obfuscation.layout#`."
           },
           "crossminify.obfuscation.fileRenamingScope": {
             "type": "string",
@@ -275,7 +275,7 @@
               "type": "string"
             },
             "order": 4,
-            "markdownDescription": "List private files that `#crossminify.obfuscation.fileRenaming#` can rename in project builds.\n\n**Input:** `assets/banner.png`\n\nUse project-relative paths and `/` separators. Dependency checks still apply."
+            "markdownDescription": "List the files you want to rename in project exports. Requires `#crossminify.obfuscation.fileRenaming#`.\n\n**Input:** `assets/banner.png`\n\nUse project-relative paths and `/` separators. Dependency checks still apply."
           },
           "crossminify.obfuscation.layout": {
             "type": "string",
@@ -292,7 +292,7 @@
               "Place eligible files at the root of the export."
             ],
             "order": 3,
-            "markdownDescription": "Set the output folders for eligible project files. Requires `#crossminify.obfuscation.fileRenaming#`.\n\n**Original:** `assets/xz1q.png`  \n**Compact:** `vv58/xz1q.png`  \n**Flat:** `xz1q.png`\n\nPublic paths, PHP entry points and resources with unresolved or location-sensitive references can stay in place."
+            "markdownDescription": "Choose where eligible files go in project exports. Requires `#crossminify.obfuscation.fileRenaming#`.\n\n**Original:** `assets/xz1q.png`  \n**Compact:** `vv58/xz1q.png`  \n**Flat:** `xz1q.png`\n\nPublic paths, PHP entry points and resources with unresolved or location-sensitive references can stay in place."
           },
           "crossminify.obfuscation.privateDirectoryFamilies": {
             "type": "array",
@@ -302,7 +302,7 @@
             "default": [],
             "scope": "resource",
             "order": 5,
-            "markdownDescription": "Move a private folder as a unit in the `compact` project layout. Requires `#crossminify.obfuscation.fileRenaming#`.\n\n**Input:** `media/tiles` for `\"/media/tiles/\" + id + \".bin\"`.\n\nUse folders without subfolders. Filenames stay intact, and all generated URLs must stay within the folder. Check that external consumers can handle the move."
+            "markdownDescription": "Move listed private folders in the `compact` layout. The files inside keep their names. Requires `#crossminify.obfuscation.fileRenaming#`.\n\n**Input:** `media/tiles` for `\"/media/tiles/\" + id + \".bin\"`.\n\nList folders without subfolders. Generated URLs must stay inside the folder, and external consumers must support the move."
           }
         },
         "order": 7
@@ -314,25 +314,25 @@
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Allow image path changes in project exports when `#crossminify.obfuscation.fileRenaming#` is enabled.\n\n`.svg`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.avif`, `.gif`, `.ico`. Raster bytes stay intact. See `#crossminify.minification.SVG#`."
+            "markdownDescription": "Rename eligible image files in project exports. The layout determines whether they also move to another folder. Requires `#crossminify.obfuscation.fileRenaming#`.\n\n`.svg`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.avif`, `.gif`, `.ico`. Raster bytes stay intact. See `#crossminify.minification.SVG#`."
           },
           "crossminify.assets.renameFonts": {
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Allow font path changes in project exports when `#crossminify.obfuscation.fileRenaming#` is enabled.\n\n`.woff`, `.woff2`, `.ttf`, `.otf`. Bytes stay intact."
+            "markdownDescription": "Rename eligible font files in project exports. The layout determines whether they also move to another folder. Requires `#crossminify.obfuscation.fileRenaming#`.\n\n`.woff`, `.woff2`, `.ttf`, `.otf`. Bytes stay intact."
           },
           "crossminify.assets.renameVideo": {
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Allow video path changes in project exports when `#crossminify.obfuscation.fileRenaming#` is enabled.\n\n`.mp4`, `.webm`, `.ogv`. Bytes stay intact."
+            "markdownDescription": "Rename eligible video files in project exports. The layout determines whether they also move to another folder. Requires `#crossminify.obfuscation.fileRenaming#`.\n\n`.mp4`, `.webm`, `.ogv`. Bytes stay intact."
           },
           "crossminify.assets.renameAudio": {
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Allow audio path changes in project exports when `#crossminify.obfuscation.fileRenaming#` is enabled.\n\n`.mp3`, `.ogg`, `.wav`. Bytes stay intact."
+            "markdownDescription": "Rename eligible audio files in project exports. The layout determines whether they also move to another folder. Requires `#crossminify.obfuscation.fileRenaming#`.\n\n`.mp3`, `.ogg`, `.wav`. Bytes stay intact."
           },
           "crossminify.assets.additionalBinaryExtensions": {
             "type": "array",
@@ -347,19 +347,19 @@
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Allow binary path changes in project exports when `#crossminify.obfuscation.fileRenaming#` is enabled.\n\nIncludes `.bin` and `#crossminify.assets.additionalBinaryExtensions#`. Bytes stay intact."
+            "markdownDescription": "Rename eligible binary files in project exports. The layout determines whether they also move to another folder. Requires `#crossminify.obfuscation.fileRenaming#`.\n\nIncludes `.bin` and `#crossminify.assets.additionalBinaryExtensions#`. Bytes stay intact."
           },
           "crossminify.assets.renameCode": {
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Allow CSS and JavaScript path changes in project exports when `#crossminify.obfuscation.fileRenaming#` is enabled.\n\n`.css`, `.js`, `.mjs`, `.cjs`. Minification is configured separately."
+            "markdownDescription": "Rename eligible CSS and JavaScript files in project exports. The layout determines whether they also move to another folder. Requires `#crossminify.obfuscation.fileRenaming#`.\n\n`.css`, `.js`, `.mjs`, `.cjs`. Minification is configured separately."
           },
           "crossminify.assets.renameData": {
             "type": "boolean",
             "default": true,
             "scope": "resource",
-            "markdownDescription": "Allow data and document path changes in project exports when `#crossminify.obfuscation.fileRenaming#` is enabled.\n\n`.json`, `.xml`, `.txt`, `.pdf`. See `#crossminify.minification.json#` for JSON contents."
+            "markdownDescription": "Rename eligible data and document files in project exports. The layout determines whether they also move to another folder. Requires `#crossminify.obfuscation.fileRenaming#`.\n\n`.json`, `.xml`, `.txt`, `.pdf`. See `#crossminify.minification.json#` for JSON contents."
           }
         },
         "order": 8
@@ -384,7 +384,7 @@
             "items": {
               "type": "string"
             },
-            "markdownDescription": "Copy matching files unchanged at their original paths in project exports. Recognized references also protect their targets. Minify file skips matches.\n\n**Input:** `styles/cards.css`\n\nA custom list replaces the defaults. An empty list clears them. **Reset setting** restores them."
+            "markdownDescription": "Copy matching files unchanged at their original paths in project exports. When CrossMinify can resolve a reference in a preserved file, the referenced file also keeps its path. Minify file skips matches.\n\n**Input:** `styles/cards.css`\n\nA custom list replaces the defaults. An empty list clears them. **Reset setting** restores them."
           },
           "crossminify.exclusions.skipMinification": {
             "type": "array",
@@ -402,7 +402,7 @@
             },
             "default": [],
             "scope": "resource",
-            "markdownDescription": "Preserve paths of matching files while allowing content changes in project exports.\n\n**Input:** `images/public/**`\n\nUse `#crossminify.exclusions.preserve#` to protect bytes too."
+            "markdownDescription": "Keep matching files at their original paths in project exports. Their contents can still change.\n\n**Input:** `images/public/**`\n\nUse `#crossminify.exclusions.preserve#` to keep the contents unchanged as well."
           },
           "crossminify.exclusions.omit": {
             "type": "array",
@@ -423,13 +423,13 @@
             "type": "object",
             "default": {},
             "scope": "resource",
-            "markdownDescription": "Override CSS settings with Clean-CSS JSON options. URL and exact-value checks still apply. Minify file skips rule merging.\n\n[Clean-CSS options](https://github.com/clean-css/clean-css#minify-method)"
+            "markdownDescription": "Override CSS settings with Clean-CSS JSON options. URLs, colors and numeric precision stay protected. Minify file skips rule merging.\n\n[Clean-CSS options](https://github.com/clean-css/clean-css#minify-method)"
           },
           "crossminify.advanced.javascript": {
             "type": "object",
             "default": {},
             "scope": "resource",
-            "markdownDescription": "Override JavaScript settings with Terser JSON options. Minify file accepts options that preserve external contracts.\n\n**Input:** `{\"compress\":{\"passes\":2}}`\n\n[Terser options](https://terser.org/docs/options/)"
+            "markdownDescription": "Override JavaScript settings with Terser JSON options. Minify file skips options that could change global names, module interfaces or object property names.\n\n**Input:** `{\"compress\":{\"passes\":2}}`\n\n[Terser options](https://terser.org/docs/options/)"
           },
           "crossminify.advanced.html": {
             "type": "object",
@@ -605,7 +605,7 @@
               }
             },
             "scope": "resource",
-            "markdownDescription": "Declare verified rules about your project. For example, specify paths built by scripts at runtime.\n\n[Advanced contracts and examples](https://github.com/mebiusagency/crossminify/blob/9a25ef81a50dd533a87672573d02191c6198ed56/README.md#advanced-contracts)"
+            "markdownDescription": "Tell CrossMinify how your project uses names and files it cannot track automatically. For example, list the file paths your scripts build at runtime.\n\n[Advanced contracts and examples](https://github.com/mebiusagency/crossminify/blob/9a25ef81a50dd533a87672573d02191c6198ed56/README.md#advanced-contracts)"
           }
         }
       }

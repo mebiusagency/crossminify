@@ -134,7 +134,7 @@ test('optimization profiles describe compression intensity without changing exis
   const groups=require('../package.json').contributes.configuration;
   const field=groups.find(g=>g.title==='Optimization').properties['crossminify.profile'];
   assert.deepEqual(field.enum,['safe','balanced','advanced']);
-  assert.match(field.markdownDescription,/Test your export with any profile/);
+  assert.doesNotMatch(field.markdownDescription,/Start with|Test your export/);
   assert.equal(field.default,'balanced');
   assert.equal(field.scope,'resource');
   for(const [profile,passes] of [['safe',1],['balanced',1],['advanced',3]]){

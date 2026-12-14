@@ -80,6 +80,21 @@ test('preserves JavaScript globals and external property names, honors locals an
   assert.match(await fs.readFile(fallback.output,'utf8'),/showDevelopment/);
 });
 
+test('the local variable setting example changes the parameter and its use only when enabled',async t=>{
+  const properties=require('../package.json').contributes.configuration.find(group=>group.title==='JavaScript').properties;
+  const description=properties['crossminify.javascript.renameLocalVariables'].markdownDescription;
+  const example=description.match(/`([^`]+)` → `([^`]+)`/);
+  assert(example,'The setting must show a before and after example');
+  const [,before,after]=example;
+  const source='window.render='+before+';';
+  const root=await fixture(t,{'rename.js':source,'keep.js':source});
+  for(const [name,enabled,expected] of [['rename.js',true,after],['keep.js',false,before]]){
+    const settings=config({'javascript.renameLocalVariables':enabled});
+    const result=await minifyFile(path.join(root,name),root,engines,settings);
+    assert.equal(await fs.readFile(result.output,'utf8'),'window.render='+expected+';');
+  }
+});
+
 test('preserves ESM and CommonJS contracts with the original dependency',async t=>{
   const root=await fixture(t,{
     'dependency.mjs':'export const value = 14;',
