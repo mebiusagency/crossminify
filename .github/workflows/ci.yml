@@ -93,14 +93,14 @@ jobs:
       - name: Check the entire README at desktop and narrow widths
         if: runner.os == 'Linux'
         env:
-          CROSSMINIFY_README_CAPTURES: readme-review
+          CROSSMINIFY_README_CAPTURES: research-output/readme-review
         run: node docs/visuals/export.cjs
       - name: Save complete README captures
         if: runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:
           name: crossminify-full-readme-review
-          path: readme-review/*.png
+          path: research-output/readme-review/*.png
           if-no-files-found: error
           retention-days: 30
       - name: Browser behavior regression

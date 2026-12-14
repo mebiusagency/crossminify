@@ -186,7 +186,10 @@ async function render() {
   await fs.mkdir(output, { recursive: true });
   for (const [name, markup] of figures) {
     const file = path.join(output, name + '.svg');
-    if (process.argv.includes('--check')) assert.equal(await fs.readFile(file, 'utf8'), markup, name + ' differs from the engine fixture');
+    if (process.argv.includes('--check')) {
+      const checkedIn = (await fs.readFile(file, 'utf8')).replaceAll('\r\n', '\n');
+      assert.equal(checkedIn, markup, name + ' differs from the engine fixture');
+    }
     else await fs.writeFile(file, markup);
   }
 }
