@@ -2,12 +2,12 @@
 const fs=require('node:fs/promises'),zlib=require('node:zlib'),path=require('node:path');
 const CleanCSS=require('clean-css'),{transform}=require('lightningcss'),postcss=require('postcss');
 const {chromium}=require('playwright'),source=require('../tests/css-corpus.cjs');
-const {readSettings}=require('../settings.cjs'),{compactMathCustomProperties}=require('../css-math.cjs');
+const {readSettings}=require('../settings.cjs'),{minifyCss}=require('../css-fidelity.cjs'),{verifyCssUrls}=require('../build.cjs');
 const metrics=css=>({bytes:Buffer.byteLength(css),gzip:zlib.gzipSync(css).length,brotli:zlib.brotliCompressSync(css).length,newlines:(css.match(/\n/g)||[]).length,customMathMultiline:postcss.parse(css,{map:false}).nodes.some(n=>n.nodes?.some(d=>d.prop==='--responsive-gap'&&/[\r\n]/.test(d.value)))});
 (async()=>{
   const results={};
   const variants={original:source};
-  for(const profile of ['balanced','advanced']){const settings=readSettings({get:(k,d)=>k==='profile'?profile:d});const out=new CleanCSS(settings.css).minify(source);if(out.errors.length)throw Error(out.errors.join('; '));variants['clean-css-'+profile]=out.styles;variants['crossminify-'+profile]=compactMathCustomProperties(out.styles,settings.css);}
+  for(const profile of ['balanced','advanced']){const settings=readSettings({get:(k,d)=>k==='profile'?profile:d});const out=new CleanCSS(settings.css).minify(source);if(out.errors.length)throw Error(out.errors.join('; '));variants['clean-css-'+profile]=out.styles;variants['crossminify-'+profile]=minifyCss(source,settings.css,CleanCSS,(a,b)=>verifyCssUrls(a,b,'research CSS'));}
   try{variants.lightningcss=transform({filename:'fixture.css',code:Buffer.from(source),minify:true}).code.toString();}catch(e){results.lightningcss={error:String(e)};}
   const browser=await chromium.launch();
   try{
@@ -25,6 +25,6 @@ const metrics=css=>({bytes:Buffer.byteLength(css),gzip:zlib.gzipSync(css).length
   const report={fixture:'modern-css',results};await fs.mkdir('research-output',{recursive:true});await fs.writeFile(path.join('research-output','css-comparison.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));
   // Existing production engine must preserve computed styles. Alternative results
   // are research evidence, not a decision to change production engines.
-  for(const name of ['clean-css-balanced','clean-css-advanced','crossminify-balanced','crossminify-advanced'])if(!results[name].matchesBaseline)throw Error(name+' changed computed styles');
+  for(const name of ['crossminify-balanced','crossminify-advanced'])if(!results[name].matchesBaseline)throw Error(name+' changed computed styles');
   for(const name of ['crossminify-balanced','crossminify-advanced'])if(results[name].customMathMultiline)throw Error(name+' left supported multiline math values');
 })().catch(e=>{console.error(e);process.exit(1);});

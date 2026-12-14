@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="250" viewBox="0 0 720 250" role="img" aria-labelledby="title description">
+<title id="title">Three ways to place the same file</title><desc id="description">Original keeps the folder, Compact shortens the folder name and Flat places the image at the root.</desc>
+  <rect x="0" y="0" width="720" height="250" fill="#f5f0fc" rx="14"/>
+  <rect x="20" y="15" width="213" height="220" fill="#eee4fa" rx="15"/>
+  <text x="126" y="52" fill="#211931" font-size="25" font-family="Liberation Sans, Arial, sans-serif" font-weight="700" text-anchor="middle">Original</text>
+  <g transform="translate(44 69) scale(0.65)">
+  <path d="M5 24q0-9 10-9h29l13 11h49q8 0 8 8v55q0 7-8 7H14q-9 0-9-9Z" fill="#301d4b" opacity="0.16" transform="translate(4 5)"/>
+  <path d="M5 24q0-9 10-9h29l13 11h49q8 0 8 8v55q0 7-8 7H14q-9 0-9-9Z" fill="#7f53bb"/>
+  <path d="M17 49h91q8 0 7 8l-7 32q-2 7-10 7H15q-9 0-9-9l4-31q1-7 7-7Z" fill="#c7a8ef"/>
+  <path d="M18 55h86" fill="none" stroke="#fffaff" stroke-width="2" stroke-linecap="round"/>
+  </g>
+  <path d="M94 137v26h71" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
+  <g transform="translate(100 105) scale(0.61)">
+  <path d="M5 24q0-9 10-9h29l13 11h49q8 0 8 8v55q0 7-8 7H14q-9 0-9-9Z" fill="#301d4b" opacity="0.16" transform="translate(4 5)"/>
+  <path d="M5 24q0-9 10-9h29l13 11h49q8 0 8 8v55q0 7-8 7H14q-9 0-9-9Z" fill="#307b6b"/>
+  <path d="M17 49h91q8 0 7 8l-7 32q-2 7-10 7H15q-9 0-9-9l4-31q1-7 7-7Z" fill="#a0e2ce"/>
+  <path d="M18 55h86" fill="none" stroke="#fffaff" stroke-width="2" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(154 113) scale(0.75)">
+  <path d="M6 6h38l22 21v53q0 7-7 7H12q-7 0-7-7Z" fill="#2a1846" opacity="0.14" transform="translate(3 5)"/>
+  <path d="M6 6h38l22 21v53q0 7-7 7H12q-7 0-7-7Z" fill="#fffaff" stroke="#117866" stroke-width="2"/>
+  <path d="M44 6v16q0 5 5 5h17Z" fill="#117866" opacity="0.28"/>
+  <rect x="16" y="39" width="39" height="31" fill="#e8dbfa" rx="4"/>
+  <circle cx="44" cy="49" r="3.5" fill="#117866"/>
+  <path d="M18 67l11-12 8 8 6-7 10 11Z" fill="#117866"/>
+  </g>
+  <text x="126" y="216" fill="#211931" font-size="16" font-family="Liberation Mono, Consolas, monospace" font-weight="700" text-anchor="middle">assets/xz1q.png</text>
+  <rect x="253" y="15" width="213" height="220" fill="#e5f4f0" rx="15"/>
+  <text x="359" y="52" fill="#211931" font-size="25" font-family="Liberation Sans, Arial, sans-serif" font-weight="700" text-anchor="middle">Compact</text>
+  <g transform="translate(277 69) scale(0.65)">
+  <path d="M5 24q0-9 10-9h29l13 11h49q8 0 8 8v55q0 7-8 7H14q-9 0-9-9Z" fill="#301d4b" opacity="0.16" transform="translate(4 5)"/>
+  <path d="M5 24q0-9 10-9h29l13 11h49q8 0 8 8v55q0 7-8 7H14q-9 0-9-9Z" fill="#7f53bb"/>
+  <path d="M17 49h91q8 0 7 8l-7 32q-2 7-10 7H15q-9 0-9-9l4-31q1-7 7-7Z" fill="#c7a8ef"/>
+  <path d="M18 55h86" fill="none" stroke="#fffaff" stroke-width="2" stroke-linecap="round"/>
+  </g>
+  <path d="M327 137v26h71" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
+  <g transform="translate(333 105) scale(0.61)">
+  <path d="M5 24q0-9 10-9h29l13 11h49q8 0 8 8v55q0 7-8 7H14q-9 0-9-9Z" fill="#301d4b" opacity="0.16" transform="translate(4 5)"/>
+  <path d="M5 24q0-9 10-9h29l13 11h49q8 0 8 8v55q0 7-8 7H14q-9 0-9-9Z" fill="#307b6b"/>
+  <path d="M17 49h91q8 0 7 8l-7 32q-2 7-10 7H15q-9 0-9-9l4-31q1-7 7-7Z" fill="#a0e2ce"/>
+  <path d="M18 55h86" fill="none" stroke="#fffaff" stroke-width="2" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(387 113) scale(0.75)">
+  <path d="M6 6h38l22 21v53q0 7-7 7H12q-7 0-7-7Z" fill="#2a1846" opacity="0.14" transform="translate(3 5)"/>
+  <path d="M6 6h38l22 21v53q0 7-7 7H12q-7 0-7-7Z" fill="#fffaff" stroke="#117866" stroke-width="2"/>
+  <path d="M44 6v16q0 5 5 5h17Z" fill="#117866" opacity="0.28"/>
+  <rect x="16" y="39" width="39" height="31" fill="#e8dbfa" rx="4"/>
+  <circle cx="44" cy="49" r="3.5" fill="#117866"/>
+  <path d="M18 67l11-12 8 8 6-7 10 11Z" fill="#117866"/>
+  </g>
+  <text x="359" y="216" fill="#211931" font-size="16" font-family="Liberation Mono, Consolas, monospace" font-weight="700" text-anchor="middle">vv58/xz1q.png</text>
+  <rect x="486" y="15" width="213" height="220" fill="#eee4fa" rx="15"/>
+  <text x="592" y="52" fill="#211931" font-size="25" font-family="Liberation Sans, Arial, sans-serif" font-weight="700" text-anchor="middle">Flat</text>
+  <g transform="translate(510 69) scale(0.65)">
+  <path d="M5 24q0-9 10-9h29l13 11h49q8 0 8 8v55q0 7-8 7H14q-9 0-9-9Z" fill="#301d4b" opacity="0.16" transform="translate(4 5)"/>
+  <path d="M5 24q0-9 10-9h29l13 11h49q8 0 8 8v55q0 7-8 7H14q-9 0-9-9Z" fill="#7f53bb"/>
+  <path d="M17 49h91q8 0 7 8l-7 32q-2 7-10 7H15q-9 0-9-9l4-31q1-7 7-7Z" fill="#c7a8ef"/>
+  <path d="M18 55h86" fill="none" stroke="#fffaff" stroke-width="2" stroke-linecap="round"/>
+  </g>
+  <path d="M560 137v26h32" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
+  <g transform="translate(589 113) scale(0.75)">
+  <path d="M6 6h38l22 21v53q0 7-7 7H12q-7 0-7-7Z" fill="#2a1846" opacity="0.14" transform="translate(3 5)"/>
+  <path d="M6 6h38l22 21v53q0 7-7 7H12q-7 0-7-7Z" fill="#fffaff" stroke="#117866" stroke-width="2"/>
+  <path d="M44 6v16q0 5 5 5h17Z" fill="#117866" opacity="0.28"/>
+  <rect x="16" y="39" width="39" height="31" fill="#e8dbfa" rx="4"/>
+  <circle cx="44" cy="49" r="3.5" fill="#117866"/>
+  <path d="M18 67l11-12 8 8 6-7 10 11Z" fill="#117866"/>
+  </g>
+  <text x="592" y="216" fill="#211931" font-size="16" font-family="Liberation Mono, Consolas, monospace" font-weight="700" text-anchor="middle">xz1q.png</text>
+</svg>

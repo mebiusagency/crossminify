@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="255" viewBox="0 0 720 255" role="img" aria-labelledby="title description">
+<title id="title">Two files in the same folder</title><desc id="description">The source stylesheet stays intact. CrossMinify writes its shorter sibling next to it in the same folder.</desc>
+  <rect x="0" y="0" width="720" height="255" fill="#f5f0fc" rx="14"/>
+  <path d="M38 65q0-13 13-13h101l31 20h503q10 0 10 12v149H38Z" fill="#e6d8fa"/>
+  <path d="M31 99q0-10 12-10h641q10 0 10 13v131q0 10-13 10H42q-10 0-10-10Z" fill="#fffaff"/>
+  <text x="57" y="78" fill="#693eaa" font-size="19" font-family="Liberation Sans, Arial, sans-serif" font-weight="700" text-anchor="start">Same folder</text>
+  <g transform="translate(143 102) scale(1.18)">
+  <path d="M6 6h38l22 21v53q0 7-7 7H12q-7 0-7-7Z" fill="#2a1846" opacity="0.14" transform="translate(3 5)"/>
+  <path d="M6 6h38l22 21v53q0 7-7 7H12q-7 0-7-7Z" fill="#fffaff" stroke="#693eaa" stroke-width="2"/>
+  <path d="M44 6v16q0 5 5 5h17Z" fill="#693eaa" opacity="0.28"/>
+  <rect x="16" y="40" width="23" height="3" fill="#693eaa" rx="1.5"/>
+  <rect x="22" y="50" width="33" height="3" fill="#b8a1db" rx="1.5"/>
+  <rect x="16" y="60" width="25" height="3" fill="#693eaa" rx="1.5"/>
+  <rect x="22" y="70" width="28" height="3" fill="#b8a1db" rx="1.5"/>
+  </g>
+  <g transform="translate(472 112) scale(1.05)">
+  <path d="M6 6h38l22 21v53q0 7-7 7H12q-7 0-7-7Z" fill="#2a1846" opacity="0.14" transform="translate(3 5)"/>
+  <path d="M6 6h38l22 21v53q0 7-7 7H12q-7 0-7-7Z" fill="#fffaff" stroke="#117866" stroke-width="2"/>
+  <path d="M44 6v16q0 5 5 5h17Z" fill="#117866" opacity="0.28"/>
+  <rect x="16" y="43" width="40" height="4" fill="#117866" rx="2"/>
+  <rect x="16" y="52" width="33" height="4" fill="#117866" rx="2"/>
+  <rect x="16" y="65" width="20" height="3" fill="#d6c6ee" rx="1.5"/>
+  </g>
+  <path d="M291 151L416 151" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
+  <path d="M408.02 155.16L416 151L408.02 146.84" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
+  <text x="343" y="138" fill="#524463" font-size="16" font-family="Liberation Mono, Consolas, monospace" font-weight="400" text-anchor="middle">Minify file</text>
+  <text x="183" y="230" fill="#211931" font-size="22" font-family="Liberation Mono, Consolas, monospace" font-weight="700" text-anchor="middle">theme.css</text>
+  <text x="515" y="230" fill="#087460" font-size="22" font-family="Liberation Mono, Consolas, monospace" font-weight="700" text-anchor="middle">theme.min.css</text>
+</svg>

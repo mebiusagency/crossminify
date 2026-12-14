@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="282" viewBox="0 0 720 282" role="img" aria-labelledby="title description">
+<title id="title">Three files agree on the new name</title><desc id="description">An illustrated product card remains the same. HTML, CSS and JavaScript switch together from product-card to the verified shorter name.</desc>
+  <rect x="0" y="0" width="720" height="282" fill="#f5f0fc" rx="14"/>
+  <rect x="16" y="15" width="305" height="252" fill="#efe5fb" rx="18"/>
+  <rect x="399" y="15" width="305" height="252" fill="#e7f3ef" rx="18"/>
+  <path d="M336 145L384 145" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
+  <path d="M376.02 149.16L384 145L376.02 140.84" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
+  <g transform="translate(96 24) scale(1.06)">
+  <rect x="4" y="7" width="136" height="99" fill="#180d32" rx="9"/>
+  <rect x="0" y="0" width="136" height="99" fill="#fff" rx="9"/>
+  <rect x="8" y="24" width="67" height="65" fill="#e8ddfb" rx="7"/>
+  <circle cx="46" cy="55" r="22" fill="#d8c6f7"/>
+  <path d="M25 67l4-23 32 0 5 23q0 5-6 5H31q-6 0-6-5Z" fill="#8760c8"/>
+  <path d="M38 46v-6a7 7 0 1 1 14 0v6" fill="none" stroke="#8760c8" stroke-width="3"/>
+  <path d="M8 17h120" fill="none" stroke="#ded3f1" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="12" cy="9" r="2" fill="#b58cf2"/>
+  <circle cx="19" cy="9" r="2" fill="#bea9db"/>
+  <circle cx="26" cy="9" r="2" fill="#bea9db"/>
+  <rect x="84" y="36" width="36" height="5" fill="#6a479b" rx="2"/>
+  <rect x="84" y="48" width="28" height="3" fill="#b9a2d8" rx="1"/>
+  <rect x="84" y="56" width="32" height="3" fill="#b9a2d8" rx="1"/>
+  <rect x="84" y="69" width="37" height="11" fill="#cfb9f4" rx="4"/>
+  </g>
+  <path d="M169 130V149" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
+  <rect x="69" y="147" width="200" height="30" fill="#693eaa" rx="8"/>
+  <text x="169" y="168" fill="#fff" font-size="21" font-family="Liberation Mono, Consolas, monospace" font-weight="700" text-anchor="middle">product-card</text>
+  <path d="M169 177v14m-83 0h166m-166 0v10m83-10v10m83-10v10" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
+  <g transform="translate(69 200) scale(0.49)">
+  <path d="M6 6h38l22 21v53q0 7-7 7H12q-7 0-7-7Z" fill="#2a1846" opacity="0.14" transform="translate(3 5)"/>
+  <path d="M6 6h38l22 21v53q0 7-7 7H12q-7 0-7-7Z" fill="#fffaff" stroke="#693eaa" stroke-width="2"/>
+  <path d="M44 6v16q0 5 5 5h17Z" fill="#693eaa" opacity="0.28"/>
+  <rect x="16" y="43" width="40" height="4" fill="#693eaa" rx="2"/>
+  <rect x="16" y="52" width="33" height="4" fill="#693eaa" rx="2"/>
+  <rect x="16" y="65" width="20" height="3" fill="#d6c6ee" rx="1.5"/>
+  </g>
+  <text x="86" y="259" fill="#693eaa" font-size="16" font-family="Liberation Sans, Arial, sans-serif" font-weight="700" text-anchor="middle">HTML</text>
+  <g transform="translate(152 200) scale(0.49)">
+  <path d="M6 6h38l22 21v53q0 7-7 7H12q-7 0-7-7Z" fill="#2a1846" opacity="0.14" transform="translate(3 5)"/>
+  <path d="M6 6h38l22 21v53q0 7-7 7H12q-7 0-7-7Z" fill="#fffaff" stroke="#693eaa" stroke-width="2"/>
+  <path d="M44 6v16q0 5 5 5h17Z" fill="#693eaa" opacity="0.28"/>
+  <rect x="16" y="43" width="40" height="4" fill="#693eaa" rx="2"/>
+  <rect x="16" y="52" width="33" height="4" fill="#693eaa" rx="2"/>
+  <rect x="16" y="65" width="20" height="3" fill="#d6c6ee" rx="1.5"/>
+  </g>
+  <text x="169" y="259" fill="#693eaa" font-size="16" font-family="Liberation Sans, Arial, sans-serif" font-weight="700" text-anchor="middle">CSS</text>
+  <g transform="translate(235 200) scale(0.49)">
+  <path d="M6 6h38l22 21v53q0 7-7 7H12q-7 0-7-7Z" fill="#2a1846" opacity="0.14" transform="translate(3 5)"/>
+  <path d="M6 6h38l22 21v53q0 7-7 7H12q-7 0-7-7Z" fill="#fffaff" stroke="#693eaa" stroke-width="2"/>
+  <path d="M44 6v16q0 5 5 5h17Z" fill="#693eaa" opacity="0.28"/>
+  <rect x="16" y="43" width="40" height="4" fill="#693eaa" rx="2"/>
+  <rect x="16" y="52" width="33" height="4" fill="#693eaa" rx="2"/>
+  <rect x="16" y="65" width="20" height="3" fill="#d6c6ee" rx="1.5"/>
+  </g>
+  <text x="252" y="259" fill="#693eaa" font-size="16" font-family="Liberation Sans, Arial, sans-serif" font-weight="700" text-anchor="middle">JS</text>
+  <g transform="translate(478 24) scale(1.06)">
+  <rect x="4" y="7" width="136" height="99" fill="#180d32" rx="9"/>
+  <rect x="0" y="0" width="136" height="99" fill="#fff" rx="9"/>
+  <rect x="8" y="24" width="67" height="65" fill="#e8ddfb" rx="7"/>
+  <circle cx="46" cy="55" r="22" fill="#d8c6f7"/>
+  <path d="M25 67l4-23 32 0 5 23q0 5-6 5H31q-6 0-6-5Z" fill="#8760c8"/>
+  <path d="M38 46v-6a7 7 0 1 1 14 0v6" fill="none" stroke="#8760c8" stroke-width="3"/>
+  <path d="M8 17h120" fill="none" stroke="#ded3f1" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="12" cy="9" r="2" fill="#b58cf2"/>
+  <circle cx="19" cy="9" r="2" fill="#bea9db"/>
+  <circle cx="26" cy="9" r="2" fill="#bea9db"/>
+  <rect x="84" y="36" width="36" height="5" fill="#6a479b" rx="2"/>
+  <rect x="84" y="48" width="28" height="3" fill="#b9a2d8" rx="1"/>
+  <rect x="84" y="56" width="32" height="3" fill="#b9a2d8" rx="1"/>
+  <rect x="84" y="69" width="37" height="11" fill="#cfb9f4" rx="4"/>
+  </g>
+  <path d="M551 130V149" fill="none" stroke="#126f61" stroke-width="2" stroke-linecap="round"/>
+  <rect x="451" y="147" width="200" height="30" fill="#126f61" rx="8"/>
+  <text x="551" y="168" fill="#fff" font-size="21" font-family="Liberation Mono, Consolas, monospace" font-weight="700" text-anchor="middle">m0</text>
+  <path d="M551 177v14m-83 0h166m-166 0v10m83-10v10m83-10v10" fill="none" stroke="#126f61" stroke-width="2" stroke-linecap="round"/>
+  <g transform="translate(451 200) scale(0.49)">
+  <path d="M6 6h38l22 21v53q0 7-7 7H12q-7 0-7-7Z" fill="#2a1846" opacity="0.14" transform="translate(3 5)"/>
+  <path d="M6 6h38l22 21v53q0 7-7 7H12q-7 0-7-7Z" fill="#fffaff" stroke="#126f61" stroke-width="2"/>
+  <path d="M44 6v16q0 5 5 5h17Z" fill="#126f61" opacity="0.28"/>
+  <rect x="16" y="43" width="40" height="4" fill="#126f61" rx="2"/>
+  <rect x="16" y="52" width="33" height="4" fill="#126f61" rx="2"/>
+  <rect x="16" y="65" width="20" height="3" fill="#d6c6ee" rx="1.5"/>
+  </g>
+  <text x="468" y="259" fill="#126f61" font-size="16" font-family="Liberation Sans, Arial, sans-serif" font-weight="700" text-anchor="middle">HTML</text>
+  <g transform="translate(534 200) scale(0.49)">
+  <path d="M6 6h38l22 21v53q0 7-7 7H12q-7 0-7-7Z" fill="#2a1846" opacity="0.14" transform="translate(3 5)"/>
+  <path d="M6 6h38l22 21v53q0 7-7 7H12q-7 0-7-7Z" fill="#fffaff" stroke="#126f61" stroke-width="2"/>
+  <path d="M44 6v16q0 5 5 5h17Z" fill="#126f61" opacity="0.28"/>
+  <rect x="16" y="43" width="40" height="4" fill="#126f61" rx="2"/>
+  <rect x="16" y="52" width="33" height="4" fill="#126f61" rx="2"/>
+  <rect x="16" y="65" width="20" height="3" fill="#d6c6ee" rx="1.5"/>
+  </g>
+  <text x="551" y="259" fill="#126f61" font-size="16" font-family="Liberation Sans, Arial, sans-serif" font-weight="700" text-anchor="middle">CSS</text>
+  <g transform="translate(617 200) scale(0.49)">
+  <path d="M6 6h38l22 21v53q0 7-7 7H12q-7 0-7-7Z" fill="#2a1846" opacity="0.14" transform="translate(3 5)"/>
+  <path d="M6 6h38l22 21v53q0 7-7 7H12q-7 0-7-7Z" fill="#fffaff" stroke="#126f61" stroke-width="2"/>
+  <path d="M44 6v16q0 5 5 5h17Z" fill="#126f61" opacity="0.28"/>
+  <rect x="16" y="43" width="40" height="4" fill="#126f61" rx="2"/>
+  <rect x="16" y="52" width="33" height="4" fill="#126f61" rx="2"/>
+  <rect x="16" y="65" width="20" height="3" fill="#d6c6ee" rx="1.5"/>
+  </g>
+  <text x="634" y="259" fill="#126f61" font-size="16" font-family="Liberation Sans, Arial, sans-serif" font-weight="700" text-anchor="middle">JS</text>
+</svg>

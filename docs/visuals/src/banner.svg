@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="792" height="198" viewBox="0 0 792 198" role="img" aria-labelledby="title description">
+<title id="title">CrossMinify. Ship a lighter site.</title><desc id="description">Minify files and build sites in VS Code.</desc>
+  <defs><linearGradient id="hero" x2="1" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#181325"/><stop offset="1" stop-color="#342057"/></linearGradient></defs>
+  <rect x="0" y="0" width="792" height="198" fill="url(#hero)" rx="0"/>
+  <circle cx="678" cy="117" r="113" fill="#664398" opacity="0.23"/>
+  <circle cx="678" cy="117" r="88" fill="none" stroke="#c4a4fd" stroke-width="1" opacity="0.31"/>
+  <circle cx="678" cy="117" r="69" fill="none" stroke="#c4a4fd" stroke-width="1" opacity="0.21"/>
+  <circle cx="506" cy="64" r="3" fill="#b58cf2"/>
+  <circle cx="718" cy="34" r="3" fill="#b58cf2"/>
+  <circle cx="748" cy="102" r="3" fill="#b58cf2"/>
+  <circle cx="583" cy="154" r="2" fill="#b58cf2"/>
+  <circle cx="761" cy="156" r="2" fill="#b58cf2"/>
+  <rect x="39" y="40" width="89" height="89" fill="#34274b" rx="12"/>
+  <image x="43" y="44" width="81" height="81" href="data:image/png;base64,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"/>
+  <text x="152" y="82" fill="#fbf7ff" font-size="53" font-family="Liberation Sans, Arial, sans-serif" font-weight="700" text-anchor="start">CrossMinify</text>
+  <text x="154" y="123" fill="#d8bfff" font-size="30" font-family="Liberation Sans, Arial, sans-serif" font-weight="700" text-anchor="start">Ship a lighter site.</text>
+  <text x="155" y="155" fill="#e8def5" font-size="19" font-family="Liberation Sans, Arial, sans-serif" font-weight="400" text-anchor="start">Minify files and build sites in VS Code.</text>
+  <g transform="rotate(-8 569 86)">
+  <g transform="translate(511 42) scale(0.88)">
+  <rect x="4" y="7" width="136" height="99" fill="#180d32" rx="9"/>
+  <rect x="0" y="0" width="136" height="99" fill="#3d2961" rx="9"/>
+  <rect x="8" y="24" width="67" height="65" fill="#7356ac" rx="7"/>
+  <circle cx="46" cy="55" r="22" fill="#9a7ce3"/>
+  <path d="M25 67l4-23 32 0 5 23q0 5-6 5H31q-6 0-6-5Z" fill="#a5efd9"/>
+  <path d="M38 46v-6a7 7 0 1 1 14 0v6" fill="none" stroke="#a5efd9" stroke-width="3"/>
+  <path d="M8 17h120" fill="none" stroke="#8b71b7" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="12" cy="9" r="2" fill="#b58cf2"/>
+  <circle cx="19" cy="9" r="2" fill="#bea9db"/>
+  <circle cx="26" cy="9" r="2" fill="#bea9db"/>
+  <rect x="84" y="36" width="36" height="5" fill="#ddd0ff" rx="2"/>
+  <rect x="84" y="48" width="28" height="3" fill="#9681c3" rx="1"/>
+  <rect x="84" y="56" width="32" height="3" fill="#9681c3" rx="1"/>
+  <rect x="84" y="69" width="37" height="11" fill="#a5efd9" rx="4"/>
+  </g>
+  </g>
+  <path d="M628 68L660 78" fill="none" stroke="#a5efd9" stroke-width="2" stroke-linecap="round"/>
+  <path d="M651.14 79.59L660 78L653.62 71.65" fill="none" stroke="#a5efd9" stroke-width="2" stroke-linecap="round"/>
+  <g transform="rotate(10 693 109)">
+  <g transform="translate(635 85) scale(0.96)">
+  <path d="M5 24q0-9 10-9h29l13 11h49q8 0 8 8v55q0 7-8 7H14q-9 0-9-9Z" fill="#301d4b" opacity="0.16" transform="translate(4 5)"/>
+  <path d="M5 24q0-9 10-9h29l13 11h49q8 0 8 8v55q0 7-8 7H14q-9 0-9-9Z" fill="#68449a"/>
+  <path d="M17 49h91q8 0 7 8l-7 32q-2 7-10 7H15q-9 0-9-9l4-31q1-7 7-7Z" fill="#a27beb"/>
+  <path d="M18 55h86" fill="none" stroke="#fffaff" stroke-width="2" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(687 69) scale(0.62)">
+  <path d="M6 6h38l22 21v53q0 7-7 7H12q-7 0-7-7Z" fill="#2a1846" opacity="0.14" transform="translate(3 5)"/>
+  <path d="M6 6h38l22 21v53q0 7-7 7H12q-7 0-7-7Z" fill="#fffaff" stroke="#7871c7" stroke-width="2"/>
+  <path d="M44 6v16q0 5 5 5h17Z" fill="#7871c7" opacity="0.28"/>
+  <rect x="16" y="39" width="39" height="31" fill="#e8dbfa" rx="4"/>
+  <circle cx="44" cy="49" r="3.5" fill="#7871c7"/>
+  <path d="M18 67l11-12 8 8 6-7 10 11Z" fill="#7871c7"/>
+  </g>
+  <path d="M649 135h90l-5 24q-2 9-9 9h-72q-8 0-8-8Z" fill="#a27beb"/>
+  <path d="M652 140h76" fill="none" stroke="#ede4fc" stroke-width="2" stroke-linecap="round"/>
+  </g>
+  <path d="M463 174h56m-34 7h66m180-132h23m-17 8h29" fill="none" stroke="#a881e5" opacity="0.37"/>
+</svg>

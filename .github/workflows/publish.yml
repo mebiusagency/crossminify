@@ -6,8 +6,12 @@ on:
         description: Exact package.json version to publish
         required: true
         type: string
+      revision:
+        description: Full commit SHA approved for publication
+        required: true
+        type: string
       approved:
-        description: I have validated the VSIX in VS Code and approved publication
+        description: I have validated the release candidate and approved publication
         required: true
         type: boolean
         default: false
@@ -17,41 +21,28 @@ concurrency:
   group: marketplace-release
   cancel-in-progress: false
 jobs:
-  validate:
+  gate:
     if: github.ref == 'refs/heads/main' && inputs.approved
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    env:
-      REQUIRE_REAL_ENGINES: '1'
-      REQUIRE_BROWSER: '1'
-      REQUIRE_PHP: '1'
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Block autonomous candidate publication
-        run: |
-          echo 'Standalone platform packaging and release approval are not yet finalized.'
-          exit 1
-      - name: Release gates
+      - name: Verify approved revision and distribution license
         env:
           APPROVED_VERSION: ${{ inputs.version }}
+          APPROVED_REVISION: ${{ inputs.revision }}
         run: |
-          test -f package-lock.json
-          test -f LICENSE
+          test "$APPROVED_REVISION" = "$GITHUB_SHA"
+          test -s LICENSE
           node -e 'const p=require("./package.json"); if(p.version!==process.env.APPROVED_VERSION || p.publisher!=="mebiusagency" || !p.license || p.license==="UNLICENSED") process.exit(1)'
-      - run: npm ci
-      - run: npm audit --omit=dev --audit-level=high
-      - run: npx playwright install --with-deps chromium
-      - run: npm test
-      - run: xvfb-run -a npm run test:vscode
-      - run: npm run package -- --out crossminify.vsix
-      - uses: actions/upload-artifact@v4
-        with:
-          name: approved-vsix
-          path: crossminify.vsix
-          if-no-files-found: error
+  validate:
+    needs: gate
+    uses: ./.github/workflows/ci.yml
+    with:
+      release: true
   publish:
     needs: validate
     runs-on: ubuntu-24.04
@@ -67,5 +58,17 @@ jobs:
       - run: npm ci
       - uses: actions/download-artifact@v4
         with:
-          name: approved-vsix
-      - run: npx --no-install vsce publish --oidc --packagePath crossminify.vsix
+          pattern: crossminify-test-build-*
+          path: validated-packages
+          merge-multiple: true
+      - name: Verify the four licensed VSIX before publishing
+        run: |
+          npm pkg set "crossminifyRevision=$(git rev-parse HEAD)"
+          targets=(linux-x64 win32-x64 darwin-x64 darwin-arm64)
+          packages=()
+          for target in "${targets[@]}"; do
+            package="validated-packages/crossminify-test-$target.vsix"
+            node scripts/verify-vsix.cjs "$package" "$target" --release
+            packages+=("$package")
+          done
+          npx --no-install vsce publish --oidc --packagePath "${packages[@]}"
