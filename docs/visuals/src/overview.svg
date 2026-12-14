@@ -1,23 +1,104 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="720" height="284" viewBox="0 0 720 284" role="img" aria-labelledby="title description">
-<title id="title">Two build paths</title><desc id="description">Minify file writes a sibling. A project build analyzes relationships, can update names and paths, and exports a separate project and report.</desc>
-  <rect x="0" y="0" width="720" height="284" fill="#f5f0fc" rx="14"/>
-  <text x="182" y="38" fill="#211931" font-size="25" font-family="Liberation Sans, Arial, sans-serif" font-weight="700" text-anchor="middle">Single file</text>
-  <text x="540" y="38" fill="#211931" font-size="25" font-family="Liberation Sans, Arial, sans-serif" font-weight="700" text-anchor="middle">Project folder</text>
-  <path d="M182 53L182 150" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
-  <path d="M177.84 142.02L182 150L186.16 142.02" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
-  <path d="M540 53L540 73" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
-  <path d="M535.84 65.02L540 73L544.16 65.02" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
-  <text x="540" y="97" fill="#211931" font-size="23" font-family="Liberation Sans, Arial, sans-serif" font-weight="700" text-anchor="middle">Analyze dependencies</text>
-  <text x="540" y="124" fill="#524463" font-size="18" font-family="Liberation Sans, Arial, sans-serif" font-weight="400" text-anchor="middle">Rewrite identifiers · optional paths</text>
-  <path d="M540 132L540 150" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
-  <path d="M535.84 142.02L540 150L544.16 142.02" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
-  <rect x="66" y="154" width="588" height="40" fill="#e8dbfa" rx="6"/>
-  <text x="360" y="181" fill="#693eaa" font-size="24" font-family="Liberation Sans, Arial, sans-serif" font-weight="700" text-anchor="middle">Minify supported content</text>
-  <path d="M182 194L182 222" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
-  <path d="M177.84 214.02L182 222L186.16 214.02" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
-  <path d="M540 194L540 222" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
-  <path d="M535.84 214.02L540 222L544.16 214.02" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
-  <text x="182" y="251" fill="#211931" font-size="23" font-family="Liberation Sans, Arial, sans-serif" font-weight="700" text-anchor="middle">Sibling .min file</text>
-  <text x="540" y="246" fill="#211931" font-size="23" font-family="Liberation Sans, Arial, sans-serif" font-weight="700" text-anchor="middle">Deployable folder</text>
-  <text x="540" y="270" fill="#524463" font-size="18" font-family="Liberation Sans, Arial, sans-serif" font-weight="400" text-anchor="middle">+ private report</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="255" viewBox="0 0 720 255" role="img" aria-labelledby="title description">
+<title id="title">A file or a whole site</title><desc id="description">One file gains a minified sibling. A project folder gains an adjacent deployable folder and a private report.</desc>
+  <rect x="0" y="0" width="720" height="255" fill="#f5f0fc" rx="14"/>
+  <rect x="16" y="15" width="334" height="224" fill="#eee3fc" rx="16"/>
+  <rect x="370" y="15" width="334" height="224" fill="#e5f4f0" rx="16"/>
+  <text x="183" y="52" fill="#211931" font-size="25" font-family="Liberation Sans, Arial, sans-serif" font-weight="700" text-anchor="middle">One file</text>
+  <text x="537" y="52" fill="#211931" font-size="25" font-family="Liberation Sans, Arial, sans-serif" font-weight="700" text-anchor="middle">Whole site</text>
+  <g transform="translate(67 74) scale(1.06)">
+  <path d="M6 6h38l22 21v53q0 7-7 7H12q-7 0-7-7Z" fill="#2a1846" opacity="0.14" transform="translate(3 5)"/>
+  <path d="M6 6h38l22 21v53q0 7-7 7H12q-7 0-7-7Z" fill="#fffaff" stroke="#693eaa" stroke-width="2"/>
+  <path d="M44 6v16q0 5 5 5h17Z" fill="#693eaa" opacity="0.28"/>
+  <rect x="16" y="40" width="23" height="3" fill="#693eaa" rx="1.5"/>
+  <rect x="22" y="50" width="33" height="3" fill="#b8a1db" rx="1.5"/>
+  <rect x="16" y="60" width="25" height="3" fill="#693eaa" rx="1.5"/>
+  <rect x="22" y="70" width="28" height="3" fill="#b8a1db" rx="1.5"/>
+  </g>
+  <path d="M153 126L202 126" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
+  <path d="M194.02 130.16L202 126L194.02 121.84" fill="none" stroke="#693eaa" stroke-width="2" stroke-linecap="round"/>
+  <g transform="translate(211 76) scale(0.93)">
+  <path d="M6 6h38l22 21v53q0 7-7 7H12q-7 0-7-7Z" fill="#2a1846" opacity="0.14" transform="translate(3 5)"/>
+  <path d="M6 6h38l22 21v53q0 7-7 7H12q-7 0-7-7Z" fill="#fffaff" stroke="#693eaa" stroke-width="2"/>
+  <path d="M44 6v16q0 5 5 5h17Z" fill="#693eaa" opacity="0.28"/>
+  <rect x="16" y="40" width="23" height="3" fill="#693eaa" rx="1.5"/>
+  <rect x="22" y="50" width="33" height="3" fill="#b8a1db" rx="1.5"/>
+  <rect x="16" y="60" width="25" height="3" fill="#693eaa" rx="1.5"/>
+  <rect x="22" y="70" width="28" height="3" fill="#b8a1db" rx="1.5"/>
+  </g>
+  <g transform="translate(253 104) scale(0.72)">
+  <path d="M6 6h38l22 21v53q0 7-7 7H12q-7 0-7-7Z" fill="#2a1846" opacity="0.14" transform="translate(3 5)"/>
+  <path d="M6 6h38l22 21v53q0 7-7 7H12q-7 0-7-7Z" fill="#fffaff" stroke="#117866" stroke-width="2"/>
+  <path d="M44 6v16q0 5 5 5h17Z" fill="#117866" opacity="0.28"/>
+  <rect x="16" y="43" width="40" height="4" fill="#117866" rx="2"/>
+  <rect x="16" y="52" width="33" height="4" fill="#117866" rx="2"/>
+  <rect x="16" y="65" width="20" height="3" fill="#d6c6ee" rx="1.5"/>
+  </g>
+  <rect x="248" y="175" width="66" height="26" fill="#0f6c60" rx="7"/>
+  <text x="281" y="194" fill="#fff" font-size="18" font-family="Liberation Mono, Consolas, monospace" font-weight="700" text-anchor="middle">.min</text>
+  <text x="181" y="222" fill="#524463" font-size="19" font-family="Liberation Sans, Arial, sans-serif" font-weight="400" text-anchor="middle">In the same folder</text>
+  <g transform="translate(386 81) scale(0.79)">
+  <path d="M5 24q0-9 10-9h29l13 11h49q8 0 8 8v55q0 7-8 7H14q-9 0-9-9Z" fill="#301d4b" opacity="0.16" transform="translate(4 5)"/>
+  <path d="M5 24q0-9 10-9h29l13 11h49q8 0 8 8v55q0 7-8 7H14q-9 0-9-9Z" fill="#7451b2"/>
+  <g transform="rotate(-10 41 35)">
+  <g transform="translate(21 0) scale(0.61)">
+  <path d="M6 6h38l22 21v53q0 7-7 7H12q-7 0-7-7Z" fill="#2a1846" opacity="0.14" transform="translate(3 5)"/>
+  <path d="M6 6h38l22 21v53q0 7-7 7H12q-7 0-7-7Z" fill="#fffaff" stroke="#7451b2" stroke-width="2"/>
+  <path d="M44 6v16q0 5 5 5h17Z" fill="#7451b2" opacity="0.28"/>
+  <rect x="16" y="40" width="23" height="3" fill="#7451b2" rx="1.5"/>
+  <rect x="22" y="50" width="33" height="3" fill="#b8a1db" rx="1.5"/>
+  <rect x="16" y="60" width="25" height="3" fill="#7451b2" rx="1.5"/>
+  <rect x="22" y="70" width="28" height="3" fill="#b8a1db" rx="1.5"/>
+  </g>
+  </g>
+  <g transform="rotate(10 75 37)">
+  <g transform="translate(62 9) scale(0.52)">
+  <path d="M6 6h38l22 21v53q0 7-7 7H12q-7 0-7-7Z" fill="#2a1846" opacity="0.14" transform="translate(3 5)"/>
+  <path d="M6 6h38l22 21v53q0 7-7 7H12q-7 0-7-7Z" fill="#fffaff" stroke="#7451b2" stroke-width="2"/>
+  <path d="M44 6v16q0 5 5 5h17Z" fill="#7451b2" opacity="0.28"/>
+  <rect x="16" y="39" width="39" height="31" fill="#e8dbfa" rx="4"/>
+  <circle cx="44" cy="49" r="3.5" fill="#7451b2"/>
+  <path d="M18 67l11-12 8 8 6-7 10 11Z" fill="#7451b2"/>
+  </g>
+  </g>
+  <path d="M17 49h91q8 0 7 8l-7 32q-2 7-10 7H15q-9 0-9-9l4-31q1-7 7-7Z" fill="#b58cf2"/>
+  <path d="M18 55h86" fill="none" stroke="#fffaff" stroke-width="2" stroke-linecap="round"/>
+  </g>
+  <path d="M489 129L532 129" fill="none" stroke="#236c63" stroke-width="2" stroke-linecap="round"/>
+  <path d="M524.02 133.16L532 129L524.02 124.84" fill="none" stroke="#236c63" stroke-width="2" stroke-linecap="round"/>
+  <g transform="translate(534 82) scale(0.91)">
+  <path d="M5 24q0-9 10-9h29l13 11h49q8 0 8 8v55q0 7-8 7H14q-9 0-9-9Z" fill="#301d4b" opacity="0.16" transform="translate(4 5)"/>
+  <path d="M5 24q0-9 10-9h29l13 11h49q8 0 8 8v55q0 7-8 7H14q-9 0-9-9Z" fill="#367a6e"/>
+  <g transform="rotate(-10 41 35)">
+  <g transform="translate(21 0) scale(0.61)">
+  <path d="M6 6h38l22 21v53q0 7-7 7H12q-7 0-7-7Z" fill="#2a1846" opacity="0.14" transform="translate(3 5)"/>
+  <path d="M6 6h38l22 21v53q0 7-7 7H12q-7 0-7-7Z" fill="#fffaff" stroke="#367a6e" stroke-width="2"/>
+  <path d="M44 6v16q0 5 5 5h17Z" fill="#367a6e" opacity="0.28"/>
+  <rect x="16" y="40" width="23" height="3" fill="#367a6e" rx="1.5"/>
+  <rect x="22" y="50" width="33" height="3" fill="#b8a1db" rx="1.5"/>
+  <rect x="16" y="60" width="25" height="3" fill="#367a6e" rx="1.5"/>
+  <rect x="22" y="70" width="28" height="3" fill="#b8a1db" rx="1.5"/>
+  </g>
+  </g>
+  <g transform="rotate(10 75 37)">
+  <g transform="translate(62 9) scale(0.52)">
+  <path d="M6 6h38l22 21v53q0 7-7 7H12q-7 0-7-7Z" fill="#2a1846" opacity="0.14" transform="translate(3 5)"/>
+  <path d="M6 6h38l22 21v53q0 7-7 7H12q-7 0-7-7Z" fill="#fffaff" stroke="#367a6e" stroke-width="2"/>
+  <path d="M44 6v16q0 5 5 5h17Z" fill="#367a6e" opacity="0.28"/>
+  <rect x="16" y="39" width="39" height="31" fill="#e8dbfa" rx="4"/>
+  <circle cx="44" cy="49" r="3.5" fill="#367a6e"/>
+  <path d="M18 67l11-12 8 8 6-7 10 11Z" fill="#367a6e"/>
+  </g>
+  </g>
+  <path d="M17 49h91q8 0 7 8l-7 32q-2 7-10 7H15q-9 0-9-9l4-31q1-7 7-7Z" fill="#9adeca"/>
+  <path d="M18 55h86" fill="none" stroke="#fffaff" stroke-width="2" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(651 119) scale(0.55)">
+  <path d="M6 6h38l22 21v53q0 7-7 7H12q-7 0-7-7Z" fill="#2a1846" opacity="0.14" transform="translate(3 5)"/>
+  <path d="M6 6h38l22 21v53q0 7-7 7H12q-7 0-7-7Z" fill="#fffaff" stroke="#815735" stroke-width="2"/>
+  <path d="M44 6v16q0 5 5 5h17Z" fill="#815735" opacity="0.28"/>
+  <path d="M26 50v-5a9 9 0 0 1 18 0v5" fill="none" stroke="#815735" stroke-width="4"/>
+  <rect x="21" y="48" width="28" height="21" fill="#815735" rx="4"/>
+  <circle cx="35" cy="57" r="2.7" fill="#fffaff"/>
+  </g>
+  <text x="547" y="222" fill="#524463" font-size="19" font-family="Liberation Sans, Arial, sans-serif" font-weight="400" text-anchor="middle">Next to the source folder</text>
 </svg>

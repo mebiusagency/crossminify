@@ -276,13 +276,7 @@ async function main(vsix){
       if(!readmeFrame)await delay(250);
     }
     assert(readmeFrame,'The installed VSIX must show its README in the native extension Details tab');
-    const logo=readmeFrame.getByRole('img',{name:'CrossMinify logo',exact:true});
-    await logo.scrollIntoViewIfNeeded({timeout:15000});
-    const logoSource=await logo.getAttribute('src');
-    assert.match(logoSource,/\/icon\.png$/,'The README must use the original extension icon');
-    await logo.evaluate(img=>img.decode());
-    await capture('readme-introduction');
-    const names=['overview','minify-file','fidelity','dependency-graph','directory-restructuring','build-report'];
+    const names=['banner','overview','minify-file','fidelity','dependency-graph','directory-restructuring','build-report'];
     const figures=readmeFrame.locator('img[src*="/media/readme/"]');
     await figures.nth(names.length-1).waitFor({state:'attached',timeout:15000});
     assert.equal(await figures.count(),names.length,'The installed README must contain each section illustration');
@@ -290,15 +284,15 @@ async function main(vsix){
       const figure=figures.nth(index);
       await figure.scrollIntoViewIfNeeded({timeout:15000});
       assert((await figure.getAttribute('src')).endsWith('/'+name+'.png'),name+' must appear in section order');
-      const loaded=await figure.evaluate(async img=>{
+      const loaded=await figure.evaluate(async (img,expectedWidth)=>{
         await img.decode();
         const bounds=img.getBoundingClientRect();
-        return img.naturalWidth===1440&&bounds.width>0&&bounds.right<=innerWidth+1;
-      });
+        return img.naturalWidth===expectedWidth&&bounds.width>0&&bounds.right<=innerWidth+1;
+      },name==='banner'?1584:1440);
       assert(loaded,'A packaged README figure failed to load or fit: '+name);
       await capture('readme-'+name);
     }
-    console.log('Verified the original logo and all six integrated README illustrations in the native extension Details tab.');
+    console.log('Verified the banner and six integrated README illustrations in the native extension Details tab.');
     await sendRequest('minify-file');
     await window.locator('.tab').filter({hasText:'individual.js'}).first().waitFor({timeout:15000});
     const palette=window.locator('.quick-input-widget');

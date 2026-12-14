@@ -7,11 +7,11 @@ const { chromium } = require('playwright');
 const { marked } = require('marked');
 
 const root = path.resolve(__dirname, '../..');
-const names = ['overview', 'minify-file', 'fidelity', 'dependency-graph', 'directory-restructuring', 'build-report'];
+const names = ['banner', 'overview', 'minify-file', 'fidelity', 'dependency-graph', 'directory-restructuring', 'build-report'];
 const imageDir = path.join(root, 'media', 'readme');
 
 async function figures(browser) {
-  const page = await browser.newPage({ viewport: { width: 720, height: 300 }, deviceScaleFactor: 2 });
+  const page = await browser.newPage({ viewport: { width: 792, height: 300 }, deviceScaleFactor: 2 });
   await fs.mkdir(imageDir, { recursive: true });
   for (const name of names) {
     const source = await fs.readFile(path.join(__dirname, 'src', name + '.svg'), 'utf8');
@@ -41,14 +41,16 @@ async function figures(browser) {
 
 async function readme(browser, output) {
   const source = await fs.readFile(path.join(root, 'README.md'), 'utf8');
-  assert.match(source, /<img src="icon\.png" alt="CrossMinify logo" width="72" height="72">/);
+  assert.match(source, /^# !\[[^\]]+]\(media\/readme\/banner\.png\)/);
   for (const [, target] of source.matchAll(/(?<!!)\[[^\]\n]+\]\(([^)\n]+)\)/g)) {
     if (!/^(?:https:\/\/|#)/.test(target)) await fs.access(path.resolve(root, target));
   }
   const links = [...source.matchAll(/!\[([^\]]+)\]\((media\/readme\/[^)]+\.png)\)/g)];
   assert.deepEqual(links.map(([, , src]) => path.basename(src, '.png')), names);
-  const icon = await fs.readFile(path.join(root, 'icon.png'));
-  const images = new Map([['/icon.png', icon]]);
+  const logo = (await fs.readFile(path.join(root, 'icon.png'))).toString('base64');
+  const banner = await fs.readFile(path.join(__dirname, 'src', 'banner.svg'), 'utf8');
+  assert(banner.includes('href="data:image/png;base64,' + logo + '"'), 'The banner must use the exact extension icon');
+  const images = new Map();
   for (const [, , src] of links) images.set('/' + src, await fs.readFile(path.join(root, src)));
   if (output) await fs.mkdir(output, { recursive: true });
 
@@ -75,11 +77,12 @@ async function readme(browser, output) {
         count: imgs.length, overflow: document.documentElement.scrollWidth > innerWidth,
         invalid: imgs.filter(img => {
           const box = img.getBoundingClientRect();
-          return !img.alt || !img.naturalWidth || box.left < bounds.left || box.right > bounds.right || box.height <= 0;
+          const expectedWidth = img.src.endsWith('/banner.png') ? 1584 : 1440;
+          return !img.alt || img.naturalWidth !== expectedWidth || box.left < bounds.left || box.right > bounds.right || box.height <= 0;
         }).map(img => img.getAttribute('src'))
       };
     });
-    assert.deepEqual(results, { count: names.length + 1, overflow: false, invalid: [] }, theme + ' ' + width);
+    assert.deepEqual(results, { count: names.length, overflow: false, invalid: [] }, theme + ' ' + width);
     if (output) {
       await page.screenshot({ fullPage: true, path: path.join(output, 'readme-' + theme + '-' + width + '.png') });
     }

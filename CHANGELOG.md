@@ -24,6 +24,7 @@
 
 - Restore the functional symbols in the five-line build summary.
 - Place compact, engine-verified diagrams alongside the relevant README sections.
+- Illustrate file and folder workflows and add a reusable CrossMinify banner.
 
 ### Engine and validation
 
