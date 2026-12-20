@@ -277,7 +277,7 @@ async function main(vsix){
     assert(readmeFrame,'The installed VSIX must show its README in the native extension Details tab');
     const figureNames=[
       'overview','minification','cross-file-obfuscation','shared-json-keys','cross-script-mangling',
-      'file-renaming','stable-filenames','directory-restructuring','local-binding-mangling','development-code-removal',
+      'file-renaming','directory-restructuring','local-binding-mangling','development-code-removal',
       'high-fidelity','exclusions','build-report'
     ];
     const figures=readmeFrame.locator('img[src*="/media/readme/v1/"]');

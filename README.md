@@ -18,7 +18,6 @@ CrossMinify builds production exports of static and PHP websites in VS Code. It 
   - [Minification](#minification)
   - [Cross-file obfuscation](#cross-file-obfuscation)
   - [File renaming](#file-renaming)
-    - [Stable filenames](#stable-filenames)
   - [Directory restructuring](#directory-restructuring)
   - [JavaScript optimization](#javascript-optimization)
   - [High fidelity](#high-fidelity)
@@ -109,18 +108,13 @@ CrossMinify can shorten a private variable shared by compatible scripts. It upda
 <img src="media/readme/v1/cross-script-mangling.png" width="800" alt="The shared variable privateTotal becomes a in both state.js and view.js">
 
 <a name="file-renaming-and-layout"></a>
+<a name="stable-filenames"></a>
 
 ### File renaming
 
-Turn on **File renaming** to shorten eligible filenames and update recognized references. Here, `assets/banner.png` becomes `assets/xz1q.png` in the file tree and in HTML, CSS and JavaScript.
+**File renaming** derives a short signature from the **path from the project root**, including the folder, filename and extension. In this **Original** layout build, the image and its recognized HTML, CSS and JavaScript references all use the new filename.
 
-<img src="media/readme/v1/file-renaming.png" width="800" alt="The banner file and its HTML src, CSS url and JavaScript fetch reference use the new filename xz1q.png">
-
-#### Stable filenames
-
-CrossMinify hashes the **path from the project root**, including the folder, filename and extension. It encodes the SHA-256 result as a short signature, usually four characters. With the **Original** layout, `assets/banner.png` becomes `assets/xz1q.png`.
-
-<img src="media/readme/v1/stable-filenames.png" width="800" alt="The project-relative path assets/banner.png is hashed into the short signature xz1q, producing assets/xz1q.png. Replacing the image contents keeps the same path and signature.">
+<img src="media/readme/v1/file-renaming.png" width="800" alt="CrossMinify derives xz1q from the path assets/banner.png. The export uses assets/xz1q.png for the file and its HTML, CSS and JavaScript references. Editing the image keeps the name when the source path and naming conditions stay the same.">
 
 Replacing the image keeps the name when its source path and naming conditions stay the same. A move, a rename or a change in competing paths can affect the result. See [stable names and collisions](#stable-names-and-collisions).
 
