@@ -101,9 +101,11 @@ Turn on **File renaming** to shorten eligible filenames and update recognized re
 
 #### Stable filenames
 
-CrossMinify derives the short name from the file's **path relative to the project root**. When you replace the contents of `assets/banner.png`, the next build still exports `assets/xz1q.png` under the same settings and path constraints. A move, a rename or a change in competing paths can affect the result. See [stable names and collisions](#stable-names-and-collisions).
+CrossMinify hashes the **path from the project root**, including the folder, filename and extension. It encodes the SHA-256 result as a short signature, usually four characters. With the **Original** layout, `assets/banner.png` becomes `assets/xz1q.png`.
 
-<img src="media/readme/v1/stable-filenames.png" width="800" alt="Two builds use different versions of assets/banner.png. Both export the image at assets/xz1q.png because the source path stays the same.">
+<img src="media/readme/v1/stable-filenames.png" width="800" alt="The project-relative path assets/banner.png is hashed into the short signature xz1q, producing assets/xz1q.png. Replacing the image contents keeps the same path and signature.">
+
+Replacing the image keeps the name when its source path and naming conditions stay the same. A move, a rename or a change in competing paths can affect the result. See [stable names and collisions](#stable-names-and-collisions).
 
 ### Directory restructuring
 
