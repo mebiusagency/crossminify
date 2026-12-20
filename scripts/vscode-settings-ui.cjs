@@ -279,14 +279,10 @@ async function main(vsix){
     const figures=readmeFrame.locator('img[src*="/media/readme/"]');
     await figures.nth(6).waitFor({state:'attached',timeout:15000});
     assert.equal(await figures.count(),7,'The installed README must contain each of the seven figures');
-    const galleries=readmeFrame.locator('details').filter({has:figures});
-    assert.equal(await galleries.count(),4,'The visual examples must be grouped in four expandable galleries');
-    for(const gallery of await galleries.all()){
-      assert.equal(await gallery.evaluate(details=>details.open),false,'The gallery should start collapsed');
-      await gallery.locator('summary').click({timeout:15000});
-      assert.equal(await gallery.evaluate(details=>details.open),true,'The gallery should open from its summary');
-    }
+    const hiddenFigures=readmeFrame.locator('details img[src*="/media/readme/"]');
+    assert.equal(await hiddenFigures.count(),0,'The README must show all seven figures inline');
     for(const figure of await figures.all()){
+      assert(await figure.isVisible(),'Each figure must be visible without expanding a section');
       await figure.scrollIntoViewIfNeeded({timeout:15000});
       const loaded=await figure.evaluate(async img=>{
         await img.decode();

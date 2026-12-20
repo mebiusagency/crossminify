@@ -34,7 +34,7 @@ Review each export at 840 and roughly 400 CSS pixels when changing typography or
 
 GitHub resolves the PNG paths relative to the README on the displayed revision. The CI package command rewrites the Markdown image URLs to HTTPS URLs on the packaged commit. VS Code Details and Marketplace use that packaged Markdown. The seven PNGs, SVGs and generation scripts stay in the repository. The installed README retains its text when remote images are unavailable.
 
-The native VS Code check opens the extension's Details tab from the installed VSIX checks that the image galleries start collapsed and open from their summaries, then waits for each of the seven images to decode. CI records individual native captures on Windows (light) and Linux (dark). Marketplace rendering can be checked live after an approved publication.
+The native VS Code check opens the extension's Details tab from the installed VSIX, checks that all seven figures appear inline without opening a disclosure, then waits for each image to decode. CI records individual native captures on Windows (light) and Linux (dark). Marketplace rendering can be checked live after an approved publication.
 
 - [GitHub README and relative image paths](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-readmes#relative-links-and-image-paths-in-markdown-files)
 - [VS Code Marketplace image rules](https://code.visualstudio.com/api/working-with-extensions/publishing-extension)
