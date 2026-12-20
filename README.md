@@ -4,11 +4,28 @@
 
 ![CrossMinify, cross-file obfuscation and project-wide minification for VS Code](media/readme/v1/overview.png)
 
-CrossMinify creates a separate production build of a local static or simple PHP website. It minifies six formats, shortens private identifiers, and updates recognized references when files move or change names.
+CrossMinify builds production exports of static and PHP websites in VS Code. It minifies HTML, PHP, CSS, JavaScript, JSON and SVG, and updates recognized references across the project when identifiers or file paths change. See [Scope and compatibility](#scope-and-compatibility) for supported PHP patterns.
 
-**VS Code extension** `mebiusagency.crossminify` · [MEBIUS Agency](https://mebius.cc)
+**By [MEBIUS Agency](https://mebius.cc)**  
+**VS Code extension ID** `mebiusagency.crossminify`
 
-[Getting started](#-getting-started) · [Features](#-features) · [Guides](#-how-to-guides) · [Settings](#-settings-reference) · [Technical reference](#-transformation-reference) · [Build report](#-build-report-and-troubleshooting)
+## 📖 Table of contents
+
+- [Getting started](#-getting-started)
+- [Features](#-features)
+  - [Minification](#minification), [cross-file obfuscation](#cross-file-obfuscation) and [JavaScript optimization](#javascript-optimization)
+  - [File renaming](#file-renaming) and [directory restructuring](#directory-restructuring)
+  - [High fidelity](#high-fidelity), [exclusion examples](#exclusion-examples) and [build output](#build-output)
+- [How-to guides](#-how-to-guides)
+  - [Remove development code](#development-code-removal) and [try a cross-file example](#cross-file-example)
+  - [Rename and move files](#file-and-directory-guides) and [set exclusions](#exclusions)
+- [Settings reference](#-settings-reference)
+  - [Optimization profiles](#optimization-profiles), [format and language options](#minification-and-language-options) and [identifier and file options](#identifier-and-file-options)
+  - [Exclusion settings](#exclusion-settings), [advanced engine options](#advanced-engine-options) and [existing settings keys](#existing-settings-keys)
+- [Transformation reference](#-transformation-reference)
+  - [Automatic project analysis](#automatic-project-analysis), [project layout](#project-layout), [advanced contracts](#advanced-contracts) and [scope and compatibility](#scope-and-compatibility)
+- [Build report and troubleshooting](#-build-report-and-troubleshooting)
+- [Support](#support) and [license](#license)
 
 ---
 
@@ -49,31 +66,29 @@ For example, `theme.css` produces `theme.min.css` beside it. The notification sh
 
 ## ✨ Features
 
-[Minification](#minification) · [Cross-file obfuscation](#cross-file-obfuscation) · [File renaming](#file-renaming) · [Directory restructuring](#directory-restructuring) · [JavaScript](#javascript-optimization) · [High fidelity](#high-fidelity) · [Exclusions](#controls-and-the-private-report)
-
 ### Minification
 
 CrossMinify compacts HTML, PHP, CSS, JavaScript, JSON and SVG. The CSS merge below uses Advanced CSS optimization in a project build. The SVG path example uses a project build with [SVG minification](#format-switches) enabled.
 
-![Before and after minification for HTML, PHP, CSS, JavaScript, JSON and SVG](media/readme/v1/minification.png)
+<img src="media/readme/v1/minification.png" width="800" alt="Before and after minification for HTML, PHP, CSS, JavaScript, JSON and SVG">
 
 ### Cross-file obfuscation
 
 A project build gives eligible private identifiers shorter names and updates their recognized uses. In this example, `product-card` becomes `m0` in HTML, CSS and JavaScript. The [copyable example](#cross-file-example) also shows the same class in a PHP template.
 
-![The product-card class becomes m0 in HTML, CSS and JavaScript](media/readme/v1/cross-file-obfuscation.png)
+<img src="media/readme/v1/cross-file-obfuscation.png" width="800" alt="The product-card class becomes m0 in HTML, CSS and JavaScript">
 
 #### Shared JSON keys
 
 When a supported PHP loader and a JavaScript consumer read the same local dictionary, CrossMinify can shorten a key across all three files. Here, both readers get the same value through the new key. See [dictionary keys](#dictionary-keys) for supported patterns.
 
-![The key welcomeTitle becomes m0 in JSON, PHP and JavaScript while its value stays Welcome](media/readme/v1/shared-json-keys.png)
+<img src="media/readme/v1/shared-json-keys.png" width="800" alt="The key welcomeTitle becomes m0 in JSON, PHP and JavaScript while its value stays Welcome">
 
 #### Shared JavaScript variables
 
 CrossMinify can shorten a private variable shared by compatible scripts. It updates the declaration and its recognized uses together. See [JavaScript names and properties](#javascript-names-and-properties).
 
-![The shared variable privateTotal becomes a in both state.js and view.js](media/readme/v1/cross-script-mangling.png)
+<img src="media/readme/v1/cross-script-mangling.png" width="800" alt="The shared variable privateTotal becomes a in both state.js and view.js">
 
 <a name="file-renaming-and-layout"></a>
 
@@ -81,13 +96,13 @@ CrossMinify can shorten a private variable shared by compatible scripts. It upda
 
 Turn on **File renaming** to shorten eligible filenames and update recognized references. Here, `assets/banner.png` becomes `assets/xz1q.png` in the file tree and in HTML, CSS and JavaScript.
 
-![The banner file and its HTML src, CSS url and JavaScript fetch reference use the new filename xz1q.png](media/readme/v1/file-renaming.png)
+<img src="media/readme/v1/file-renaming.png" width="800" alt="The banner file and its HTML src, CSS url and JavaScript fetch reference use the new filename xz1q.png">
 
 ### Directory restructuring
 
 Choose **Original**, **Compact** or **Flat** to control where eligible resources land. This example moves `hero.png` while **Keep paths** protects `brand/logo.png` in every layout.
 
-![Original uses images/hero.png, Compact uses xymt/hero.png, and Flat puts hero.png at the root. brand/logo.png stays protected.](media/readme/v1/directory-restructuring.png)
+<img src="media/readme/v1/directory-restructuring.png" width="800" alt="Original uses images/hero.png, Compact uses xymt/hero.png, and Flat puts hero.png at the root. brand/logo.png stays protected.">
 
 See [file and directory guides](#file-and-directory-guides) for the settings and source.
 
@@ -97,7 +112,7 @@ See [file and directory guides](#file-and-directory-guides) for the settings and
 
 **JavaScript › Rename local variables** shortens eligible parameters and local variables. In this project build, the local helper also receives a shorter name. The output is formatted in the figure for readability.
 
-![The project build shortens local names inside window.render, including the helper function, parameters and labels variable](media/readme/v1/local-binding-mangling.png)
+<img src="media/readme/v1/local-binding-mangling.png" width="800" alt="The project build shortens local names inside window.render, including the helper function, parameters and labels variable">
 
 <details>
 <summary>Copy the JavaScript example</summary>
@@ -125,7 +140,7 @@ window.render=(n,r)=>{function e(n){return"$"+n.toFixed(2)}const o=n.map(e);retu
 
 **Development Code Removal** lets the minifier remove branches disabled by configured constants. In this example, `window.PRODUCTION = true` disables the debug branch and `startShop()` still runs. See [how to configure the constants](#development-code-removal).
 
-![The production build removes the console.log debug branch and keeps startShop](media/readme/v1/development-code-removal.png)
+<img src="media/readme/v1/development-code-removal.png" width="800" alt="The production build removes the console.log debug branch and keeps startShop">
 
 <a name="fidelity-and-the-private-report"></a>
 
@@ -133,7 +148,7 @@ window.render=(n,r)=>{function e(n){return"$"+n.toFixed(2)}const o=n.map(e);retu
 
 Supported transformations preserve exact CSS values, JSON numbers and SVG geometry. A binary copy keeps the original bytes. See [fidelity and source integrity](#fidelity-and-source-integrity) for the checks and limits.
 
-![Matching RGBA values, exact JSON integers, SVG outlines with different path syntax, and identical sample bytes from a copied image](media/readme/v1/high-fidelity.png)
+<img src="media/readme/v1/high-fidelity.png" width="800" alt="Matching RGBA values, exact JSON integers, SVG outlines with different path syntax, and identical sample bytes from a copied image">
 
 <a name="transparency--control"></a>
 
@@ -143,13 +158,13 @@ Supported transformations preserve exact CSS values, JSON numbers and SVG geomet
 
 **Skip minification** targets files by path or pattern. **Keep identifiers** targets exact names across the project. **Omit** leaves matching files out of the export. The [exclusion guide](#exclusions) also covers **Preserve files** and **Keep paths**.
 
-![extras.css is exported with its formatting, the class cta keeps its name in minified styles.css, and draft.txt is omitted](media/readme/v1/exclusions.png)
+<img src="media/readme/v1/exclusions.png" width="800" alt="extras.css is exported with its formatting, the class cta keeps its name in minified styles.css, and draft.txt is omitted">
 
 #### Build output
 
 The source folder, deployable folder and private JSON report sit beside each other. Use the [build report guide](#build-report) to read the mappings, warnings and size figures.
 
-![A source folder named site, a timestamped deployable folder, and a sibling JSON report](media/readme/v1/build-report.png)
+<img src="media/readme/v1/build-report.png" width="800" alt="A source folder named site, a timestamped deployable folder, and a sibling JSON report">
 
 ---
 
@@ -314,14 +329,6 @@ Start with a deployment-only folder and review the export for confidential files
 Run **CrossMinify: Open settings**, or search VS Code Settings for `@ext:mebiusagency.crossminify`. Use workspace settings for one project and folder settings for a specific folder in a multi-root workspace.
 
 In `settings.json`, add the `crossminify.` prefix to any abbreviated key below. For example, `minification.SVG` becomes `crossminify.minification.SVG`.
-
-| If you are configuring… | Reference |
-| --- | --- |
-| Overall optimization | [Profiles](#optimization-profiles) |
-| A language or file format | [Formats](#format-switches) · [HTML](#html-options) · [CSS](#css-optimization) · [JavaScript](#javascript-options) |
-| Identifier mangling or output paths | [Obfuscation](#obfuscation-settings) · [Files and folders](#files-and-folders) · [Renaming by file type](#renaming-by-file-type) |
-| What to preserve, skip or omit | [Exclusion settings](#exclusion-settings) |
-| Custom options or an older workspace | [Engine options](#advanced-engine-options) · [Advanced contracts](#advanced-contracts) · [Legacy keys](#existing-settings-keys) |
 
 <a name="settings"></a>
 
@@ -690,8 +697,6 @@ File stems and eligible Compact folders use a SHA-256 signature of the original 
 
 Use `crossminify.options` to declare an audited project relationship that CrossMinify cannot infer. Boolean options default to `false` and lists default to `[]`. Check the paths and consumers when declaring relationships manually.
 
-[Names and selectors](#names-and-selectors) · [Dictionaries](#dictionary-contracts) · [Templates and runtime URLs](#templates-and-runtime-urls) · [Files and engine options](#files-and-engine-options)
-
 #### Names and selectors
 
 | Contract | Effect |
@@ -766,7 +771,7 @@ Use the keys, source files and dedicated bindings together when declaring a priv
 
 | Requirement | Supported |
 | --- | --- |
-| Sites | Local UTF-8 static sites and simple PHP templates. |
+| Sites | Local UTF-8 static sites and PHP projects with supported templates and references. |
 | VS Code | Desktop version 1.101.0 or later. |
 | OS | Windows x64, Linux x64 and macOS on Intel or Apple Silicon. |
 | Workspace | Trusted local folders. |
@@ -777,7 +782,7 @@ Use the keys, source files and dedicated bindings together when declaring a priv
 
 #### Supported projects
 
-CrossMinify targets local UTF-8 static sites and simple PHP templates. Use a deployment-only folder and review the exported files and exclusions. Unknown formats can be copied without conversion.
+CrossMinify analyzes local UTF-8 static sites and PHP projects. PHP support depends on the [template patterns](#php-templates-and-partials) and references that static analysis can resolve. Use a deployment-only folder and review the exported files and exclusions. Unknown formats can be copied without conversion.
 
 - **Static analysis limits.** Dynamic code, external libraries, templates, reflection, service workers, generated selectors and server routing can have effects that static analysis cannot prove.
 - **Deployment.** Regenerate local Subresource Integrity hashes separately after minification. Source map directives are outside the supported scope of production output.

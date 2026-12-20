@@ -266,11 +266,10 @@ async function main(vsix){
     console.log(`The installed VS Code Settings editor on ${process.platform} displays and extends the default compile constants.`);
     await sendRequest('readme');
     await window.locator('.extension-editor').filter({hasText:'CrossMinify'}).waitFor({timeout:15000});
-    const readmeIntro='CrossMinify creates a separate production build of a local static or simple PHP website.';
     let readmeFrame;
     for(let i=0;i<80&&!readmeFrame;i++){
       const frames=window.frames();
-      const matches=await Promise.all(frames.map(frame=>frame.getByText(readmeIntro,{exact:false})
+      const matches=await Promise.all(frames.map(frame=>frame.locator('img[src*="/media/readme/v1/overview.png"]')
         .first().isVisible().catch(()=>false)));
       readmeFrame=frames[matches.indexOf(true)];
       if(!readmeFrame)await delay(250);
