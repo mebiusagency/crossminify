@@ -4,10 +4,12 @@
 
 ![CrossMinify, cross-file obfuscation and project-wide minification for VS Code](media/readme/v1/overview.png)
 
-CrossMinify builds production exports of static and PHP websites in VS Code. It minifies HTML, PHP, CSS, JavaScript, JSON and SVG, and updates recognized references across the project when identifiers or file paths change. See [Scope and compatibility](#scope-and-compatibility) for supported PHP patterns.
+CrossMinify builds production exports of static and PHP websites in VS Code. It minifies HTML, PHP, CSS, JavaScript, JSON and SVG, and updates recognized references across the project when identifiers or file paths change.
 
 **By [MEBIUS Agency](https://mebius.cc)**  
 **VS Code extension ID:** `mebiusagency.crossminify`
+
+All features are free. **[💜 Support CrossMinify](https://buy.stripe.com/4gMdR80IO0CtbX5eQtfrW02)**
 
 ## 📖 Table of contents
 
@@ -882,7 +884,7 @@ Report issues or ask for help through [GitHub Issues](https://github.com/mebiusa
 
 Remove private names and paths before sharing reports.
 
-All features are free. [Support CrossMinify](https://buy.stripe.com/4gMdR80IO0CtbX5eQtfrW02) to contribute to development. CrossMinify runs locally, requires no account and sends no telemetry. Sponsorship is handled externally.
+CrossMinify runs locally, requires no account and sends no telemetry.
 
 <a name="license"></a>
 
