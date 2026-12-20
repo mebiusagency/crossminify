@@ -55,91 +55,74 @@ function chart(height, title, description) {
   return { rect, line, label, arrow, polygon, pathShape, circle, code, small, strong, center, svg };
 }
 
-function overview() {
-  const c = chart(520, 'Two ways to build', 'The standalone command writes a sibling .min file. A project build analyzes dependencies, transforms the project and writes a private report beside the deployable folder.');
-  const columns = [
-    { x: 32, title: 'Minify file', source: 'One source file', result: 'Sibling .min file', example: 'theme.min.css' },
-    { x: 428, title: 'Project build', source: 'Source project', result: 'Production project + report', example: 'Report beside the build folder' },
+function overview(data) {
+  const c = chart(348, 'CrossMinify', 'Cross-file obfuscation and project-wide minification for VS Code. One class name changes in HTML, CSS and JavaScript.');
+  c.strong(32, 113, 'Cross-file obfuscation & project-wide minification', { size: 28 });
+  c.small(32, 143, 'For VS Code');
+  c.line(32, 169, 808, 169);
+  c.strong(32, 211, 'One identifier, three files', { size: 23 });
+  c.code(32, 268, 'product-card', { color: muted, size: 23 });
+  c.arrow(207, 259, 247, 259);
+  c.code(264, 268, data.mapped, { color: accent, size: 28 });
+  c.line(336, 201, 336, 315);
+  const uses = [
+    ['HTML', 'class="' + data.mapped + '"'],
+    ['CSS', '.' + data.mapped + '{color:red}'],
+    ['JS', 'querySelector(".' + data.mapped + '")'],
   ];
-  for (const lane of columns) {
-    c.rect(lane.x, 100, 380, 389);
-    c.strong(lane.x + 20, 133, lane.title);
-    c.small(lane.x + 20, 165, lane.source);
-    c.arrow(lane.x + 20, 390, lane.x + 20, 412);
-    c.strong(lane.x + 20, 443, lane.result, { color: accent });
-    c.small(lane.x + 20, 472, lane.example);
-  }
-  c.arrow(52, 177, 52, 233);
-  c.arrow(448, 176, 448, 190);
-  c.rect(448, 194, 340, 32, ground, accent, 6);
-  c.small(463, 216, 'Analyze project dependencies', { color: text, bold: true });
-  c.arrow(448, 226, 448, 233);
-  c.rect(52, 238, 736, 72, ground, neutral);
-  c.small(70, 265, 'Shared transformations, controlled by Settings', { bold: true, color: text });
-  c.small(70, 292, 'Minification  /  Local JS mangling  /  Development code removal');
-  c.line(52, 310, 52, 390, accent, 2);
-  c.arrow(448, 311, 448, 323);
-  c.rect(448, 328, 340, 55, ground, accent);
-  c.small(463, 352, 'Cross-file obfuscation, file renaming', { color: text });
-  c.small(463, 374, 'and layout with reference updates');
+  uses.forEach(([label, use], i) => {
+    const y = 221 + i * 44;
+    c.small(366, y, label, { bold: true });
+    c.code(451, y, use, { size: 21, color: accent });
+    if (i < uses.length - 1) c.line(366, y + 15, 808, y + 15);
+  });
   return c.svg();
 }
 
 function minification(data) {
-  const c = chart(746, 'Minification', 'Six supported formats. Examples distinguish whitespace, CSS rule merging, local JavaScript names, compile-time code removal and SVG geometry compaction.');
+  const c = chart(625, 'Minification', 'Before and after examples across six formats. The SVG row shows exact path compaction in project mode.');
+  const pair = key => [data.single[key].before, data.single[key].after];
   const rows = [
-    ['HTML', 'Text spacing kept in Minify file', '<p title = "Ready">A  B</p>', data.single['index.html'].after],
-    ['PHP', 'String bytes and tokens kept', data.single['entry.php'].before, data.single['entry.php'].after],
-    ['CSS', 'Rule merging in project mode', '.card{display:block}.card{color:red}', data.mergedCss],
-    ['JavaScript', 'Local binding shortened', 'function(numberOfItems)', data.single['local.js'].after.match(/function\([a-z]\)/)[0]],
-    ['JSON', 'Whitespace only', data.single['data.json'].before, data.single['data.json'].after],
-    ['SVG', 'Project mode with SVG enabled', data.drawing, data.compactDrawing],
+    ['HTML', ...pair('index.html')],
+    ['PHP', ...pair('entry.php')],
+    ['CSS', ...pair('theme.css')],
+    ['JavaScript', ...pair('app.js')],
+    ['JSON', ...pair('text.json')],
+    ['SVG (project)', data.drawing, data.compactDrawing],
   ];
-  rows.forEach(([format, effect, before, after], index) => {
-    const y = 97 + index * 91;
-    c.rect(32, y, 776, 81);
-    c.strong(49, y + 26, format, { size: 20 });
-    c.small(194, y + 26, effect);
-    c.code(49, y + 50, before, { color: muted, size: 19 });
-    c.arrow(53, y + 64, 77, y + 64);
-    c.code(89, y + 71, after, { color: accent, size: 19 });
+  c.small(32, 111, 'SOURCE', { bold: true });
+  c.small(444, 111, 'MINIFIED', { bold: true });
+  rows.forEach(([format, before, after], index) => {
+    const y = 138 + index * 75;
+    c.small(32, y + 10, format, { bold: true });
+    c.code(32, y + 44, before, { color: muted, size: 18 });
+    c.arrow(392, y + 37, 425, y + 37);
+    c.code(444, y + 44, after, { color: accent, size: 19 });
+    if (index < rows.length - 1) c.line(32, y + 59, 808, y + 59);
   });
-  c.rect(32, 643, 776, 75, ground, neutral);
-  c.strong(49, 669, 'Development code removal', { size: 20 });
-  c.code(49, 698, data.single['dev.js'].before, { size: 17, color: muted });
-  c.arrow(577, 692, 602, 692);
-  c.code(614, 698, data.single['dev.js'].after, { size: 18, color: accent });
   return c.svg();
 }
 
 function obfuscation(data) {
-  const c = chart(470, 'Cross-file obfuscation', 'A single class mapping rewrites HTML markup, a CSS selector and a JavaScript DOM selector. Public anchors and unresolved selectors can preserve names.');
-  c.rect(32, 120, 776, 232);
-  c.small(53, 147, 'File', { bold: true });
-  c.small(183, 147, 'Source uses', { bold: true });
-  c.small(529, 147, 'Exported uses', { bold: true });
+  const c = chart(388, 'Cross-file obfuscation', 'The same private class name changes in HTML, CSS and a JavaScript DOM selector.');
+  c.code(32, 121, 'product-card', { color: muted, size: 26 });
+  c.arrow(238, 112, 279, 112);
+  c.code(302, 121, data.mapped, { color: accent, size: 28 });
+  c.small(165, 175, 'SOURCE', { bold: true });
+  c.small(532, 175, 'EXPORTED', { bold: true });
   const uses = [
-    ['HTML', ['class="product-card"'], ['class="' + data.mapped + '"']],
-    ['CSS', ['.product-card{color:red}'], ['.' + data.mapped + '{color:red}']],
-    ['JavaScript', ['document.querySelector(', '  ".product-card")'], ['document.querySelector(', '  ".' + data.mapped + '")']],
+    ['HTML', 'class="product-card"', 'class="' + data.mapped + '"'],
+    ['CSS', '.product-card{color:red}', '.' + data.mapped + '{color:red}'],
+    ['JS', 'querySelector(".product-card")', 'querySelector(".' + data.mapped + '")'],
   ];
-  c.line(488, 178, 488, 319, accent, 2);
   uses.forEach(([format, before, after], i) => {
-    const y = 184 + 62 * i;
-    if (i) c.line(52, y - 28, 784, y - 28);
-    c.strong(53, y, format, { size: 20 });
-    before.forEach((value, j) => c.code(183, y + j * 24, value, { size: 19, color: muted }));
-    after.forEach((value, j) => c.code(529, y + j * 24, value, { size: 19, color: accent }));
-    c.circle(488, y - 6, 4.5, ground, accent);
-    c.arrow(495, y - 6, 513, y - 6);
+    const y = 222 + 61 * i;
+    c.strong(32, y, format, { size: 20 });
+    c.code(165, y, before, { size: 17, color: muted });
+    c.arrow(491, y - 6, 513, y - 6);
+    c.code(532, y, after, { size: 18, color: accent });
+    if (i < uses.length - 1) c.line(32, y + 24, 808, y + 24);
   });
-  c.rect(32, 372, 380, 70, ground, kept);
-  c.rect(428, 372, 380, 70, ground, kept);
-  c.strong(49, 398, 'Public name kept', { size: 20, color: kept });
-  c.small(49, 426, 'A link still points to #contact');
-  c.strong(445, 398, 'Unresolved use', { size: 20, color: kept });
-  c.small(445, 426, 'A runtime selector can block renaming');
-  c.code(420, 108, 'product-card  →  ' + data.mapped, { align: 'middle', color: accent, size: 21 });
   return c.svg();
 }
 
@@ -185,20 +168,21 @@ function restructuring(data) {
     c.code(x + 16, 195, 'build/', { size: 19 });
     c.line(x + 22, 202, x + 22, 290, neutral);
     const first = directory === '.' ? dest : directory + '/';
-    c.line(x + 22, 224, x + 37, 224, accent);
-    c.code(x + 45, 230, first, { size: 19, color: accent });
+    const placement = name === 'Original' ? neutral : accent;
+    c.line(x + 22, 224, x + 37, 224, placement);
+    c.code(x + 45, 230, first, { size: 19, color: name === 'Original' ? text : accent });
     if (directory !== '.') {
-      c.line(x + 48, 235, x + 48, 252, accent);
-      c.line(x + 48, 252, x + 64, 252, accent);
-      c.code(x + 73, 258, path.posix.basename(dest), { size: 19, color: accent });
+      c.line(x + 48, 235, x + 48, 252, neutral);
+      c.line(x + 48, 252, x + 64, 252, neutral);
+      c.code(x + 73, 258, path.posix.basename(dest), { size: 19 });
     }
-    c.line(x + 22, 276, x + 37, 276, kept);
-    c.code(x + 45, 282, 'public/', { size: 19, color: kept });
-    c.line(x + 48, 289, x + 48, 305, kept);
-    c.line(x + 48, 305, x + 64, 305, kept);
-    c.code(x + 73, 311, 'badge.png', { size: 19, color: kept });
+    c.line(x + 22, 276, x + 37, 276, neutral);
+    c.code(x + 45, 282, 'public/', { size: 19, color: muted });
+    c.line(x + 48, 289, x + 48, 305, neutral);
+    c.line(x + 48, 305, x + 64, 305, neutral);
+    c.code(x + 73, 311, 'badge.png', { size: 19, color: muted });
   });
-  c.small(32, 371, 'Same file stem in every layout. Keep paths protects public/badge.png.', { color: kept });
+  c.small(32, 371, 'Keep paths protects public/badge.png in all three layouts.');
   return c.svg();
 }
 
@@ -249,8 +233,8 @@ function fidelity(data) {
 
 function control(data) {
   const c = chart(614, 'Transparency & control', 'Four exclusion controls and a private report excerpt from the synthetic Compact build, including separate web-text and total size figures.');
-  c.strong(32, 112, data.settingCount + ' native VS Code settings');
-  c.small(32, 142, 'Safe, Balanced and Advanced profiles with per-feature options');
+  c.strong(32, 112, 'Exclusions in VS Code Settings');
+
   const exclusions = [
     ['Preserve files', 'Keep bytes and path'],
     ['Skip minification', 'Skip the minifier'],
@@ -274,25 +258,23 @@ function control(data) {
   c.small(49, 403, 'Whole project', { bold: true });
   c.code(207, 404, size(r.summary), { size: 19 });
   c.small(49, 435, 'Mappings', { bold: true });
-  c.code(207, 436, 'product-card → ' + data.mapped + '   |   banner.png → ' + data.layouts.compact, { size: 18, color: accent });
-  c.small(49, 467, 'Path changed', { bold: true });
-  c.small(207, 467, r.changedPaths + ' file (' + r.renamedFiles + ' renamed and ' + r.movedFiles + ' moved)');
-  c.small(49, 497, 'Rule outcomes', { bold: true });
-  c.code(207, 497, 'robots.txt preserved  |  draft.txt omitted', { size: 18, color: kept });
-  c.small(49, 523, 'Reason kept', { bold: true });
-  c.code(207, 523, '#contact', { size: 18, color: kept });
-  c.small(311, 523, 'Public anchor');
+  c.code(207, 436, 'product-card → ' + data.mapped, { size: 18, color: accent });
+  c.code(207, 459, data.bannerPath + ' → ' + data.layouts.compact, { size: 18, color: accent });
+  c.small(49, 487, 'Path changed', { bold: true });
+  c.small(207, 487, r.changedPaths + ' file (' + r.renamedFiles + ' renamed and ' + r.movedFiles + ' moved)');
+  c.small(49, 519, 'Rule outcomes', { bold: true });
+  c.code(207, 519, 'robots.txt preserved  |  draft.txt omitted', { size: 18, color: kept });
   c.strong(32, 568, 'Deploy', { size: 19 });
-  c.code(117, 568, 'site-crossminify/', { color: accent, size: 19 });
+  c.code(117, 568, 'site-crossminify-2026-12-20T10-30-00-000Z/', { color: accent, size: 19 });
   c.strong(32, 593, 'Keep private', { size: 19 });
-  c.code(161, 593, 'site-crossminify.report.json', { color: kept, size: 19 });
+  c.code(161, 593, 'site-crossminify-2026-12-20T10-30-00-000Z.report.json', { color: kept, size: 19 });
   return c.svg();
 }
 
 async function main() {
   const input = process.argv[2] ? JSON.parse(await fs.readFile(process.argv[2], 'utf8')) : await examples();
   const figures = {
-    overview: overview(),
+    overview: overview(input),
     minification: minification(input),
     'cross-file-obfuscation': obfuscation(input),
     'file-renaming': renaming(input),

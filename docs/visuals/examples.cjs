@@ -74,9 +74,10 @@ async function examples() {
       'theme.css': '.card { color: red; }',
       'app.js': 'window.showNotice ( "Ready" ) ;',
       'data.json': '{ "count" : ' + preciseNumber + ', "text" : "A  B" }',
+      'text.json': '{ "text" : "A  B" }',
       'shape.svg': '<svg xmlns="http://www.w3.org/2000/svg"><path d="' + drawing + '"/></svg>',
-      'local.js': 'window.render = function(numberOfItems){ return showItems(numberOfItems); };',
-      'dev.js': 'if (!window.PRODUCTION) { debug(); } startShop();',
+      'local.js': 'window.render = function (numberOfItems) {\n  return showItems(numberOfItems);\n};',
+      'dev.js': 'if (!window.PRODUCTION) {\n  debug();\n}\nstartShop();',
       'fidelity.css': 'p { color: ' + color + '; }',
       'merge.css': '.card { display: block; } .card { color: red; }',
     };
@@ -93,6 +94,7 @@ async function examples() {
     assert.equal(single['theme.css'].after, '.card{color:red}');
     assert.match(single['app.js'].after, /^window\.showNotice\("Ready"\);?$/);
     assert.equal(single['data.json'].after, '{"count":' + preciseNumber + ',"text":"A  B"}');
+    assert.equal(single['text.json'].after, '{"text":"A  B"}');
     assert(single['shape.svg'].after.includes(drawing));
     assert.match(single['local.js'].after, /function\(([a-z])\)\{return showItems\(\1\)\}/);
     assert.equal(single['dev.js'].after, 'startShop();');

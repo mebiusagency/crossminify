@@ -5,8 +5,7 @@
   <path d="M68 29H52V34H63V55H52V60H68Z" fill="#B58CF2" stroke="none" stroke-width="1"/>
   <text x="86" y="54" fill="#ECE5F5" font-size="30" font-family="Segoe UI" font-weight="700" text-anchor="start">Transparency &amp; control</text>
   <line x1="32" y1="75" x2="808" y2="75" stroke="#423552" stroke-width="1.5"/>
-  <text x="32" y="112" fill="#ECE5F5" font-size="23" font-family="Segoe UI" font-weight="700" text-anchor="start">41 native VS Code settings</text>
-  <text x="32" y="142" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="400" text-anchor="start">Safe, Balanced and Advanced profiles with per-feature options</text>
+  <text x="32" y="112" fill="#ECE5F5" font-size="23" font-family="Segoe UI" font-weight="700" text-anchor="start">Exclusions in VS Code Settings</text>
   <rect x="32" y="159" width="380" height="51" fill="#211931" stroke="none" rx="10"/>
   <text x="45" y="190" fill="#E8C388" font-size="19" font-family="Segoe UI" font-weight="700" text-anchor="start">Preserve files</text>
   <text x="210" y="190" fill="#C3B7D1" font-size="18" font-family="Segoe UI" font-weight="400" text-anchor="start">Keep bytes and path</text>
@@ -28,16 +27,14 @@
   <text x="49" y="403" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="700" text-anchor="start">Whole project</text>
   <text x="207" y="404" fill="#ECE5F5" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">542 → 501 B  (7.6% less)</text>
   <text x="49" y="435" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="700" text-anchor="start">Mappings</text>
-  <text x="207" y="436" fill="#B58CF2" font-size="18" font-family="Consolas" font-weight="400" text-anchor="start">product-card → m0   |   banner.png → vv58/xz1q.png</text>
-  <text x="49" y="467" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="700" text-anchor="start">Path changed</text>
-  <text x="207" y="467" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="400" text-anchor="start">1 file (1 renamed and 1 moved)</text>
-  <text x="49" y="497" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="700" text-anchor="start">Rule outcomes</text>
-  <text x="207" y="497" fill="#E8C388" font-size="18" font-family="Consolas" font-weight="400" text-anchor="start">robots.txt preserved  |  draft.txt omitted</text>
-  <text x="49" y="523" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="700" text-anchor="start">Reason kept</text>
-  <text x="207" y="523" fill="#E8C388" font-size="18" font-family="Consolas" font-weight="400" text-anchor="start">#contact</text>
-  <text x="311" y="523" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="400" text-anchor="start">Public anchor</text>
+  <text x="207" y="436" fill="#B58CF2" font-size="18" font-family="Consolas" font-weight="400" text-anchor="start">product-card → m0</text>
+  <text x="207" y="459" fill="#B58CF2" font-size="18" font-family="Consolas" font-weight="400" text-anchor="start">assets/banner.png → vv58/xz1q.png</text>
+  <text x="49" y="487" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="700" text-anchor="start">Path changed</text>
+  <text x="207" y="487" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="400" text-anchor="start">1 file (1 renamed and 1 moved)</text>
+  <text x="49" y="519" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="700" text-anchor="start">Rule outcomes</text>
+  <text x="207" y="519" fill="#E8C388" font-size="18" font-family="Consolas" font-weight="400" text-anchor="start">robots.txt preserved  |  draft.txt omitted</text>
   <text x="32" y="568" fill="#ECE5F5" font-size="19" font-family="Segoe UI" font-weight="700" text-anchor="start">Deploy</text>
-  <text x="117" y="568" fill="#B58CF2" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">site-crossminify/</text>
+  <text x="117" y="568" fill="#B58CF2" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">site-crossminify-2026-12-20T10-30-00-000Z/</text>
   <text x="32" y="593" fill="#ECE5F5" font-size="19" font-family="Segoe UI" font-weight="700" text-anchor="start">Keep private</text>
-  <text x="161" y="593" fill="#E8C388" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">site-crossminify.report.json</text>
+  <text x="161" y="593" fill="#E8C388" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">site-crossminify-2026-12-20T10-30-00-000Z.report.json</text>
 </svg>
