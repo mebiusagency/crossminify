@@ -9,7 +9,7 @@ CrossMinify builds production exports of static and PHP websites in VS Code. It 
 **By [MEBIUS Agency](https://mebius.cc)**  
 **VS Code extension ID:** `mebiusagency.crossminify`
 
-All features are free. **[💜 Support CrossMinify](https://buy.stripe.com/4gMdR80IO0CtbX5eQtfrW02)**
+**[💜 Support CrossMinify](https://buy.stripe.com/4gMdR80IO0CtbX5eQtfrW02)**
 
 ## 📖 Table of contents
 
