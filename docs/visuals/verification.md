@@ -2,20 +2,13 @@
 
 The public entry point is the root README. This file records how to reproduce and verify its examples and figures.
 
-## Reproduce the examples and figures
+## Verify the examples and assets
 
-Run the following from the repository root with the dependencies installed. The fixture uses a temporary folder, generated source files and a small PNG. It checks both engine entry points and verifies that the sources still contain their original bytes after export.
+Run `node docs/visuals/examples.cjs` from the repository root with the dependencies installed. The fixture uses a temporary folder, generated source files and a small PNG. It checks both engine entry points and verifies that the sources still contain their original bytes after export.
 
-```sh
-node docs/visuals/examples.cjs
-node docs/visuals/render.cjs
-npx playwright install chromium
-node docs/visuals/export-png.cjs
-```
+The twelve approved 1,300-pixel-wide PNGs used by the README are in `media/readme/v1/`. Review them at desktop and mobile widths when changing the README.
 
-The renderer regenerates the seven editable SVGs in this directory's src folder. Install Chromium with Playwright, then export the PNGs at 2× scale to media/readme. The PNG exporter checks text against the canvas margins. It uses Inter and Liberation Mono when available, with Segoe UI and Consolas as fallbacks. Set `CROSSMINIFY_DOC_CHROMIUM` to use an installed Chromium binary.
-
-Review each export at 840 and roughly 400 CSS pixels when changing typography or layout.
+The earlier SVG renderer and PNG exporters remain available for the samples in `media/readme/`. Those scripts generate the seven editable SVGs in `src/` and write outside the approved `v1/` subfolder. Set `CROSSMINIFY_DOC_CHROMIUM` to use an installed Chromium binary for the earlier exporter.
 
 ## Verified fixture outputs
 
@@ -32,9 +25,9 @@ Review each export at 840 and roughly 400 CSS pixels when changing typography or
 
 ## Publication surfaces
 
-GitHub resolves the PNG paths relative to the README on the displayed revision. The CI package command rewrites the Markdown image URLs to HTTPS URLs on the packaged commit. VS Code Details and Marketplace use that packaged Markdown. The seven PNGs, SVGs and generation scripts stay in the repository. The installed README retains its text when remote images are unavailable.
+GitHub resolves the PNG paths relative to the README on the displayed revision. The CI package command rewrites the Markdown image URLs to HTTPS URLs on the packaged commit. VS Code Details and Marketplace use that packaged Markdown. The image assets and generation scripts stay in the repository. The installed README retains its text when remote images are unavailable.
 
-The native VS Code check opens the extension's Details tab from the installed VSIX, checks that all seven figures appear inline without opening a disclosure, then waits for each image to decode. CI records individual native captures on Windows (light) and Linux (dark). Marketplace rendering can be checked live after an approved publication.
+The native VS Code check opens the installed extension's Details tab, checks the twelve approved figures in order and waits for each to decode. The sections that contain these figures are visible without opening a disclosure. CI records individual native captures on Windows (light) and Linux (dark). Marketplace rendering can be checked live after an approved publication.
 
 - [GitHub README and relative image paths](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-readmes#relative-links-and-image-paths-in-markdown-files)
 - [VS Code Marketplace image rules](https://code.visualstudio.com/api/working-with-extensions/publishing-extension)

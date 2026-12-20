@@ -276,26 +276,29 @@ async function main(vsix){
       if(!readmeFrame)await delay(250);
     }
     assert(readmeFrame,'The installed VSIX must show its README in the native extension Details tab');
-    const figures=readmeFrame.locator('img[src*="/media/readme/"]');
-    await figures.nth(6).waitFor({state:'attached',timeout:15000});
-    assert.equal(await figures.count(),7,'The installed README must contain each of the seven figures');
-    const hiddenFigures=readmeFrame.locator('details img[src*="/media/readme/"]');
-    assert.equal(await hiddenFigures.count(),0,'The README must show all seven figures inline');
-    for(const figure of await figures.all()){
+    const figureNames=[
+      'overview','minification','cross-file-obfuscation','shared-json-keys','cross-script-mangling',
+      'file-renaming','directory-restructuring','local-binding-mangling','development-code-removal',
+      'high-fidelity','exclusions','build-report'
+    ];
+    const figures=readmeFrame.locator('img[src*="/media/readme/v1/"]');
+    await figures.nth(figureNames.length-1).waitFor({state:'attached',timeout:15000});
+    assert.equal(await figures.count(),figureNames.length,'The installed README must contain all approved figures');
+    const hiddenFigures=readmeFrame.locator('details img[src*="/media/readme/v1/"]');
+    assert.equal(await hiddenFigures.count(),0,'The README must show the figures inline');
+    for(const [index,name] of figureNames.entries()){
+      const figure=figures.nth(index);
+      assert((await figure.getAttribute('src')).endsWith('/'+name+'.png'),'Unexpected README figure at position '+index);
       assert(await figure.isVisible(),'Each figure must be visible without expanding a section');
       await figure.scrollIntoViewIfNeeded({timeout:15000});
       const loaded=await figure.evaluate(async img=>{
         await img.decode();
-        return img.naturalWidth===1680&&img.naturalHeight>0;
+        return img.naturalWidth===1300&&img.naturalHeight>0;
       });
       assert(loaded,'A packaged README figure failed to load: '+await figure.getAttribute('src'));
+      await capture('readme-'+name);
     }
-    for(const [index,suffix] of [[0,'overview'],[1,'minification'],[2,'cross-file-obfuscation'],
-      [3,'file-renaming'],[4,'directory-restructuring'],[5,'high-fidelity'],[6,'transparency-control']]){
-      await figures.nth(index).scrollIntoViewIfNeeded({timeout:15000});
-      await capture('readme-'+suffix);
-    }
-    console.log('Verified all seven README figures in the native extension Details tab.');
+    console.log(`Verified all ${figureNames.length} README figures in the native extension Details tab.`);
     await sendRequest('minify-file');
     await window.locator('.tab').filter({hasText:'individual.js'}).first().waitFor({timeout:15000});
     const palette=window.locator('.quick-input-widget');

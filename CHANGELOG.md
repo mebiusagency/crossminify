@@ -4,7 +4,7 @@
 
 - Ship the CrossMinify Proprietary License with all four desktop packages. Personal, professional and client use is free.
 - Add optional sponsorship through the native Marketplace link.
-- Organize the packaged README around quick start, visual examples, task guides, settings and diagnostics. Add copyable, verified source and output examples with expandable technical details.
+- Organize the packaged README around quick start, twelve verified illustrations, task guides, settings and diagnostics. Add copyable source and output examples with expandable technical details.
 - Clarify native Settings with compact, verified examples. Show one label per menu option and illustrate folder layout with the same filename in all three modes.
 
 - Add **CrossMinify: Minify file** for HTML, PHP, CSS, JavaScript, JSON and SVG. Create a sibling `.min` file from the command palette, editor or Explorer.
