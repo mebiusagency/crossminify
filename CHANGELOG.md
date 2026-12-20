@@ -4,7 +4,7 @@
 
 - Ship the CrossMinify Proprietary License with all four desktop packages. Personal, professional and client use is free.
 - Add optional sponsorship through the native Marketplace link.
-- Organize the packaged README around quick start, twelve verified illustrations, task guides, settings and diagnostics. Add copyable source and output examples with expandable technical details.
+- Organize the packaged README around quick start, verified illustrations, task guides, settings and diagnostics. Illustrate stable filenames and list the bundled engines.
 - Clarify native Settings with compact, verified examples. Show one label per menu option and illustrate folder layout with the same filename in all three modes.
 
 - Add **CrossMinify: Minify file** for HTML, PHP, CSS, JavaScript, JSON and SVG. Create a sibling `.min` file from the command palette, editor or Explorer.
@@ -12,7 +12,7 @@
 
 - Present configurable constants as development code removal. Keep existing `compileConstants` configurations working as a hidden alias.
 - Show SVG in uppercase in native settings and retain the lowercase key as a hidden alias.
-- Use sentence case in commands and owned labels, and remove decorative marks from build summaries.
+- Use sentence case in commands and owned labels. Mark build success, minification, identifier obfuscation and path changes with icons in the Output channel.
 
 - Clarify what settings change, explain why renamed paths are stable, and verify the local variable example against Minify file.
 - Clarify asset paths, file exclusions and how native lists combine with their advanced JSON equivalents.

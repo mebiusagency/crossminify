@@ -49,7 +49,7 @@ function percent(group,digits){
   const rounded=Math.abs(reduction).toFixed(digits);
   return (reduction<0?'-':'')+rounded+'%';
 }
-const successMessage='Successfully CrossMinified ✓';
+const successMessage='Successfully CrossMinified';
 function successLines(report){
   const s=report.summary;
   const breakdown=formatGroups.flatMap(([label,types])=>{
@@ -61,14 +61,14 @@ function successLines(report){
   const minification=s.webText.files?percent(s.webText,1)+' minification':'No minifiable files';
   const disabled=(key)=>report.features?.[key]===false?' (disabled)':'';
   return [
-    successMessage,
-    minification+(breakdown.length?' ('+breakdown.join(', ')+')':''),
-    n(report.renamed??0)+' identifiers obfuscated'+disabled('identifiers'),
-    n(s.pathChanged)+(s.pathChanged===1?' file path changed':' file paths changed')+disabled('fileRenaming'),
+    '✅ '+successMessage,
+    '📉 '+minification+(breakdown.length?' ('+breakdown.join(', ')+')':''),
+    '🔒 '+n(report.renamed??0)+(report.renamed===1?' identifier obfuscated':' identifiers obfuscated')+disabled('identifiers'),
+    '🏷️ '+n(s.pathChanged)+(s.pathChanged===1?' file path changed':' file paths changed')+disabled('fileRenaming'),
     n(s.files)+(s.files===1?' file exported':' files exported')
   ];
 }
-function notificationText(){return successMessage;}
+function notificationText(){return successMessage+' ✓';}
 function summaryLines(report){
   const s=report.summary;
   const issues=report.dependencyIssues||[];

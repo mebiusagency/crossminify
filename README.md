@@ -7,25 +7,26 @@
 CrossMinify builds production exports of static and PHP websites in VS Code. It minifies HTML, PHP, CSS, JavaScript, JSON and SVG, and updates recognized references across the project when identifiers or file paths change. See [Scope and compatibility](#scope-and-compatibility) for supported PHP patterns.
 
 **By [MEBIUS Agency](https://mebius.cc)**  
-**VS Code extension ID** `mebiusagency.crossminify`
+**VS Code extension ID:** `mebiusagency.crossminify`
 
 ## 📖 Table of contents
 
-- [Getting started](#-getting-started)
-- [Features](#-features)
+- [🚀 Getting started](#-getting-started)
+- [✨ Features](#-features)
   - [Minification](#minification), [cross-file obfuscation](#cross-file-obfuscation) and [JavaScript optimization](#javascript-optimization)
-  - [File renaming](#file-renaming) and [directory restructuring](#directory-restructuring)
+  - [File renaming](#file-renaming), [stable filenames](#stable-filenames) and [directory restructuring](#directory-restructuring)
   - [High fidelity](#high-fidelity), [exclusion examples](#exclusion-examples) and [build output](#build-output)
-- [How-to guides](#-how-to-guides)
+- [🛠 How-to guides](#-how-to-guides)
   - [Remove development code](#development-code-removal) and [try a cross-file example](#cross-file-example)
   - [Rename and move files](#file-and-directory-guides) and [set exclusions](#exclusions)
-- [Settings reference](#-settings-reference)
+- [⚙ Settings reference](#-settings-reference)
   - [Optimization profiles](#optimization-profiles), [format and language options](#minification-and-language-options) and [identifier and file options](#identifier-and-file-options)
   - [Exclusion settings](#exclusion-settings), [advanced engine options](#advanced-engine-options) and [existing settings keys](#existing-settings-keys)
-- [Transformation reference](#-transformation-reference)
+- [🔎 Transformation reference](#-transformation-reference)
   - [Automatic project analysis](#automatic-project-analysis), [project layout](#project-layout), [advanced contracts](#advanced-contracts) and [scope and compatibility](#scope-and-compatibility)
-- [Build report and troubleshooting](#-build-report-and-troubleshooting)
-- [Support](#support) and [license](#license)
+- [📋 Build report and troubleshooting](#-build-report-and-troubleshooting)
+- [💬 Support](#support)
+- [📄 License and dependencies](#license)
 
 ---
 
@@ -97,6 +98,12 @@ CrossMinify can shorten a private variable shared by compatible scripts. It upda
 Turn on **File renaming** to shorten eligible filenames and update recognized references. Here, `assets/banner.png` becomes `assets/xz1q.png` in the file tree and in HTML, CSS and JavaScript.
 
 <img src="media/readme/v1/file-renaming.png" width="800" alt="The banner file and its HTML src, CSS url and JavaScript fetch reference use the new filename xz1q.png">
+
+#### Stable filenames
+
+CrossMinify derives the short name from the file's **path relative to the project root**. When you replace the contents of `assets/banner.png`, the next build still exports `assets/xz1q.png` under the same settings and path constraints. A move, a rename or a change in competing paths can affect the result. See [stable names and collisions](#stable-names-and-collisions).
+
+<img src="media/readme/v1/stable-filenames.png" width="800" alt="Two builds use different versions of assets/banner.png. Both export the image at assets/xz1q.png because the source path stays the same.">
 
 ### Directory restructuring
 
@@ -806,10 +813,10 @@ After a build, open **View › Output** and select **CrossMinify** for the summa
 This is the output for the sample [Compact build](#rename-a-resource-and-move-it):
 
 ```text
-Successfully CrossMinified ✓
-10.7% minification (HTML 5%, CSS 53%, JS 27%, JSON 0%)
-1 identifiers obfuscated
-1 file path changed
+✅ Successfully CrossMinified
+📉 10.7% minification (HTML 5%, CSS 53%, JS 27%, JSON 0%)
+🔒 1 identifier obfuscated
+🏷️ 1 file path changed
 7 files exported
 ```
 
@@ -881,6 +888,19 @@ All features are free. [Support CrossMinify](https://buy.stripe.com/4gMdR80IO0Ct
 
 CrossMinify is proprietary software with publicly viewable source code. You may use the official extension free of charge for personal and commercial projects, including client work. You can use and distribute your generated websites and files without royalties to MEBIUS Agency.
 
-[CrossMinify Proprietary License](LICENSE) · [Third-party notices](THIRD-PARTY-NOTICES.md)
+The license reserves redistribution, reuse of the extension code, and integration into third-party products or services for separate written authorization, subject to mandatory rights and GitHub's platform terms. [CrossMinify Proprietary License](LICENSE)
+
+### Third-party components
+
+CrossMinify runs these libraries locally. The VSIX ships the required production dependencies with their own licenses.
+
+| Area | Main libraries |
+| --- | --- |
+| HTML and PHP | HTML Minifier, parse5 and php-parser |
+| CSS | Clean-CSS, PostCSS, postcss-selector-parser and postcss-value-parser |
+| JavaScript | Terser, Acorn and eslint-scope |
+| JSON and SVG | jsonc-parser and Saxes |
+
+See the exact versions in the [dependency lockfile](package-lock.json) and the bundled license information in the [third-party notices](THIRD-PARTY-NOTICES.md).
 
 Copyright © 2026 MEBIUS Agency. All rights reserved.

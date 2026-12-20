@@ -2,6 +2,10 @@
 
 CrossMinify's VSIX bundles the production packages pinned in `package-lock.json`. License and attribution files for those packages are included with each package under `extension/node_modules` in the archive. The BSD-2-Clause notice for `esrecurse` is in its bundled `README.md`.
 
+## Lightning CSS 1.33.0
+
+The VSIX includes the JavaScript package pulled in by HTML Minifier. Those files remain available under MPL-2.0. The archive includes the license at `extension/node_modules/lightningcss/LICENSE`. The separate platform-native Lightning CSS packages are excluded from the VSIX. [Source for version 1.33.0](https://github.com/parcel-bundler/lightningcss/tree/c6a0c3cebf3395635e61075d2c81a96a710d4910)
+
 ## Saxes 6.0.0
 
 The npm package omits its license file. The release's upstream notice follows verbatim. [Upstream notice at the release commit](https://github.com/lddubeau/saxes/blob/211fa0ebec9b628affc09219199639887174bfc3/LICENSE)
