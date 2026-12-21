@@ -9,9 +9,9 @@ ENGLISH
 1. Scope and licensor
 
 This license governs the original CrossMinify software, its source code and
-documentation published under the name MEBIUS Agency. Thomas Mebius, a French
-sole proprietor operating under the trade name MEBIUS Agency, is the licensor
-("MEBIUS Agency"). Contact: https://mebius.cc/.
+documentation published under the name MEBIUS Agency. MEBIUS Agency is the
+trade name of Thomas Mebius EI, a sole proprietor in France and the licensor
+under this license. Contact: https://mebius.cc/.
 
 The license applies only to rights that MEBIUS Agency is entitled to grant.
 Third-party components remain governed by their own licenses, available in
@@ -167,6 +167,8 @@ permitted by law. The English and French texts have the same intended
 meaning; in case of inconsistency, the French text prevails to the
 extent permitted by law and without diminishing mandatory user rights.
 
+------------------------------------------------------------------------
+
 FRANÇAIS
 
 Licence propriétaire CrossMinify
@@ -175,9 +177,9 @@ Version 1.0
 1. Champ d'application et concédant
 
 Cette licence régit le logiciel CrossMinify original, son code source et
-sa documentation publiés sous le nom MEBIUS Agency. Thomas Mebius,
-entrepreneur individuel en France exerçant sous le nom commercial
-MEBIUS Agency, est le concédant (« MEBIUS Agency »).
+sa documentation publiés sous le nom MEBIUS Agency. MEBIUS Agency est le
+nom commercial de Thomas Mebius EI, entrepreneur individuel en France et
+concédant au titre de cette licence.
 Contact : https://mebius.cc/.
 
 La licence ne porte que sur les droits que MEBIUS Agency est habilité à

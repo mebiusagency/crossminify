@@ -6,9 +6,7 @@
 
 CrossMinify builds production exports of static and PHP websites in Visual Studio Code. It minifies HTML, PHP, CSS, JavaScript, JSON and SVG, and updates recognized references across the project when identifiers or file paths change.
 
-**License:** Free for personal and commercial use. Redistribution, reuse of the engine and integration into third-party products or services require separate written authorization. Read the [CrossMinify Proprietary License](LICENSE) before installing or using CrossMinify.
-
-**Licence :** Usage personnel et professionnel gratuit. Redistribution, réutilisation du moteur et intégration à des produits ou services tiers soumises à autorisation écrite distincte. [Licence complète en français](LICENSE).
+**License:** Free for personal and commercial use. Redistribution, reuse of the engine and integration into third-party products or services require separate written authorization. Read the [CrossMinify Proprietary License](LICENSE) (English and French) before installing or using CrossMinify.
 
 <p>
   <a href="https://marketplace.visualstudio.com/items?itemName=mebiusagency.crossminify"><img src="media/readme/v1/button-marketplace.png" width="218" alt="VS Code Marketplace"></a>&nbsp;
