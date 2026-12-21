@@ -18,7 +18,9 @@ The public README documents the supported static and finite patterns. Runtime-ge
 
 ## Before Marketplace distribution
 
-- [ ] Confirm the distribution rights, legal identity and any required localized terms. Approve the license in the release tree.
+- [ ] Confirm distribution rights, legal identity, required localized terms and the commercial license price and ordering or written authorization process. Review the €50,000 eligibility rules and legal enforceability before public release.
+- [ ] Confirm the Marketplace pricing classification and listing match the conditional free-use license; the current `Free` manifest label describes the free download, not unlimited professional use. Check that the license notice and complete terms are visible before installation on every distribution channel.
+- [ ] Confirm the privacy notice and security contact, applicable vulnerability reporting obligations, and product liability requirements before publication. No telemetry or online activation is added by this release.
 - [ ] Check that the v1-foundation pull request targets main. Verify the merge tree and use a merge commit to retain branch history.
 - [ ] Approve the exact candidate revision for merging. Confirm all four checks and review the resulting main revision.
 - [ ] Confirm Marketplace Trusted Publishing for publisher `mebiusagency`, repository `mebiusagency/crossminify` and workflow `publish.yml`, with no GitHub environment.

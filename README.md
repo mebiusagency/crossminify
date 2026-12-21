@@ -6,6 +6,8 @@
 
 CrossMinify builds production exports of static and PHP websites in Visual Studio Code. It minifies HTML, PHP, CSS, JavaScript, JSON and SVG, and updates recognized references across the project when identifiers or file paths change.
 
+**License:** Free for personal and non-commercial use, and for professional use by businesses with annual revenue below €50,000 (excluding VAT and similar taxes). A commercial license is required at or above €50,000. By installing or using CrossMinify, you agree to the [CrossMinify Proprietary License](LICENSE).
+
 <p>
   <a href="https://marketplace.visualstudio.com/items?itemName=mebiusagency.crossminify"><img src="media/readme/v1/button-marketplace.png" width="218" alt="VS Code Marketplace"></a>&nbsp;
   <a href="https://buy.stripe.com/4gMdR80IO0CtbX5eQtfrW02"><img src="media/readme/v1/button-support.png" width="218" alt="Support CrossMinify"></a>&nbsp;
@@ -809,6 +811,7 @@ A bounded image selector can preserve only the images it reaches and their compa
 - **Classic scripts.** A proven `new URL` expression can use `document.currentScript.src` solely as the base for a local directory. CrossMinify adjusts the relative directory operand to retain the resolved URL, including under a deployment subdirectory. A script that directly observes its own URL stays in place.
 - **Private dictionaries.** Compact and Flat can move and rename a complete private dictionary directory with compatible JavaScript and PHP readers. Finite selectors are rewritten at the read. An open navigation selector can use a compact same-origin pathname lookup when the request uses the script's project root and the consumer only parses the JSON body. Known dictionaries use the exported paths. Unmatched inputs issue their original request, and other possible JSON targets keep their paths. Explicit directory contracts retain basenames.
 - **PHP literals and structured data.** Literal PHP reads of local JSON and inline SVG can follow the same relocation plan as JavaScript and markup. Schema.org media URLs in JSON-LD can follow relocation when a canonical page URL and a page or WebSite declaration establish the origin and mount. PHP canonicals using a proven request path require a matching WebSite declaration. Page URLs, JSON-LD identities, external URLs and ambiguous URLs keep their original references. Query strings and fragments are retained.
+- **Social sharing metadata.** Open Graph image, video and audio URLs (including URL and secure URL variants) and supported Twitter Card media URLs can follow file renaming and directory relocation when a canonical page URL or Open Graph page identity establishes the site origin and mount. CrossMinify preserves query strings and fragments, external URLs, page identities, unknown metadata and assets whose references cannot be safely updated.
 
 </details>
 
@@ -1036,9 +1039,22 @@ CrossMinify runs locally, requires no account and sends no telemetry.
 
 ## 📄 License
 
-CrossMinify is proprietary software with publicly viewable source code. You may use the official extension free of charge for personal and commercial projects, including client work. You can use and distribute your generated websites and files without royalties to MEBIUS Agency.
+CrossMinify is proprietary software with publicly viewable source code.
 
-The license reserves redistribution, reuse of the extension code, and integration into third-party products or services for separate written authorization, subject to mandatory rights and GitHub's platform terms. [CrossMinify Proprietary License](LICENSE)
+| Use | License |
+| --- | --- |
+| Personal, educational and other non-commercial use | Free |
+| Professional use below €50,000 annual business revenue (excluding VAT and similar taxes) | Free, including paid client work |
+| Professional use at or above €50,000 annual business revenue | [Commercial license or written authorization](https://mebius.cc/) |
+| Integration into a third-party product, service, API or white-label solution | Separate written authorization |
+
+Eligibility is determined from the business using CrossMinify and its most recent completed financial year, not the turnover of unrelated clients. See the [complete license](LICENSE) for group, currency and new-business provisions. All authorized users have the same features, without activation keys, accounts, telemetry or usage quotas.
+
+You retain your rights in your websites and files and may use, modify, sell and distribute the generated output without royalties or mandatory attribution to MEBIUS Agency. CrossMinify claims no ownership of your input or output. Rights in third-party material remain subject to their own terms.
+
+The license reserves redistribution, reuse of the extension code, and integration into third-party products or services for separate written authorization, subject to mandatory rights and GitHub's platform terms.
+
+By installing or using CrossMinify after these terms have been brought to your attention, you agree to the [CrossMinify Proprietary License](LICENSE).
 
 <br>
 

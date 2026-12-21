@@ -129,6 +129,11 @@ async function verify(file,target,mode){
             assert.match(revision,/^[0-9a-f]{40}$/);
             assert.equal(actual.crossminifyRevision,revision);
           }
+        }else if(name==='extension/readme.md'){
+          const readme=await entryText(archive,entry),notice=readme.split('## 📖 Table of contents')[0];
+          assert.match(notice,/professional use by businesses with annual revenue below €50,000/);
+          assert.match(notice,/commercial license is required at or above €50,000/);
+          assert.match(notice,/By installing or using CrossMinify, you agree to the \[CrossMinify Proprietary License\]\(/);
         }else if(distributionLicenses.includes(name)){
           assert.equal(entry.fileName,licensePath);
           assert.equal(licenseText(await entryText(archive,entry)),releaseLicense);

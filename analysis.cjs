@@ -2,7 +2,7 @@
 // Bounded project analysis. Never execute source code. Every proof has a
 // finite domain, a recognized syntax and a specific consumer.
 const path=require('node:path').posix,{scanMarkup,edits}=require('./markup.cjs'),{analyzeScript}=require('./flow.cjs'),{parseJS,walk:visit}=require('./script-mode.cjs');
-const {jsonStructure,jsonScript,structuredDocument,structuredResourceURLs}=require('./json.cjs'),{staticString}=require('./static-paths.cjs');
+const {jsonStructure,jsonScript,structuredDocument,structuredResourceURLs,socialResourceURL}=require('./json.cjs'),{staticString}=require('./static-paths.cjs');
 const norm=p=>p.replaceAll('\\','/'),ext=p=>path.extname(p).toLowerCase();
 const max=64,strings=values=>values.length<=max&&values.every(v=>typeof v==='string'&&v.length<=16384)?{kind:'strings',values:[...new Set(values)]}:null;
 const ident='[A-Za-z_][A-Za-z0-9_]*',atom="(?:'[^'\\\\<>$;]*'|\"[^\"\\\\<>$;]*\")";
@@ -558,12 +558,18 @@ function declarationModules(scripts){
   }
   return {dependency,inspect:file=>inspect(file,new Set())};
 }
-function structuredSite(file,context,proof){
+function structuredSite(file,context,proof,allowOpenGraph=false){
   if(context.tags.some(tag=>tag.name==='base'))return null;
   const links=context.tags.filter(tag=>tag.name==='link'&&tag.attrs.some(attr=>
     attr.name==='rel'&&attr.value?.toLowerCase().split(/\s+/).includes('canonical')));
-  if(links.length!==1)return null;
-  const hrefs=links[0].attrs.filter(attr=>attr.name==='href');
+  let hrefs;
+  if(links.length===1)hrefs=links[0].attrs.filter(attr=>attr.name==='href');
+  else if(!links.length&&allowOpenGraph){
+    const identities=context.tags.filter(tag=>tag.name==='meta'&&tag.attrs.some(attr=>
+      ['name','property'].includes(attr.name)&&attr.value?.toLowerCase()==='og:url'));
+    if(identities.length!==1||identities[0].attrs.filter(attr=>['name','property'].includes(attr.name)).length!==1)return null;
+    hrefs=identities[0].attrs.filter(attr=>attr.name==='content');
+  }else return null;
   if(hrefs.length!==1||!hrefs[0].value)return null;
   const href=hrefs[0],source=href.value;
   const dynamic=/^(https?:\/\/[A-Za-z0-9.:-]+)<\?[\s\S]+\?>$/.exec(source);
@@ -594,7 +600,7 @@ function structuredSite(file,context,proof){
   return null;
 }
 function analyzeProject(text,paths,options={}){
-  const files=new Map([...text].map(([p,s])=>[norm(p),s])),all=new Set(paths.map(norm)),dirs=new Set(),php=new Map(),edges=[],assetAttributes=new Set(),dictionaries=[],issues=[],scripts=new Map(),flows=new Map(),tags=[],documents=[],documentContexts=new Map(),svgTags=[],structuredData=new Map();let closed=!options.incomplete;
+  const files=new Map([...text].map(([p,s])=>[norm(p),s])),all=new Set(paths.map(norm)),dirs=new Set(),php=new Map(),edges=[],assetAttributes=new Set(),dictionaries=[],issues=[],scripts=new Map(),flows=new Map(),tags=[],documents=[],documentContexts=new Map(),svgTags=[],structuredData=new Map(),socialData=new Map();let closed=!options.incomplete;
   for(const p of all)for(let d=path.dirname(p);d!=='.';d=path.dirname(d))dirs.add(d);
   for(const [p,s] of files){
     if(ext(p)==='.php'){let proof;try{proof=phpProof(p,s,files,all);}catch{}if(proof&&!options.incomplete){php.set(p,proof);edges.push(...proof.edges);}else if(s.includes('<?'))issues.push({file:p,kind:'unresolved-php'});}
@@ -730,6 +736,20 @@ function analyzeProject(text,paths,options={}){
         blocks.set(offset,{body,template:document.template,targets,external,mediaKeys:document.mediaKeys,site});
       }
       structuredData.set(p,blocks);
+    }
+    if(ctx){
+      const site=structuredSite(p,ctx,php.get(p),true),records=new Map();
+      for(const tag of ctx.tags){
+        const record=socialResourceURL(tag,all,site);
+        if(!record)continue;
+        records.set(tag.start,record);
+        if(record.target){
+          const preserve=!record.rewritable;
+          edges.push({from:p,target:record.target,reference:record.reference,kind:preserve?'public-social-metadata':'social-media',preserve});
+          if(preserve)protectedPaths.add(record.target);
+        }
+      }
+      if(records.size)socialData.set(p,records);
     }
     if(mediaTags)ctx.mediaSources=new Map([...ctx.mediaSources].map(([media,sources])=>[
       mediaTags.get(media),sources?.map(start=>mediaTags.get(start))??null
@@ -926,6 +946,35 @@ function analyzeProject(text,paths,options={}){
       for(const target of block.targets)delete target.field;
     }
   }
+  // A social URL can be observed through the DOM independently of JSON-LD.
+  // Never alter content attributes when their spelling or serialization may
+  // be consumed by executable code or a content-dependent selector.
+  let socialTextSafe=structuredTextSafe;
+  if(socialData.size&&socialTextSafe){
+    for(const ast of scripts.values())visit(ast,n=>{
+      const k=member(n);
+      if(n.type==='MemberExpression'&&['content','attributes','outerHTML','innerHTML','getAttributeNames','getAttributeNode',
+        'getAttributeNS','setAttributeNS','getAttributeNodeNS','getNamedItem','getNamedItemNS'].includes(k))socialTextSafe=false;
+      if(n.type==='CallExpression'&&['getAttribute','setAttribute','hasAttribute','removeAttribute','toggleAttribute'].includes(member(n.callee))){
+        const a=n.arguments[0];if(a?.type!=='Literal'||typeof a.value!=='string'||a.value.toLowerCase()==='content')socialTextSafe=false;
+      }
+      if(n.type==='Literal'&&typeof n.value==='string'&&/\[\s*(?:[^\]]*\|)?content(?:\s|[~|^$*=\]])/i.test(n.value))socialTextSafe=false;
+    });
+    // CSS can also be embedded in the page.
+    for(const s of styles)try{
+      require('postcss').parse(s).walkRules(r=>require('postcss-selector-parser')().astSync(r.selector).walkAttributes(a=>{
+        if(a.attribute.toLowerCase()==='content')socialTextSafe=false;
+      }));
+    }catch{socialTextSafe=false;}
+  }
+  if(!socialTextSafe){
+    for(const edge of edges)if(edge.kind==='social-media'){
+      edge.kind='public-social-metadata';
+      edge.preserve=true;
+      protectedPaths.add(edge.target);
+    }
+    for(const records of socialData.values())for(const record of records.values())record.rewritable=false;
+  }
   const privateSvgIds=new Map();
   const imageSvgFormatting=new Set();
   if(svgPathsSafe){
@@ -976,6 +1025,6 @@ function analyzeProject(text,paths,options={}){
   if(closed&&knownReaders&&![...files.keys()].some(p=>ext(p)==='.php')){
     dictionaryOptions=privateNestedDictionary(jsDicts,files,edges);
   }
-  return {php,flows,sources:files,protectedPaths,assetAttributes,rewriteableAssetAttributes,dictionaryOptions,identifierOptions,svgPathsSafe,structuredTextSafe,structuredData,privateSvgIds,imageSvgFormatting,report:{version:1,files:all.size,directories:dirs.size,phpTemplates:[...php].map(([file,p])=>({file,pathSafe:p.pathSafe,uriContexts:p.uriContexts,variables:p.variables})),dictionaries,edges:[...new Map(edges.map(e=>[JSON.stringify(e),e])).values()],inferredDictionary:dictionaryOptions,inferredIdentifiers:identifierOptions,rewriteableAssetAttributes:[...rewriteableAssetAttributes],svgPathsSafe,privateSvgIds:[...privateSvgIds].map(([file,ids])=>({file,ids:[...ids]})),documents:[...documentContexts].map(([file,d])=>({file,scripts:d.scripts,tags:d.tags.length})),flows:[...flows].map(([file,f])=>({file,closed:f.closed,diagnostics:f.diagnostics,provedUrls:[...f.proofs.values()],idLookups:[...f.idDomains].map(([node,values])=>({node,values})),selectorLookups:[...f.selectorDomains].map(([node,values])=>({node,values}))})),keyUses:[...new Map([...php.values()].flatMap(p=>p.keyUses).map(e=>[JSON.stringify(e),e])).values()],unresolved:issues}};
+  return {php,flows,sources:files,protectedPaths,assetAttributes,rewriteableAssetAttributes,dictionaryOptions,identifierOptions,svgPathsSafe,structuredTextSafe,structuredData,socialTextSafe,socialData,privateSvgIds,imageSvgFormatting,report:{version:1,files:all.size,directories:dirs.size,phpTemplates:[...php].map(([file,p])=>({file,pathSafe:p.pathSafe,uriContexts:p.uriContexts,variables:p.variables})),dictionaries,edges:[...new Map(edges.map(e=>[JSON.stringify(e),e])).values()],inferredDictionary:dictionaryOptions,inferredIdentifiers:identifierOptions,rewriteableAssetAttributes:[...rewriteableAssetAttributes],svgPathsSafe,privateSvgIds:[...privateSvgIds].map(([file,ids])=>({file,ids:[...ids]})),documents:[...documentContexts].map(([file,d])=>({file,scripts:d.scripts,tags:d.tags.length})),flows:[...flows].map(([file,f])=>({file,closed:f.closed,diagnostics:f.diagnostics,provedUrls:[...f.proofs.values()],idLookups:[...f.idDomains].map(([node,values])=>({node,values})),selectorLookups:[...f.selectorDomains].map(([node,values])=>({node,values}))})),keyUses:[...new Map([...php.values()].flatMap(p=>p.keyUses).map(e=>[JSON.stringify(e),e])).values()],unresolved:issues}};
 }
 module.exports={analyzeProject,phpProof,phpAssetEdits};

@@ -9,20 +9,64 @@ documentation made available by MEBIUS Agency. Third-party components remain
 subject to their own licenses. See THIRD-PARTY-NOTICES.md and the notices
 accompanying those components.
 
-2. Free use
+2. Use and commercial eligibility
 
-MEBIUS Agency grants you a non-exclusive, non-transferable, worldwide,
-royalty-free license to download, install and use unmodified official
-CrossMinify distributions, and to make copies reasonably necessary for that
-use. Subject to the restrictions in section 4, you may use CrossMinify for
-personal and professional purposes, including commercial projects and paid
-services for clients.
+Subject to this license, MEBIUS Agency grants you a non-exclusive,
+non-transferable, worldwide license to download, install and use unmodified
+official CrossMinify distributions and to make copies reasonably necessary
+for authorized use.
+
+The free license authorizes personal, educational and other non-commercial
+use. Professional use, including commercial projects, internal business
+work and paid services for clients, is also free if the business on whose
+behalf CrossMinify is used has annual business revenue below EUR 50,000.
+
+At or above EUR 50,000, professional use requires a commercial license or
+other prior written authorization from MEBIUS Agency. A commercial license
+is separately agreed; the use of CrossMinify is not an automatic purchase
+or an agreement to an unspecified price. Contact MEBIUS Agency at
+https://mebius.cc/ for commercial licensing. No fee is based on the number
+of projects, clients, builds or generated files under this license.
+
+Annual business revenue is the gross turnover of the relevant individual
+business or organization from all business activities, excluding VAT and
+similar transaction taxes, in its most recent completed financial year,
+annualized if that year is not twelve months. Use by employees on behalf of
+an organization is measured by that organization's revenue. Revenue of
+unrelated clients of an independent service provider is excluded. Where use
+is on behalf of a controlled group, use the group's consolidated external
+business revenue without double counting; arrangements intended to evade
+eligibility do not qualify. Convert other currencies to EUR using a
+reasonably applicable published official average exchange rate for that
+financial year.
+
+A genuinely new independent business without a completed financial year
+may use the free license until its first annual revenue is determined. A
+business whose eligibility changes after closing its accounts has 30 days
+from the determination of the new annual revenue to obtain the appropriate
+authorization or cease professional use. This does not authorize artificial
+business fragmentation or fraudulent declarations, nor impose fees
+retroactively for previously authorized use.
+
+Eligibility is based on good faith. In the event of a specific, reasonable
+question about eligibility, MEBIUS Agency may request a proportionate,
+confidential confirmation of the applicable revenue bracket, rather than
+routine access to accounts or project data. No telemetry, online
+verification, user account, activation key or usage quota is required by
+CrossMinify for free use.
+
+By installing or using CrossMinify after these terms have been brought to
+your attention, you agree to this license to the extent permitted by
+applicable law. If you do not agree, do not install or use this distribution.
+These terms apply to distributions accompanied by this license; they do not
+retroactively replace permissions validly granted under earlier licenses.
 
 3. Your output
 
 You may use, modify, sell and distribute websites and files processed by
 CrossMinify, including commercially, without paying royalties to MEBIUS Agency.
 MEBIUS Agency claims no ownership of your input or output under this license.
+No attribution to MEBIUS Agency is required in your generated output.
 You remain responsible for rights in material included in those files. This
 permission does not license copies of CrossMinify itself or any third-party
 material. Your rights in the output survive termination of this license.
@@ -42,9 +86,9 @@ solution. This requirement applies whether the product or service is free or
 paid, whether or not copies of CrossMinify are distributed, and whether or not
 CrossMinify is visible to end users.
 
-Ordinary professional use under section 2 remains permitted, including use of
-CrossMinify by agencies and freelancers to perform paid work for their
-clients. Section 3 governs the resulting output.
+Ordinary professional use under section 2 or a commercial license remains
+permitted, including use of CrossMinify by agencies and freelancers for paid
+client work. Section 3 governs the resulting output.
 
 All rights not expressly granted are reserved. MEBIUS Agency may grant
 specific permissions in writing, free of charge or on separately negotiated
@@ -74,7 +118,7 @@ remain permitted.
 7. Termination and non-waiver
 
 MEBIUS Agency may terminate this license for a material breach of the
-restrictions in section 4 or 6. Termination is subject to any notice and
+conditions or restrictions in section 2, 4 or 6. Termination is subject to any notice and
 opportunity to remedy the breach required by applicable law. Upon termination,
 you must stop using CrossMinify, subject to mandatory rights. Failure to act
 or tolerance of a breach does not constitute permission or a waiver of any

@@ -418,7 +418,16 @@ async function buildProject(root,out,engines,settings,log=()=>{},progress=()=>{}
       if(file&&text.has(file)&&!opaquePreserved.includes(file))opaquePreserved.push(file);
     }
   });
-  if(omitted.length){const audit=renameAssets(text,collected.files.map(f=>f.rel),{auditOnly:true});const targets=new Set(omitted.map(p=>p.replaceAll('\\','/')));const refs=[...(audit.dependencies||[]),...metadataEdges].filter(e=>targets.has(e.target));if(refs.length)throw Error('Cannot omit referenced resources: '+refs.map(e=>e.from+' -> '+e.target).join('; '));}
+  if(omitted.length){
+    const inventory=collected.files.map(f=>f.rel);
+    const audit=renameAssets(text,inventory,{auditOnly:true});
+    // Resolve mounted social URLs against the original inventory as well.
+    // This is a read-only dependency check, not authorization to rewrite.
+    const social=analyzeProject(text,inventory).report.edges.filter(e=>['social-media','public-social-metadata'].includes(e.kind));
+    const targets=new Set(omitted.map(p=>p.replaceAll('\\','/')));
+    const refs=[...(audit.dependencies||[]),...metadataEdges,...social].filter(e=>targets.has(e.target));
+    if(refs.length)throw Error('Cannot omit referenced resources: '+refs.map(e=>e.from+' -> '+e.target).join('; '));
+  }
   progress('Analyzing project dependencies');
   const analysis=analyzeProject(text,files.map(f=>f.rel),{incomplete:opaqueInputs.length>0||omitted.length>0||aliases.size>0,
     assetUrlAttributes:cross.assetUrlAttributes});cross.analysis=analysis;

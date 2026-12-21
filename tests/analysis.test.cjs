@@ -289,6 +289,108 @@ test('structured media follows the declared site origin and mount without rewrit
    assert((await fs.readFile(path.join(out,moved||logo),'utf8')).includes('id="piece"'));
  }
 });
+
+test('social media metadata and JSON-LD follow the same resource in all layouts',async t=>{
+ const site='https://shop.example.test/catalog/',image='photos/poster.JPG',audio='sounds/ambient.mp3',video='clips/screening.mp4';
+ const graph={'@context':'https://schema.org','@graph':[
+  {'@type':'WebSite',url:site},{'@type':'Organization',image:site+image}]};
+ const tags=[
+  ['property','og:url',site+'index.html'],
+  ['property','og:image',site+image+'?v=7#preview'],
+  ['property','og:image:secure_url',site+image+'?v=8'],
+  ['name','twitter:image',site+image+'?v=9'],
+  ['property','og:image:url','/catalog/'+image+'?v=10'],
+  ['property','og:video',site+video],
+  ['name','twitter:player:stream',site+video+'?q=1'],
+  ['property','og:audio',site+audio],
+  ['property','og:image', 'https://cdn.example.test/catalog/'+image+'?external=1'],
+  ['property','og:title','Launch announcement'],
+  ['name','twitter:player',site+'index.html']
+ ];
+ const html='<!doctype html><html><head><title>Workshop</title><link rel="canonical" href="'+site+'index.html">'+
+  tags.map(([attr,key,value])=>'<meta '+attr+'="'+key+'" content="'+value+'">').join('')+
+  '<script type="application/ld+json">'+JSON.stringify(graph)+'</script></head><body></body></html>';
+ const files=new Map([['index.html',html]]);
+ function metadata(source){
+  const tree=require('parse5').parse(source),result=[],nodes=[tree];
+  while(nodes.length){
+   const node=nodes.shift();
+   if(node.tagName==='meta'){
+    const key=node.attrs.find(a=>['name','property'].includes(a.name));
+    result.push([key.name,key.value,node.attrs.find(a=>a.name==='content').value]);
+   }
+   if(node.childNodes)nodes.unshift(...node.childNodes);
+  }
+  return result;
+ }
+ for(const layout of ['original','compact','flat']){
+  const {root,out}=await fixture(t,files,[image,video,audio]);
+  const report=await build(root,out,require('../engines.cjs'),{...opts,cross:{...opts.cross,layout}});
+  for(const file of [image,video,audio]){
+   const moved=report.fileMap[file];assert(moved,JSON.stringify(report.skippedFiles));
+   assert.deepEqual(await fs.readFile(path.join(out,moved)),Buffer.from([1,2,3,4]));
+   assert.deepEqual(await fs.readFile(path.join(root,file)),Buffer.from([1,2,3,4]));
+  }
+  const generated=await fs.readFile(path.join(out,'index.html'),'utf8');
+  const expected=tags.map(([attr,key,value])=>[attr,key,
+   value.startsWith(site)||value.startsWith('/catalog/')?[image,video,audio].reduce((v,file)=>v.replace(file,report.fileMap[file]),value):value]);
+  assert.deepEqual(metadata(generated),expected);
+  const completedGraph=JSON.parse(generated.match(/<script type="?application\/ld\+json"?>(.*?)<\/script>/s)[1]);
+  assert.equal(completedGraph['@graph'][1].image,site+report.fileMap[image]);
+  assert(report.analysis.edges.some(e=>e.kind==='social-media'&&e.target===image));
+ }
+});
+test('PHP canonical and WebSite metadata authorize share-media relocation without interpreting PHP',async t=>{
+ const site='https://gallery.example.test/',image='illustrations/exhibit.jpg';
+ const graph={'@context':'https://schema.org','@type':'WebSite',url:site,image:site+image};
+ const source='<?php\n $requestPath = parse_url($_SERVER[\'REQUEST_URI\'], PHP_URL_PATH);\n ?>'+
+  '<!doctype html><html><head><title>Workshop</title>'+
+  '<link rel="canonical" href="'+site.slice(0,-1)+'<?= $requestPath ?>">'+
+  '<meta property="og:url" content="'+site.slice(0,-1)+'<?= $requestPath ?>">'+
+  '<meta property="og:image" content="'+site+image+'?v=4">'+
+  '<script type="application/ld+json">'+JSON.stringify(graph)+'</script></head><body></body></html>';
+ const {root,out}=await fixture(t,new Map([['index.php',source]]),[image]);
+ const report=await build(root,out,require('../engines.cjs'),opts);
+ const moved=report.fileMap[image];assert(moved,JSON.stringify(report.skippedFiles));
+ const output=await fs.readFile(path.join(out,'index.php'),'utf8');
+ assert(output.includes(site+moved+'?v=4'));
+ assert(output.includes(site+moved+'"'));
+ assert(output.includes(site.slice(0,-1)+'<?='));
+});
+test('omission rejects a social-only media reference under a declared mount',async t=>{
+ const site='https://example.test/shop/',image='media/hero.jpg';
+ const html='<!doctype html><link rel="canonical" href="'+site+'index.html">'+
+  '<meta name="twitter:image" content="'+site+image+'?v=1">';
+ const {root,out}=await fixture(t,new Map([['index.html',html]]),[image]);
+ await assert.rejects(build(root,out,require('../engines.cjs'),{...opts,cross:{...opts.cross,omit:[image]}}),/Cannot omit referenced resources/);
+});
+test('social metadata preserves ambiguous, explicitly kept and observable URLs',async t=>{
+ const site='https://example.test/shop/',image='media/hero.jpg';
+ const cases=[
+  {head:'<meta property="og:url" content="'+site+'index.html">',move:true},
+  {head:'',move:false},
+  {head:'<link rel="canonical" href="'+site+'index.html"><link rel="canonical" href="https://other.test/index.html">',move:false},
+  {head:'<link rel="canonical" href="'+site+'index.html">',keep:true,move:false},
+  {head:'<link rel="canonical" href="'+site+'index.html">',script:'console.log(document.querySelector("meta[property]").content);',move:false},
+  {head:'<link rel="canonical" href="'+site+'index.html">',style:'meta[content$=".jpg"]{display:none}',move:false}
+ ];
+ for(const item of cases){
+  const html='<!doctype html><html><head><title>Workshop</title>'+item.head+
+   '<meta property="og:image" content="'+site+image+'">'+
+   (item.style?'<link rel="stylesheet" href="screen.css">':'')+'</head><body>'+
+   '<img src="'+image+'">'+(item.script?'<script src="logic/view.js"></script>':'')+'</body></html>';
+  const files=new Map([['index.html',html]]);
+  if(item.script)files.set('logic/view.js',item.script);
+  if(item.style)files.set('screen.css',item.style);
+  const {root,out}=await fixture(t,files,[image]);
+  const report=await build(root,out,require('../engines.cjs'),{...opts,cross:{...opts.cross,preserve:item.keep?[image]:[]}});
+  const moved=report.fileMap[image];
+  assert.equal(Boolean(moved),item.move,JSON.stringify({item,skipped:report.skippedFiles}));
+  const output=await fs.readFile(path.join(out,'index.html'),'utf8');
+  assert(output.includes(site+(moved||image)));
+ }
+});
+
 test('a DOM identifier and its same-spelled const binding are distinct',async t=>{
  const html='<!doctype html><div id="detailPanel"></div><script src="logic/entry.js"></script>';
  const lookup='const detailPanel=document.getElementById("detailPanel");detailPanel.textContent="Found";';

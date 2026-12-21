@@ -112,6 +112,29 @@ function structuredResourceURLs(document,paths,site){
   }
   return {targets,external};
 }
+// Public social metadata uses the same proven origin and mount as JSON-LD.
+// Only URL-valued media properties are recognized; page identities, titles,
+// alt text, dimensions, player pages and unknown metadata are never rewritten.
+const socialMediaProperties=new Set([
+  'og:image','og:image:url','og:image:secure_url','og:video','og:video:url','og:video:secure_url',
+  'og:audio','og:audio:url','og:audio:secure_url','twitter:image','twitter:image:src','twitter:player:stream'
+]);
+function socialResourceURL(tag,paths,site){
+  if(tag.name!=='meta'||tag.dynamic||tag.attrs.some(a=>['itemprop','http-equiv','charset'].includes(a.name)))return null;
+  const keys=tag.attrs.filter(a=>['name','property'].includes(a.name)),contents=tag.attrs.filter(a=>a.name==='content');
+  if(keys.length!==1||contents.length!==1||!socialMediaProperties.has(keys[0].value?.toLowerCase()))return null;
+  const [key]=keys,[content]=contents,reference=content.value;
+  if(typeof reference!=='string'||!reference||/[\\<>\s'"]/.test(reference))return null;
+  const location=/^((?:(?:https?:)?\/\/[^/?#]+)?)(\/(?!\/)[^?#]*)([?#][\s\S]*)?$/i.exec(reference);
+  if(!location)return null;
+  const {targets,external}=structuredResourceURLs({strings:[{value:reference}],media:()=>true},paths,site);
+  const target=targets[0];
+  return {key,content,reference,site,location,external:external.length>0,target:target?.target,
+    rewritable:Boolean(target?.field)};
+}
+function relocatedSocialURL(record,destination){
+  return record.location[1]+record.site.prefix+'/'+destination+(record.location[3]||'');
+}
 // Use a grammar-aware tree for key edits, not a string/brace heuristic.
  // Keep original lexical spans: numbers, duplicate properties, escapes and
  // formatting must never be round-tripped through the parsed JS value.
@@ -139,4 +162,4 @@ function jsonStructure(source,{values=false}={}){
   keys.sort((a,b)=>a.offset-b.offset);
   return {type:root.type,keys,...(values&&{strings})};
 }
-module.exports={minifyJSON,jsonStructure,jsonScript,structuredDocument,structuredResourceURLs,rewriteStructuredData};
+module.exports={minifyJSON,jsonStructure,jsonScript,structuredDocument,structuredResourceURLs,socialResourceURL,relocatedSocialURL,rewriteStructuredData};
