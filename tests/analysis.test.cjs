@@ -406,6 +406,39 @@ test('social metadata preserves ambiguous, explicitly kept and observable URLs',
  }
 });
 
+test('only direct writes to identified non-media metadata allow social asset relocation',async t=>{
+ const site='https://example.test/shop/',image='media/share.jpg';
+ const select='document.querySelector(\'meta[property="og:title"]\')';
+ const cases=[
+  {script:select+'.content="Updated";document.querySelector(\'meta[name="description"]\').content="Updated";',move:true},
+  {script:'console.log('+select+'.content);',move:false},
+  {script:select+'.content+="!";',move:false},
+  {script:'document.querySelector("meta[property]").content="Updated";',move:false},
+  {script:'document.querySelector(\'meta[property="og:image"]\').content="Updated";',move:false},
+  {script:'const selector=\'meta[property="og:title"]\';document.querySelector(selector).content="Updated";',move:false},
+  {script:select+'.content="Updated";console.log(document.querySelector(\'meta[property="og:image"]\').content);',move:false},
+  {script:select+'.content="Updated";',extra:'<meta name="og:image" property="og:title" content="Other">',move:false}
+ ];
+ for(const item of cases){
+  const graph={'@context':'https://schema.org','@type':'WebSite',url:site,image:site+image};
+  const source='<!doctype html><html><head><title>Workshop</title>'+
+   '<link rel="canonical" href="'+site+'index.html">'+
+   '<meta name="description" content="Description"><meta property="og:title" content="Title">'+
+   '<meta property="og:image" content="'+site+image+'?v=3#preview">'+(item.extra||'')+
+   '<script type="application/ld+json">'+JSON.stringify(graph)+'</script>'+
+   '</head><body><script src="logic/view.js"></script></body></html>';
+  const {root,out}=await fixture(t,new Map([['index.html',source],['logic/view.js',item.script]]),[image]);
+  const report=await build(root,out,require('../engines.cjs'),opts);
+  const moved=report.fileMap[image];
+  assert.equal(Boolean(moved),item.move,JSON.stringify({item,skipped:report.skippedFiles}));
+  const output=await fs.readFile(path.join(out,'index.html'),'utf8');
+  assert(output.includes(site+(moved||image)+'?v=3#preview'));
+  assert(output.includes(site+(moved||image)+'"'));
+  assert.deepEqual(await fs.readFile(path.join(out,moved||image)),Buffer.from([1,2,3,4]));
+  assert.equal(report.dependencyIssues.length,0);
+ }
+});
+
 test('a DOM identifier and its same-spelled const binding are distinct',async t=>{
  const html='<!doctype html><div id="detailPanel"></div><script src="logic/entry.js"></script>';
  const lookup='const detailPanel=document.getElementById("detailPanel");detailPanel.textContent="Found";';

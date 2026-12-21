@@ -2,7 +2,7 @@
 // Bounded project analysis. Never execute source code. Every proof has a
 // finite domain, a recognized syntax and a specific consumer.
 const path=require('node:path').posix,{scanMarkup,edits}=require('./markup.cjs'),{analyzeScript}=require('./flow.cjs'),{parseJS,walk:visit}=require('./script-mode.cjs');
-const {jsonStructure,jsonScript,structuredDocument,structuredResourceURLs,socialResourceURL}=require('./json.cjs'),{staticString}=require('./static-paths.cjs');
+const {jsonStructure,jsonScript,structuredDocument,structuredResourceURLs,socialMediaTag,socialResourceURL}=require('./json.cjs'),{staticString}=require('./static-paths.cjs');
 const norm=p=>p.replaceAll('\\','/'),ext=p=>path.extname(p).toLowerCase();
 const max=64,strings=values=>values.length<=max&&values.every(v=>typeof v==='string'&&v.length<=16384)?{kind:'strings',values:[...new Set(values)]}:null;
 const ident='[A-Za-z_][A-Za-z0-9_]*',atom="(?:'[^'\\\\<>$;]*'|\"[^\"\\\\<>$;]*\")";
@@ -951,9 +951,28 @@ function analyzeProject(text,paths,options={}){
   // be consumed by executable code or a content-dependent selector.
   let socialTextSafe=structuredTextSafe;
   if(socialData.size&&socialTextSafe){
-    for(const ast of scripts.values())visit(ast,n=>{
+    // A plain assignment to a statically identified, non-media meta element
+    // does not read the previous content or consume a media URL. In particular,
+    // localization can update page descriptions, titles and identities.
+    const isolatedMetaWrite=(n,parent)=>{
+      if(parent?.type!=='AssignmentExpression'||parent.operator!=='='||parent.left!==n)return false;
+      const call=n.object,callee=call?.callee;
+      if(call?.type!=='CallExpression'||call.optional||callee?.type!=='MemberExpression'||callee.optional||
+        callee.object?.type!=='Identifier'||callee.object.name!=='document'||member(callee)!=='querySelector'||call.arguments.length!==1)return false;
+      const selector=call.arguments[0];
+      if(selector?.type!=='Literal'||typeof selector.value!=='string')return false;
+      const match=/^meta\[(name|property)=(?:"([\w:-]+)"|'([\w:-]+)'|([\w:-]+))\]$/i.exec(selector.value);
+      if(!match)return false;
+      const key=match[1].toLowerCase(),value=(match[2]||match[3]||match[4]).toLowerCase();
+      if(socialMediaTag({name:'meta',attrs:[{name:key,value}]}))return false;
+      const matches=tags.filter(tag=>tag.name==='meta'&&tag.attrs.some(a=>a.name===key&&a.value?.toLowerCase()===value));
+      return matches.length>0&&matches.every(tag=>!socialMediaTag(tag)&&
+        tag.attrs.filter(a=>['name','property'].includes(a.name)).length===1);
+    };
+    for(const ast of scripts.values())visit(ast,(n,parent)=>{
       const k=member(n);
-      if(n.type==='MemberExpression'&&['content','attributes','outerHTML','innerHTML','getAttributeNames','getAttributeNode',
+      if(n.type==='MemberExpression'&&k==='content'&&!isolatedMetaWrite(n,parent))socialTextSafe=false;
+      if(n.type==='MemberExpression'&&['attributes','outerHTML','innerHTML','getAttributeNames','getAttributeNode',
         'getAttributeNS','setAttributeNS','getAttributeNodeNS','getNamedItem','getNamedItemNS'].includes(k))socialTextSafe=false;
       if(n.type==='CallExpression'&&['getAttribute','setAttribute','hasAttribute','removeAttribute','toggleAttribute'].includes(member(n.callee))){
         const a=n.arguments[0];if(a?.type!=='Literal'||typeof a.value!=='string'||a.value.toLowerCase()==='content')socialTextSafe=false;

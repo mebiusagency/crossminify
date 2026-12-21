@@ -4,6 +4,7 @@
 
 - Ship the CrossMinify Proprietary License with all four desktop packages. Personal and non-commercial use is free, and professional use is free below €50,000 in annual business revenue. At or above that threshold, a commercial license or written authorization is required. No activation gate or telemetry.
 - Recognize static Open Graph and Twitter Card media URLs using the declared project origin and mount. Coordinate their paths with JSON-LD and other recognized references, preserve exact query strings and fragments, and retain unresolved or observed URLs.
+- Distinguish plain writes to statically identified non-media metadata from observations of social media URLs, retaining conservative guards for reads, ambiguous selectors and dynamic media.
 - Add optional sponsorship through the native Marketplace link.
 - Organize the packaged README around quick start, verified illustrations, task guides, settings and diagnostics. Illustrate stable filenames and list the bundled engines.
 - Add Marketplace, support and author buttons. Document installation, local preview, exclusion patterns, independent transformation switches, size metrics and common build errors.
