@@ -96,7 +96,7 @@ async function verifyReadmeImages(readmeFrame,capture=async()=>{}){
     'high-fidelity','exclusions','build-report'
   ];
   const expectedButtons=[
-    {name:'marketplace',href:'https://marketplace.visualstudio.com/items?itemName=mebiusagency.crossminify',width:436,alt:'VS Code Marketplace'},
+    {name:'marketplace',href:'https://marketplace.visualstudio.com/items?itemName=mebiusagency.crossminify',width:408,alt:'VS Code extension'},
     {name:'support',href:'https://buy.stripe.com/4gMdR80IO0CtbX5eQtfrW02',width:436,alt:'Support CrossMinify'},
     {name:'agency',href:'https://mebius.cc',width:368,alt:'MEBIUS Agency, creator of CrossMinify'}
   ];
@@ -141,7 +141,15 @@ async function verifyReadmeImages(readmeFrame,capture=async()=>{}){
     assert(loaded,'A packaged README figure failed to load: '+await figure.getAttribute('src'));
     await capture('readme-'+name);
   }
-  for(const [selector,title] of [['h2','Support'],['h2','License'],['h3','Third-party components']]){
+  const mainTitles=['Table of contents','Features','Getting started','How-to guides','Settings reference',
+    'Transformation reference','Build report and troubleshooting','Support','License'];
+  assert.equal(await readmeFrame.locator('h1').filter({hasText:'CrossMinify'}).count(),1,'Expected one README title');
+  const renderedTitles=await readmeFrame.locator('h2').allTextContents();
+  assert.equal(renderedTitles.length,mainTitles.length,'Unexpected README section count');
+  for(const [index,title] of mainTitles.entries()){
+    assert(renderedTitles[index].includes(title),'Unexpected README section order: '+renderedTitles[index]);
+  }
+  for(const [selector,title] of [...mainTitles.map(title=>['h2',title]),['h3','Third-party components']]){
     const heading=readmeFrame.locator(selector).filter({hasText:title});
     assert.equal(await heading.count(),1,'Expected one README heading: '+title);
     await heading.scrollIntoViewIfNeeded({timeout:15000});
@@ -157,7 +165,7 @@ async function verifyReadmeImages(readmeFrame,capture=async()=>{}){
     assert(spacing.hasBreak&&spacing.gap>0,'Missing rendered spacing before README heading '+title+': '+JSON.stringify(spacing));
     await capture('readme-spacing-'+title.toLowerCase().replace(/[^a-z]+/g,'-'));
   }
-  console.log('Verified rendered spacing before the README Support, License and Third-party components headings.');
+  console.log('Verified README main heading order and rendered spacing before all major sections and Third-party components.');
   console.log(`Verified all ${figureNames.length} README figures and ${expectedButtons.length} action buttons in the native extension Details tab.`);
 }
 

@@ -137,9 +137,13 @@ async function verify(file,target,mode){
           }
         }else if(name==='extension/readme.md'){
           const readme=await entryText(archive,entry),notice=readme.split('## 📖 Table of contents')[0];
+          const licenseLink=/\[Read the complete license\]\((?:LICENSE|https:\/\/github\.com\/mebiusagency\/crossminify\/blob\/[^\s)]+\/LICENSE)\)\./;
+          const licenseSection=readme.split('## 📄 License')[1]||'';
           assert.match(notice,/Free for personal and commercial use\./);
-          assert.match(notice,/require separate written authorization/);
-          assert.match(notice,/Read the \[CrossMinify Proprietary License\]\((?:LICENSE|https:\/\/github\.com\/mebiusagency\/crossminify\/blob\/[^\s)]+\/LICENSE)\) \(English and French\) before installing or using CrossMinify\./);
+          assert.match(notice,licenseLink);
+          assert.match(licenseSection,/Redistribution or reuse of the CrossMinify engine/);
+          assert.match(licenseSection,/Separate written authorization/);
+          assert.match(licenseSection,licenseLink);
           assert.doesNotMatch(readme,/€50,000|EUR 50,000/);
         }else if(distributionLicenses.includes(name)){
           assert.equal(entry.fileName,licensePath);

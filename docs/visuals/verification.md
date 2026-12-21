@@ -22,6 +22,7 @@ The earlier SVG renderer and PNG exporters remain available for the samples in `
 | Inventory and exclusions | A referenced binary with a synthetic extension is copied byte-for-byte under its new name. Unreferenced text is included. The fixture also exercises Preserve files, Skip minification, Keep paths and Omit. |
 | Fidelity | The source and export share the exact OKLCH expression and JSON integer. The PNG has SHA-256 5e3d382db4dd83d59aa5742793ad6b7903409e865c83bcbc54835049f043bc15 before and after the move. |
 | Private report | The Compact fixture records one changed path with both a rename and a move. Exported web text goes from 382 to 341 bytes, or 10.7% less. The whole export goes from 542 to 501 bytes, or 7.6% less. These figures are uncompressed. |
+| Anonymized website validation | The README's five-line build summary is generated from a locally measured Flat-layout website validation report using the V1 engine: 46.5% web-text reduction, 269 identifiers obfuscated, 49 changed paths and 52 exported files. Only aggregate counts and format percentages are shown; the original project and private report are not published. This is an example, not a performance guarantee or a public reproducible benchmark. |
 | Settings | The manifest declares 36 visible controls and five hidden compatibility keys. The README documents both. |
 
 ## Publication surfaces
