@@ -119,6 +119,9 @@ const socialMediaProperties=new Set([
   'og:image','og:image:url','og:image:secure_url','og:video','og:video:url','og:video:secure_url',
   'og:audio','og:audio:url','og:audio:secure_url','twitter:image','twitter:image:src','twitter:player:stream'
 ]);
+function socialMediaTag(tag){
+  return tag.name==='meta'&&tag.attrs.some(a=>['name','property'].includes(a.name)&&socialMediaProperties.has(a.value?.toLowerCase()));
+}
 function socialResourceURL(tag,paths,site){
   if(tag.name!=='meta'||tag.dynamic||tag.attrs.some(a=>['itemprop','http-equiv','charset'].includes(a.name)))return null;
   const keys=tag.attrs.filter(a=>['name','property'].includes(a.name)),contents=tag.attrs.filter(a=>a.name==='content');
@@ -162,4 +165,4 @@ function jsonStructure(source,{values=false}={}){
   keys.sort((a,b)=>a.offset-b.offset);
   return {type:root.type,keys,...(values&&{strings})};
 }
-module.exports={minifyJSON,jsonStructure,jsonScript,structuredDocument,structuredResourceURLs,socialResourceURL,relocatedSocialURL,rewriteStructuredData};
+module.exports={minifyJSON,jsonStructure,jsonScript,structuredDocument,structuredResourceURLs,socialMediaTag,socialResourceURL,relocatedSocialURL,rewriteStructuredData};

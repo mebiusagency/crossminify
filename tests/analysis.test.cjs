@@ -357,6 +357,21 @@ test('PHP canonical and WebSite metadata authorize share-media relocation withou
  assert(output.includes(site+moved+'"'));
  assert(output.includes(site.slice(0,-1)+'<?='));
 });
+test('a proven PHP request path does not authorize arbitrary dynamic social media URLs',async t=>{
+ const site='https://gallery.example.test/',image='media/hero.jpg';
+ const graph={'@context':'https://schema.org','@type':'WebSite',url:site};
+ const source='<?php $requestPath = parse_url($_SERVER[\'REQUEST_URI\'], PHP_URL_PATH); ?>'+
+  '<!doctype html><html><head><title>Workshop</title>'+
+  '<link rel="canonical" href="'+site.slice(0,-1)+'<?= $requestPath ?>">'+
+  '<meta property="og:image" content="'+site.slice(0,-1)+'<?= $requestPath ?>">'+
+  '<script type="application/ld+json">'+JSON.stringify(graph)+'</script>'+
+  '</head><body><img src="'+image+'"></body></html>';
+ const {root,out}=await fixture(t,new Map([['index.php',source]]),[image]);
+ const report=await build(root,out,require('../engines.cjs'),opts);
+ assert.equal(report.fileMap[image],undefined);
+ assert.match(report.skippedFiles[image],/unresolved dynamic social media URL/);
+ assert.deepEqual(await fs.readFile(path.join(out,image)),Buffer.from([1,2,3,4]));
+});
 test('omission rejects a social-only media reference under a declared mount',async t=>{
  const site='https://example.test/shop/',image='media/hero.jpg';
  const html='<!doctype html><link rel="canonical" href="'+site+'index.html">'+

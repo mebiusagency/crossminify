@@ -2,7 +2,7 @@
 const path=require('node:path').posix,postcss=require('postcss'),valueParser=require('postcss-value-parser');
 const {scanMarkup,edits,finitePhpOutput,finiteMarkupValue}=require('./markup.cjs'),{parseJS,walk,syntaxIndex}=require('./script-mode.cjs');
 const {finiteStringPlan,finiteStringEdits,singleUseLocalStrings,preserveMatcher}=require('./static-paths.cjs');
-const {jsonScript,structuredDocument,structuredResourceURLs,socialResourceURL,relocatedSocialURL}=require('./json.cjs');
+const {jsonScript,structuredDocument,structuredResourceURLs,socialMediaTag,socialResourceURL,relocatedSocialURL}=require('./json.cjs');
 const {signatureAllocator}=require('./signatures.cjs');
 const norm=p=>p.replaceAll('\\','/');
 const isServerConfig=p=>/(?:^|\/)(?:\.htaccess|web\.config)$/i.test(norm(p));
@@ -538,6 +538,10 @@ function renameAssets(text,paths,options={}){
       // The reference is authorized only at its original, proven source span.
       const social=record&&t.attrs.some(a=>a.valueStart===record.content.valueStart&&a.value===record.reference)?
         record:socialResourceURL(t,pathsByName);
+      if(audit&&!options.assumeClosedWorld&&socialMediaTag(t)&&(t.dynamic||
+        t.attrs.some(a=>a.name==='content'&&/<\?|[{}]/.test(a.value||'')))){
+        block(p+': unresolved dynamic social media URL');
+      }
       if(social?.target){
         if(audit){
           edges.set(JSON.stringify([from,social.target,social.reference]),{from,target:social.target,reference:social.reference});
