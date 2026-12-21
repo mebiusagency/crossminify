@@ -2,18 +2,23 @@
 
 <a name="overview"></a>
 
-![CrossMinify, cross-file obfuscation and project-wide minification for VS Code](media/readme/v1/overview.png)
+![CrossMinify, cross-file obfuscation and project-wide minification for Visual Studio Code](media/readme/v1/overview.png)
 
-CrossMinify builds production exports of static and PHP websites in VS Code. It minifies HTML, PHP, CSS, JavaScript, JSON and SVG, and updates recognized references across the project when identifiers or file paths change.
+CrossMinify builds production exports of static and PHP websites in Visual Studio Code. It minifies HTML, PHP, CSS, JavaScript, JSON and SVG, and updates recognized references across the project when identifiers or file paths change.
 
-**By [MEBIUS Agency](https://mebius.cc)**  
-**VS Code extension ID:** `mebiusagency.crossminify`
-
-**[💜 Support CrossMinify](https://buy.stripe.com/4gMdR80IO0CtbX5eQtfrW02)**
+<p>
+  <a href="https://marketplace.visualstudio.com/items?itemName=mebiusagency.crossminify"><img src="media/readme/v1/button-marketplace.png" width="218" alt="VS Code Marketplace"></a>&nbsp;
+  <a href="https://buy.stripe.com/4gMdR80IO0CtbX5eQtfrW02"><img src="media/readme/v1/button-support.png" width="218" alt="Support CrossMinify"></a>&nbsp;
+  <a href="https://mebius.cc"><img src="media/readme/v1/button-agency.png" width="184" alt="MEBIUS Agency, creator of CrossMinify"></a>
+</p>
 
 ## 📖 Table of contents
 
 - [🚀 Getting started](#-getting-started)
+  - [Install](#install)
+  - [Commands](#commands)
+  - [Build a website](#build-a-website)
+  - [Minify a file](#minify-a-file)
 - [✨ Features](#-features)
   - [Minification](#minification)
   - [Cross-file obfuscation](#cross-file-obfuscation)
@@ -50,6 +55,12 @@ CrossMinify builds production exports of static and PHP websites in VS Code. It 
 
 ## 🚀 Getting started
 
+### Install
+
+In VS Code Desktop (1.101.0 or later), open Extensions and search for `mebiusagency.crossminify` to install the published release. If you have a platform-specific VSIX package, select **Extensions: Install from VSIX** in the Command Palette and choose the downloaded file.
+
+### Commands
+
 | VS Code command | Result |
 | --- | --- |
 | **CrossMinify: Minify file** | A minified sibling file, such as `theme.min.css`. |
@@ -60,9 +71,12 @@ CrossMinify builds production exports of static and PHP websites in VS Code. It 
 
 1. Open a trusted local folder in [desktop VS Code](#scope-and-compatibility). Use the folder that contains your deployment sources and save your changes.
 2. Open the Command Palette with `Ctrl+Shift+P` or `Cmd+Shift+P`. Run **CrossMinify: Obfuscate & minify project** and choose the source folder if prompted.
-3. Select **Open folder** to test the export or **Open report** to see what changed.
+3. Select **Open folder** to open the export in VS Code, or **Open report** to see what changed.
+4. Serve the exported folder locally at the intended deployment base path. Use a PHP-capable server for PHP projects. Test pages, links, scripts and resources before deploying.
 
 Deploy the generated folder. Keep the report private because it contains original-to-output mappings. If you see `.crossminify-incomplete` in the export, run a fresh build before deploying.
+
+> Opening an HTML file directly in a browser (`file://`) is not equivalent to serving it over HTTP. Root-relative paths, module imports and fetch requests may behave differently.
 
 ### Minify a file
 
@@ -91,7 +105,7 @@ CrossMinify compacts HTML, PHP, CSS, JavaScript, JSON and SVG. The CSS merge bel
 
 ### Cross-file obfuscation
 
-A project build gives eligible private identifiers shorter names and updates their recognized uses. In this example, `product-card` becomes `m0` in HTML, CSS and JavaScript. The [copyable example](#cross-file-example) also shows the same class in a PHP template.
+With **Obfuscation › Identifiers** enabled (the default), a project build gives eligible private identifiers shorter names and updates their recognized uses. In this example, `product-card` becomes `m0` in HTML, CSS and JavaScript. The [copyable example](#cross-file-example) also shows the same class in a PHP template.
 
 <img src="media/readme/v1/cross-file-obfuscation.png" width="800" alt="The product-card class becomes m0 in HTML, CSS and JavaScript">
 
@@ -112,7 +126,7 @@ CrossMinify can shorten a private variable shared by compatible scripts. It upda
 
 ### File renaming
 
-**File renaming** derives a short signature from the **path from the project root**, including the folder, filename and extension. In this **Original** layout build, the image and its recognized HTML, CSS and JavaScript references all use the new filename.
+**File renaming** (disabled by default) derives a short SHA-256-based signature from the **path from the project root**, including the folder, filename and extension. In this **Original** layout build, the image and its recognized HTML, CSS and JavaScript references all use the new filename.
 
 <img src="media/readme/v1/file-renaming.png" width="800" alt="CrossMinify derives xz1q from the path assets/banner.png. The export uses assets/xz1q.png for the file and its HTML, CSS and JavaScript references. Editing the image keeps the name when the source path and naming conditions stay the same.">
 
@@ -130,7 +144,7 @@ See [file and directory guides](#file-and-directory-guides) for the settings and
 
 #### Local binding mangling
 
-**JavaScript › Rename local variables** shortens eligible parameters and local variables. In this project build, the local helper also receives a shorter name. The output is formatted in the figure for readability.
+**JavaScript › Rename local variables** shortens eligible parameters and local variables during minification, independently of **Obfuscation › Identifiers**. In this project build, the local helper also receives a shorter name. The output is formatted in the figure for readability.
 
 <img src="media/readme/v1/local-binding-mangling.png" width="800" alt="The project build shortens local names inside window.render, including the helper function, parameters and labels variable">
 
@@ -319,7 +333,16 @@ fetch(`/images/${node.dataset.fileKey}.png`);
 | Keep a URL stable | **Keep paths** | Preserves the original path and allows changes to the contents. |
 | Exclude a file from the build | **Omit** | Leaves it out of the export. A recognized reference to it blocks the build. |
 
-Use exact names for **Keep identifiers**, for example `cta` for `.cta`. File rules take project-relative paths or patterns with `/` separators. For example, `public/**` matches paths under that folder.
+Use exact names for **Keep identifiers**, for example `cta` for `.cta`. File rules match case-sensitive paths relative to the project root, using `/` separators.
+
+| Pattern | Matches |
+| --- | --- |
+| `extras.css` | That file at the project root. |
+| `*.js` | JavaScript files at the root only. |
+| `**/*.js` | JavaScript files at any depth, including the root. |
+| `public/**` | Files under `public/` at any depth. |
+
+`?` matches one character within a path segment. Character classes, brace expansions and negation are not supported.
 
 ```json
 {
@@ -362,7 +385,7 @@ In `settings.json`, add the `crossminify.` prefix to any abbreviated key below. 
 | `balanced` (default) | Collapse eligible whitespace and boolean attributes, remove ordinary comments and keep attribute quotes. | Standard CSS and JavaScript. |
 | `advanced` | Balanced behavior with eligible attribute quotes removed. | Advanced CSS and thorough JavaScript compression. |
 
-After changing a profile, test the export with its dependencies.
+Profiles set minification defaults. They do not turn off project-wide identifier obfuscation or change the file renaming setting. To isolate either transformation, use its own switch under **Obfuscation**. Test the export with its dependencies after changing a profile.
 
 ### Minification and language options
 
@@ -802,10 +825,10 @@ Use the keys, source files and dedicated bindings together when declaring a priv
 
 #### Supported projects
 
-CrossMinify analyzes local UTF-8 static sites and PHP projects. PHP support depends on the [template patterns](#php-templates-and-partials) and references that static analysis can resolve. Use a deployment-only folder and review the exported files and exclusions. Unknown formats can be copied without conversion.
+CrossMinify analyzes local UTF-8 static sites and PHP projects, including standalone JSON or SVG folders with no HTML entry page. PHP support depends on the [template patterns](#php-templates-and-partials) and references that static analysis can resolve. Use a deployment-only folder and review the exported files and exclusions. Unknown formats can be copied without conversion.
 
 - **Static analysis limits.** Dynamic code, external libraries, templates, reflection, service workers, generated selectors and server routing can have effects that static analysis cannot prove.
-- **Deployment.** Regenerate local Subresource Integrity hashes separately after minification. Source map directives are outside the supported scope of production output.
+- **Deployment.** Local Subresource Integrity attributes require an unmodified target; a project build stops if it cannot establish that the referenced file is preserved. Source maps and surviving source map directives are not supported in production output. See [troubleshooting](#troubleshooting).
 - **Obfuscation.** Identifier mangling makes source names harder to read. Encryption and access control are separate mechanisms.
 
 #### Fidelity and source integrity
@@ -852,7 +875,7 @@ The private JSON report explains the summary file by file. Here are selected fie
 
 **Path changes** count each file once in `changedPaths`. The same file can appear in both `renamedFiles` (basename changed) and `movedFiles` (directory changed).
 
-**Size figures** measure uncompressed bytes. **Web text** includes every exported HTML, PHP, CSS, JS, JSON and SVG file, including preserved or unchanged files. The project total also includes media and other resources.
+**Size figures** measure uncompressed bytes. The headline minification percentage covers **web text**, including every exported HTML, PHP, CSS, JS, JSON and SVG file, even if preserved or unchanged. The project total also includes media and other resources. In this example the web-text reduction is 10.7%, while the entire export is 7.6% smaller. Network transfer and page speed are separate measurements.
 
 <details>
 <summary>Per-file outcomes, diagnostics and source revision</summary>
@@ -876,7 +899,9 @@ The detailed Output view adds per-format bytes, exported and changed file counts
 | --- | --- |
 | A class or path stayed unchanged | Review preserved identifiers or preserved file candidates in the report. An unresolved selector, external consumer or public route can preserve a candidate. |
 | A reference is flagged | Check `dependencyIssues` for missing, excluded or differently cased inputs, or for a relocation rejected during export. Check external URLs and runtime paths separately. |
-| Output looks or behaves differently | Test with the source dependencies. Try the **safe** profile, or use the relevant [exclusion](#exclusions) to isolate a transformation. |
+| Output looks or behaves differently | Serve the export with its intended dependencies and paths. Try the **safe** profile for minification, or use the separate [identifier, file and exclusion settings](#identifier-and-file-options) to isolate another transformation. |
+| Subresource Integrity error | Add the referenced local file to **Preserve files** to keep its original bytes and path. If the file needs to change, handle its integrity hashes separately in your deployment workflow. |
+| Source map error | Use production inputs without source map directives and disable any source-map generation options. Preserve files and Skip minification do not bypass this check. |
 | The command will not run | Trust the folder, save changes and check the Output channel. For Minify file, check the selected format, exclusions and existing sibling destination. |
 | The export has an incomplete marker | Run a fresh build. Deploy only the completed export. |
 
@@ -915,5 +940,7 @@ CrossMinify runs these libraries locally. The VSIX ships the required production
 | JSON and SVG | jsonc-parser and Saxes |
 
 See the exact versions in the [dependency lockfile](package-lock.json) and the bundled license information in the [third-party notices](THIRD-PARTY-NOTICES.md).
+
+Visual Studio Code and VS Code are trademarks of Microsoft Corporation. CrossMinify is an independent extension by MEBIUS Agency.
 
 Copyright © 2026 MEBIUS Agency. All rights reserved.

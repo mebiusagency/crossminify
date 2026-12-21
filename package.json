@@ -167,7 +167,7 @@
               "window.PRODUCTION = true"
             ],
             "scope": "resource",
-            "markdownDescription": "Remove development code during minification using configurable constants.\n\nWith `window.PRODUCTION = true` (default)  \n`if (!window.PRODUCTION) { debug(); }` → Removed\n\nAdd custom constants using `NAME = value`. Clear the list to disable substitution.\n\nRequires `#crossminify.minification.javascript#`. [Values, conflicts and precedence](https://github.com/mebiusagency/crossminify/blob/v1-foundation/README.md#development-code-removal)"
+            "markdownDescription": "Remove development code during minification using configurable constants.\n\nWith `window.PRODUCTION = true` (default)  \n`if (!window.PRODUCTION) { debug(); }` → Removed\n\nAdd custom constants using `NAME = value`. Clear the list to disable substitution.\n\nRequires `#crossminify.minification.javascript#`. [Values, conflicts and precedence](https://github.com/mebiusagency/crossminify/blob/release/v1-visual-documentation/README.md#development-code-removal)"
           },
           "crossminify.javascript.compileConstants": {
             "type": "array",
@@ -628,7 +628,7 @@
               }
             },
             "scope": "resource",
-            "markdownDescription": "Specify how your project uses names and files that cannot be tracked automatically. For example, list the file paths your scripts build at runtime.\n\n[Advanced contracts and examples](https://github.com/mebiusagency/crossminify/blob/v1-foundation/README.md#advanced-contracts)"
+            "markdownDescription": "Specify how your project uses names and files that cannot be tracked automatically. For example, list the file paths your scripts build at runtime.\n\n[Advanced contracts and examples](https://github.com/mebiusagency/crossminify/blob/release/v1-visual-documentation/README.md#advanced-contracts)"
           }
         }
       }
