@@ -6,11 +6,15 @@
 
 CrossMinify builds production exports of static and PHP websites in Visual Studio Code. It minifies HTML, PHP, CSS, JavaScript, JSON and SVG, and updates recognized references across the project when identifiers or file paths change.
 
+<br>
+
 <p>
   <a href="https://marketplace.visualstudio.com/items?itemName=mebiusagency.crossminify"><img src="media/readme/v1/button-marketplace.png" width="204" alt="VS Code extension"></a>&nbsp;&nbsp;
   <a href="https://buy.stripe.com/4gMdR80IO0CtbX5eQtfrW02"><img src="media/readme/v1/button-support.png" width="218" alt="Support CrossMinify"></a>&nbsp;&nbsp;
   <a href="https://mebius.cc"><img src="media/readme/v1/button-agency.png" width="184" alt="MEBIUS Agency, creator of CrossMinify"></a>
 </p>
+
+<br>
 
 ## 📖 Table of contents
 
