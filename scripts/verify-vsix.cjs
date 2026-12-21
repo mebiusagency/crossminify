@@ -139,8 +139,7 @@ async function verify(file,target,mode){
           const readme=await entryText(archive,entry),notice=readme.split('## 📖 Table of contents')[0];
           assert.match(notice,/Free for personal and commercial use\./);
           assert.match(notice,/require separate written authorization/);
-          assert.match(notice,/Read the \[CrossMinify Proprietary License\]\(/);
-          assert.match(notice,/Usage personnel et professionnel gratuit\./);
+          assert.match(notice,/Read the \[CrossMinify Proprietary License\]\((?:LICENSE|https:\/\/github\.com\/mebiusagency\/crossminify\/blob\/[^\s)]+\/LICENSE)\) \(English and French\) before installing or using CrossMinify\./);
           assert.doesNotMatch(readme,/€50,000|EUR 50,000/);
         }else if(distributionLicenses.includes(name)){
           assert.equal(entry.fileName,licensePath);

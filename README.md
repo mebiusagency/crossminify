@@ -9,8 +9,8 @@ CrossMinify builds production exports of static and PHP websites in Visual Studi
 **License:** Free for personal and commercial use. Redistribution, reuse of the engine and integration into third-party products or services require separate written authorization. Read the [CrossMinify Proprietary License](LICENSE) (English and French) before installing or using CrossMinify.
 
 <p>
-  <a href="https://marketplace.visualstudio.com/items?itemName=mebiusagency.crossminify"><img src="media/readme/v1/button-marketplace.png" width="218" alt="VS Code Marketplace"></a>&nbsp;
-  <a href="https://buy.stripe.com/4gMdR80IO0CtbX5eQtfrW02"><img src="media/readme/v1/button-support.png" width="218" alt="Support CrossMinify"></a>&nbsp;
+  <a href="https://marketplace.visualstudio.com/items?itemName=mebiusagency.crossminify"><img src="media/readme/v1/button-marketplace.png" width="204" alt="VS Code extension"></a>&nbsp;&nbsp;
+  <a href="https://buy.stripe.com/4gMdR80IO0CtbX5eQtfrW02"><img src="media/readme/v1/button-support.png" width="218" alt="Support CrossMinify"></a>&nbsp;&nbsp;
   <a href="https://mebius.cc"><img src="media/readme/v1/button-agency.png" width="184" alt="MEBIUS Agency, creator of CrossMinify"></a>
 </p>
 
