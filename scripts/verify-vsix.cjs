@@ -41,12 +41,18 @@ async function verify(file,target,mode){
   assert.equal(extension.license,'SEE LICENSE IN LICENSE');
   assert.equal(packages[''].license,extension.license);
   assert.equal(extension.pricing,'Free');
+  assert.match(extension.description,/Free for personal and commercial use\./);
   if(mode==='--release'){
     assert.match(extension.crossminifyRevision,/^[0-9a-f]{40}$/);
   }
   const releaseLicense=licenseText(await readFile(join(__dirname,'..','LICENSE'),'utf8'));
   const icon=await readFile(join(__dirname,'..',extension.icon));
   assert(releaseLicense.trim(),'Distribution license is empty');
+  assert.match(releaseLicense,/Personal, educational, non-profit and professional use are all free,/);
+  assert.match(releaseLicense,/Les usages personnels, éducatifs, à but non lucratif et professionnels\nsont gratuits/);
+  assert.match(releaseLicense,/Separate written authorization is required to embed or integrate/);
+  assert.match(releaseLicense,/Une autorisation écrite distincte est nécessaire/);
+  assert.doesNotMatch(releaseLicense,/€50,000|EUR 50,000|50 000 euros/);
   const iconPath='extension/'+extension.icon;
   const licensePath='extension/LICENSE.txt';
   const archive=await openZip(file,{lazyEntries:true,strictFileNames:true});
@@ -131,9 +137,11 @@ async function verify(file,target,mode){
           }
         }else if(name==='extension/readme.md'){
           const readme=await entryText(archive,entry),notice=readme.split('## 📖 Table of contents')[0];
-          assert.match(notice,/professional use by businesses with annual revenue below €50,000/);
-          assert.match(notice,/commercial license is required at or above €50,000/);
-          assert.match(notice,/By installing or using CrossMinify, you agree to the \[CrossMinify Proprietary License\]\(/);
+          assert.match(notice,/Free for personal and commercial use\./);
+          assert.match(notice,/require separate written authorization/);
+          assert.match(notice,/Read the \[CrossMinify Proprietary License\]\(/);
+          assert.match(notice,/Usage personnel et professionnel gratuit\./);
+          assert.doesNotMatch(readme,/€50,000|EUR 50,000/);
         }else if(distributionLicenses.includes(name)){
           assert.equal(entry.fileName,licensePath);
           assert.equal(licenseText(await entryText(archive,entry)),releaseLicense);

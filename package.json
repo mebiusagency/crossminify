@@ -1,7 +1,7 @@
 {
   "name": "crossminify",
   "displayName": "CrossMinify",
-  "description": "Project-wide minification, cross-file obfuscation and file renaming. Free for personal use and professional use below €50,000 annual revenue; commercial license required at or above.",
+  "description": "Project-wide minification, cross-file obfuscation and file renaming. Free for personal and commercial use.",
   "version": "1.0.0",
   "publisher": "mebiusagency",
   "engines": {

@@ -6,7 +6,9 @@
 
 CrossMinify builds production exports of static and PHP websites in Visual Studio Code. It minifies HTML, PHP, CSS, JavaScript, JSON and SVG, and updates recognized references across the project when identifiers or file paths change.
 
-**License:** Free for personal and non-commercial use, and for professional use by businesses with annual revenue below €50,000 (excluding VAT and similar taxes). A commercial license is required at or above €50,000. By installing or using CrossMinify, you agree to the [CrossMinify Proprietary License](LICENSE).
+**License:** Free for personal and commercial use. Redistribution, reuse of the engine and integration into third-party products or services require separate written authorization. Read the [CrossMinify Proprietary License](LICENSE) before installing or using CrossMinify.
+
+**Licence :** Usage personnel et professionnel gratuit. Redistribution, réutilisation du moteur et intégration à des produits ou services tiers soumises à autorisation écrite distincte. [Licence complète en français](LICENSE).
 
 <p>
   <a href="https://marketplace.visualstudio.com/items?itemName=mebiusagency.crossminify"><img src="media/readme/v1/button-marketplace.png" width="218" alt="VS Code Marketplace"></a>&nbsp;
@@ -1029,9 +1031,9 @@ Report issues or ask for help through [GitHub Issues](https://github.com/mebiusa
 - CrossMinify and VS Code versions, and your operating system.
 - Relevant settings and a small reproduction.
 
-Remove private names and paths before sharing reports.
+Remove private names and paths before sharing reports. Report suspected security vulnerabilities privately through [MEBIUS Agency](https://mebius.cc/), not through public issues. Do not send sensitive project data.
 
-CrossMinify runs locally, requires no account and sends no telemetry.
+CrossMinify runs locally, requires no account and sends no telemetry. VS Code, distribution platforms and optional external support or payment services have their own privacy terms.
 
 <br>
 
@@ -1039,22 +1041,22 @@ CrossMinify runs locally, requires no account and sends no telemetry.
 
 ## 📄 License
 
-CrossMinify is proprietary software with publicly viewable source code.
+CrossMinify is proprietary software with publicly viewable source code. Personal and commercial use is free for everyone, without a revenue threshold.
 
 | Use | License |
 | --- | --- |
-| Personal, educational and other non-commercial use | Free |
-| Professional use below €50,000 annual business revenue (excluding VAT and similar taxes) | Free, including paid client work |
-| Professional use at or above €50,000 annual business revenue | [Commercial license or written authorization](https://mebius.cc/) |
-| Integration into a third-party product, service, API or white-label solution | Separate written authorization |
+| Personal, educational and non-profit use | Free |
+| Professional use, including internal workflows and paid client work | Free |
+| Use, sale and distribution of your generated websites and files | Free, no royalties or attribution to MEBIUS Agency |
+| Redistribution or reuse of the CrossMinify engine, or offering its functionality as a third-party product, service, API or white-label solution | [Separate written authorization](https://mebius.cc/) |
 
-Eligibility is determined from the business using CrossMinify and its most recent completed financial year, not the turnover of unrelated clients. See the [complete license](LICENSE) for group, currency and new-business provisions. All authorized users have the same features, without activation keys, accounts, telemetry or usage quotas.
+All authorized users have the same features, without activation keys, accounts, telemetry or usage quotas. Contributions are voluntary and do not purchase additional rights unless separately agreed.
 
-You retain your rights in your websites and files and may use, modify, sell and distribute the generated output without royalties or mandatory attribution to MEBIUS Agency. CrossMinify claims no ownership of your input or output. Rights in third-party material remain subject to their own terms.
+You retain your rights in your websites and files. CrossMinify claims no ownership of your input or output. Rights in third-party material remain subject to their own terms.
 
-The license reserves redistribution, reuse of the extension code, and integration into third-party products or services for separate written authorization, subject to mandatory rights and GitHub's platform terms.
+Using CrossMinify to build a website or application for a client is permitted. Embedding the engine itself in a product or providing its functionality to others as a service requires separate authorization, subject to mandatory rights and GitHub's platform terms.
 
-By installing or using CrossMinify after these terms have been brought to your attention, you agree to the [CrossMinify Proprietary License](LICENSE).
+Read the [complete license in English and French](LICENSE) before installing or using CrossMinify.
 
 <br>
 
