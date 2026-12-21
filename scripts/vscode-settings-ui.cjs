@@ -89,6 +89,61 @@ async function verifyMenu(window,setting,schema,id,capture){
   assert.equal(await selectedLabel(),schema.default,id+' default after the menu is dismissed');
 }
 
+async function verifyReadmeImages(readmeFrame,capture=async()=>{}){
+  const figureNames=[
+    'overview','minification','cross-file-obfuscation','shared-json-keys','cross-script-mangling',
+    'file-renaming','directory-restructuring','local-binding-mangling','development-code-removal',
+    'high-fidelity','exclusions','build-report'
+  ];
+  const expectedButtons=[
+    {name:'marketplace',href:'https://marketplace.visualstudio.com/items?itemName=mebiusagency.crossminify',width:436,alt:'VS Code Marketplace'},
+    {name:'support',href:'https://buy.stripe.com/4gMdR80IO0CtbX5eQtfrW02',width:436,alt:'Support CrossMinify'},
+    {name:'agency',href:'https://mebius.cc',width:368,alt:'MEBIUS Agency, creator of CrossMinify'}
+  ];
+  const images=readmeFrame.locator('img[src*="/media/readme/v1/"]');
+  const figures=readmeFrame.locator('img[src*="/media/readme/v1/"]:not([src*="/media/readme/v1/button-"])');
+  const buttons=readmeFrame.locator('img[src*="/media/readme/v1/button-"]');
+  await figures.nth(figureNames.length-1).waitFor({state:'attached',timeout:15000});
+  await buttons.nth(expectedButtons.length-1).waitFor({state:'attached',timeout:15000});
+  assert.equal(await figures.count(),figureNames.length,'The installed README must contain all approved figures');
+  assert.equal(await buttons.count(),expectedButtons.length,'The installed README must contain all approved action buttons');
+  assert.equal(await images.count(),figureNames.length+expectedButtons.length,'Unexpected README image');
+  const orderedNames=await images.evaluateAll(nodes=>nodes.map(img=>img.getAttribute('src').split('/').pop()));
+  assert.deepEqual(orderedNames,['overview.png',...expectedButtons.map(button=>'button-'+button.name+'.png'),...figureNames.slice(1).map(name=>name+'.png')],
+    'The action buttons must appear after the banner and before the feature figures');
+  const hiddenImages=readmeFrame.locator('details img[src*="/media/readme/v1/"]');
+  assert.equal(await hiddenImages.count(),0,'The README must show the figures and buttons inline');
+  for(const [index,expected] of expectedButtons.entries()){
+    const button=buttons.nth(index);
+    assert((await button.getAttribute('src')).endsWith('/button-'+expected.name+'.png'),'Unexpected README button at position '+index);
+    assert(await button.isVisible(),'Each button must be visible without expanding a section');
+    await button.scrollIntoViewIfNeeded({timeout:15000});
+    const rendered=await button.evaluate(async img=>{
+      await img.decode();
+      const link=img.closest('a');
+      const href=link?.getAttribute('data-href')||link?.getAttribute('href');
+      return {width:img.naturalWidth,height:img.naturalHeight,alt:img.getAttribute('alt'),
+        href:href?new URL(href,document.baseURI).href:null};
+    });
+    assert.deepEqual(rendered,{width:expected.width,height:96,alt:expected.alt,href:new URL(expected.href).href},
+      'A packaged README button or its accessible link is incorrect: '+expected.name);
+  }
+  await capture('readme-buttons');
+  for(const [index,name] of figureNames.entries()){
+    const figure=figures.nth(index);
+    assert((await figure.getAttribute('src')).endsWith('/'+name+'.png'),'Unexpected README figure at position '+index);
+    assert(await figure.isVisible(),'Each figure must be visible without expanding a section');
+    await figure.scrollIntoViewIfNeeded({timeout:15000});
+    const loaded=await figure.evaluate(async img=>{
+      await img.decode();
+      return img.naturalWidth===1300&&img.naturalHeight>0;
+    });
+    assert(loaded,'A packaged README figure failed to load: '+await figure.getAttribute('src'));
+    await capture('readme-'+name);
+  }
+  console.log(`Verified all ${figureNames.length} README figures and ${expectedButtons.length} action buttons in the native extension Details tab.`);
+}
+
 async function main(vsix){
   assert(vsix,'An installed VSIX is required');
   const root=await fs.mkdtemp(path.join(os.tmpdir(),'crossminify-settings-ui-'));
@@ -275,29 +330,7 @@ async function main(vsix){
       if(!readmeFrame)await delay(250);
     }
     assert(readmeFrame,'The installed VSIX must show its README in the native extension Details tab');
-    const figureNames=[
-      'overview','minification','cross-file-obfuscation','shared-json-keys','cross-script-mangling',
-      'file-renaming','directory-restructuring','local-binding-mangling','development-code-removal',
-      'high-fidelity','exclusions','build-report'
-    ];
-    const figures=readmeFrame.locator('img[src*="/media/readme/v1/"]');
-    await figures.nth(figureNames.length-1).waitFor({state:'attached',timeout:15000});
-    assert.equal(await figures.count(),figureNames.length,'The installed README must contain all approved figures');
-    const hiddenFigures=readmeFrame.locator('details img[src*="/media/readme/v1/"]');
-    assert.equal(await hiddenFigures.count(),0,'The README must show the figures inline');
-    for(const [index,name] of figureNames.entries()){
-      const figure=figures.nth(index);
-      assert((await figure.getAttribute('src')).endsWith('/'+name+'.png'),'Unexpected README figure at position '+index);
-      assert(await figure.isVisible(),'Each figure must be visible without expanding a section');
-      await figure.scrollIntoViewIfNeeded({timeout:15000});
-      const loaded=await figure.evaluate(async img=>{
-        await img.decode();
-        return img.naturalWidth===1300&&img.naturalHeight>0;
-      });
-      assert(loaded,'A packaged README figure failed to load: '+await figure.getAttribute('src'));
-      await capture('readme-'+name);
-    }
-    console.log(`Verified all ${figureNames.length} README figures in the native extension Details tab.`);
+    await verifyReadmeImages(readmeFrame,capture);
     await sendRequest('minify-file');
     await window.locator('.tab').filter({hasText:'individual.js'}).first().waitFor({timeout:15000});
     const palette=window.locator('.quick-input-widget');
@@ -362,5 +395,5 @@ async function run(){
     else await vscode.commands.executeCommand('workbench.action.openSettings','@id:'+id);
   }
 }
-module.exports={run};
+module.exports={run,verifyReadmeImages};
 if(require.main===module)main(process.argv[2]).catch(error=>{console.error(error);process.exitCode=1;});
