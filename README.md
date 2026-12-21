@@ -12,8 +12,6 @@ CrossMinify builds production exports of static and PHP websites in Visual Studi
   <a href="https://mebius.cc"><img src="media/readme/v1/button-agency.png" width="184" alt="MEBIUS Agency, creator of CrossMinify"></a>
 </p>
 
-<br>
-
 ## 📖 Table of contents
 
 <details>
