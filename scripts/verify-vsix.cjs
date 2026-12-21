@@ -144,7 +144,7 @@ async function verify(file,target,mode){
           assert.match(licenseSection,/Personal and commercial use is free for everyone/);
           assert(licenseSection.includes('| Use, sale and distribution of your generated websites and files | Free |'));
           assert.match(licenseSection,/Redistribution or reuse of the CrossMinify engine/);
-          assert.match(licenseSection,/Separate written authorization/);
+          assert.match(licenseSection,/^\| Redistribution or reuse of the CrossMinify engine,.*\| Written authorization required \|$/m);
           assert.match(licenseSection,licenseLink);
           assert.doesNotMatch(readme,/€50,000|EUR 50,000/);
         }else if(distributionLicenses.includes(name)){

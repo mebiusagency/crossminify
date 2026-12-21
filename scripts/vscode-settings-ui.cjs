@@ -188,6 +188,20 @@ async function verifyReadmeImages(readmeFrame,capture=async()=>{}){
     await heading.scrollIntoViewIfNeeded({timeout:15000});
     const spacing=await heading.evaluate(node=>{
       let hasBreak=false,previous=node.previousElementSibling;
+      const visibleBreak=br=>br?.matches('br')&&br.getClientRects().length&&getComputedStyle(br).display!=='none';
+      const buttons=previous?[...previous.querySelectorAll('img[src*="/media/readme/v1/button-"]')]:[];
+      if(buttons.length===3){
+        const rects=buttons.map(button=>button.getBoundingClientRect());
+        const intro=previous.previousElementSibling;
+        const minimumGap=parseFloat(getComputedStyle(previous).lineHeight)||16;
+        return {
+          hasBreak:Boolean(visibleBreak(previous.firstElementChild)&&
+            visibleBreak(previous.lastElementChild)&&visibleBreak(previous.lastElementChild.previousElementSibling)),
+          gap:node.getBoundingClientRect().top-Math.max(...rects.map(rect=>rect.bottom)),
+          beforeGap:intro?Math.min(...rects.map(rect=>rect.top))-intro.getBoundingClientRect().bottom:0,
+          minimumGap,buttonBlock:true
+        };
+      }
       while(previous&&!previous.textContent.trim()&&!previous.querySelector('img,table,hr')){
         const br=previous.matches('br')?previous:previous.querySelector('br');
         if(br&&br.getClientRects().length&&getComputedStyle(br).display!=='none')hasBreak=true;
@@ -195,7 +209,9 @@ async function verifyReadmeImages(readmeFrame,capture=async()=>{}){
       }
       return {hasBreak,gap:previous?node.getBoundingClientRect().top-previous.getBoundingClientRect().bottom:0};
     });
-    assert(spacing.hasBreak&&spacing.gap>0,'Missing rendered spacing before README heading '+title+': '+JSON.stringify(spacing));
+    assert(spacing.hasBreak&&spacing.gap>0&&(!spacing.buttonBlock||
+      (spacing.beforeGap>=spacing.minimumGap&&spacing.gap>=spacing.minimumGap)),
+      'Missing rendered spacing before README heading '+title+': '+JSON.stringify(spacing));
     await capture('readme-spacing-'+title.toLowerCase().replace(/[^a-z]+/g,'-'));
   }
   console.log('Verified README main heading order and rendered spacing before all major sections and Third-party components.');
