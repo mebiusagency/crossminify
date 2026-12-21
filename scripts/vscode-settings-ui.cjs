@@ -141,6 +141,23 @@ async function verifyReadmeImages(readmeFrame,capture=async()=>{}){
     assert(loaded,'A packaged README figure failed to load: '+await figure.getAttribute('src'));
     await capture('readme-'+name);
   }
+  for(const [selector,title] of [['h2','Support'],['h2','License'],['h3','Third-party components']]){
+    const heading=readmeFrame.locator(selector).filter({hasText:title});
+    assert.equal(await heading.count(),1,'Expected one README heading: '+title);
+    await heading.scrollIntoViewIfNeeded({timeout:15000});
+    const spacing=await heading.evaluate(node=>{
+      let hasBreak=false,previous=node.previousElementSibling;
+      while(previous&&!previous.textContent.trim()&&!previous.querySelector('img,table,hr')){
+        const br=previous.matches('br')?previous:previous.querySelector('br');
+        if(br&&br.getClientRects().length&&getComputedStyle(br).display!=='none')hasBreak=true;
+        previous=previous.previousElementSibling;
+      }
+      return {hasBreak,gap:previous?node.getBoundingClientRect().top-previous.getBoundingClientRect().bottom:0};
+    });
+    assert(spacing.hasBreak&&spacing.gap>0,'Missing rendered spacing before README heading '+title+': '+JSON.stringify(spacing));
+    await capture('readme-spacing-'+title.toLowerCase().replace(/[^a-z]+/g,'-'));
+  }
+  console.log('Verified rendered spacing before the README Support, License and Third-party components headings.');
   console.log(`Verified all ${figureNames.length} README figures and ${expectedButtons.length} action buttons in the native extension Details tab.`);
 }
 

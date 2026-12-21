@@ -6,6 +6,7 @@
 - Add optional sponsorship through the native Marketplace link.
 - Organize the packaged README around quick start, verified illustrations, task guides, settings and diagnostics. Illustrate stable filenames and list the bundled engines.
 - Add Marketplace, support and author buttons. Document installation, local preview, exclusion patterns, independent transformation switches, size metrics and common build errors.
+- Add consistent vertical spacing between README sections while keeping related headings grouped.
 - Clarify native Settings with compact, verified examples. Show one label per menu option and illustrate folder layout with the same filename in all three modes.
 
 - Add **CrossMinify: Minify file** for HTML, PHP, CSS, JavaScript, JSON and SVG. Create a sibling `.min` file from the command palette, editor or Explorer.
