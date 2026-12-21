@@ -4,7 +4,7 @@
 
 ![CrossMinify, cross-file obfuscation and project-wide minification for Visual Studio Code](media/readme/v1/overview.png)
 
-CrossMinify creates smaller production exports of static and PHP websites directly in Visual Studio Code. Minify HTML, PHP, CSS, JavaScript, JSON and SVG, obfuscate eligible private identifiers across files and rename eligible resources while keeping recognized references consistent. Your original files remain untouched.
+CrossMinify builds production exports of static and PHP websites in Visual Studio Code. It minifies HTML, PHP, CSS, JavaScript, JSON and SVG, and updates recognized references across the project when identifiers or file paths change.
 
 <p>
   <a href="https://marketplace.visualstudio.com/items?itemName=mebiusagency.crossminify"><img src="media/readme/v1/button-marketplace.png" width="204" alt="VS Code extension"></a>&nbsp;&nbsp;
@@ -18,9 +18,99 @@ CrossMinify creates smaller production exports of static and PHP websites direct
 
 ## 📖 Table of contents
 
-[Features](#features) · [Getting started](#getting-started) · [How-to guides](#how-to-guides)
+- [🚀 Getting started](#getting-started)
+  - [Install](#install)
+  - [Commands](#commands)
+  - [Build a website](#build-a-website)
+  - [Minify a file](#minify-a-file)
+- [✨ Features](#features)
+  - [Minification](#minification)
+  - [Cross-file obfuscation](#cross-file-obfuscation)
+  - [File renaming](#file-renaming)
+  - [Directory restructuring](#directory-restructuring)
+  - [JavaScript optimization](#javascript-optimization)
+  - [High fidelity](#high-fidelity)
+  - [Controls and the private report](#controls-and-the-private-report)
+    - [Exclusion examples](#exclusion-examples)
+    - [Build output](#build-output)
+- [🛠 How-to guides](#how-to-guides)
+  - [Development code removal](#development-code-removal)
+  - [Cross-file example](#cross-file-example)
+  - [File and directory guides](#file-and-directory-guides)
+  - [Exclusions](#exclusions)
+- [⚙ Settings reference](#settings-reference)
+  - [Optimization profiles](#optimization-profiles)
+  - [Minification and language options](#minification-and-language-options)
+  - [Identifier and file options](#identifier-and-file-options)
+  - [Exclusion settings](#exclusion-settings)
+  - [Advanced engine options](#advanced-engine-options)
+  - [Existing settings keys](#existing-settings-keys)
+- [🔎 Transformation reference](#transformation-reference)
+  - [What CrossMinify does](#what-crossminify-does)
+  - [Automatic project analysis](#automatic-project-analysis)
+  - [Project layout](#project-layout)
+  - [Advanced contracts](#advanced-contracts)
+  - [Scope and compatibility](#scope-and-compatibility)
+- [📋 Build report and troubleshooting](#build-report-and-troubleshooting)
+  - [Build report](#build-report)
+  - [Troubleshooting](#troubleshooting)
+- [💬 Support](#support)
+- [📄 License and dependencies](#license)
+  - [Third-party components](#third-party-components)
 
-[Settings reference](#settings-reference) · [Transformation reference](#transformation-reference) · [Build report and troubleshooting](#build-report-and-troubleshooting) · [Support](#support) · [License](#license)
+---
+
+<br>
+
+<a name="getting-started"></a>
+
+## 🚀 Getting started
+
+### Install
+
+In VS Code Desktop (1.101.0 or later), open Extensions and search for `mebiusagency.crossminify` to install the published release. If you have a platform-specific VSIX package, select **Extensions: Install from VSIX** in the Command Palette and choose the downloaded file.
+
+<br>
+
+### Commands
+
+| VS Code command | Result |
+| --- | --- |
+| **CrossMinify: Minify file** | A minified sibling file, such as `theme.min.css`. |
+| **CrossMinify: Obfuscate & minify project** | A deployable folder and a private JSON report beside the source folder. |
+| **CrossMinify: Open settings** | The extension's native VS Code Settings. |
+
+<br>
+
+### Build a website
+
+1. Open a trusted local folder in [desktop VS Code](#scope-and-compatibility). Use the folder that contains your deployment sources and save your changes.
+2. Open the Command Palette with `Ctrl+Shift+P` or `Cmd+Shift+P`. Run **CrossMinify: Obfuscate & minify project** and choose the source folder if prompted.
+3. Select **Open folder** to open the export in VS Code, or **Open report** to see what changed.
+4. Serve the exported folder locally at the intended deployment base path. Use a PHP-capable server for PHP projects. Test pages, links, scripts and resources before deploying.
+
+Deploy the generated folder. Keep the report private because it contains original-to-output mappings. If you see `.crossminify-incomplete` in the export, run a fresh build before deploying.
+
+> Opening an HTML file directly in a browser (`file://`) is not equivalent to serving it over HTTP. Root-relative paths, module imports and fetch requests may behave differently.
+
+<br>
+
+### Minify a file
+
+Select a saved HTML, PHP, CSS, JS, JSON or SVG file. Run **CrossMinify: Minify file** from the Command Palette, editor context menu or Explorer. Enable **Minification › SVG** to minify an SVG.
+
+For example, `theme.css` produces `theme.min.css` beside it. The notification shows the size change and offers **Open file**.
+
+<details>
+<summary>Destination conflicts and file rules</summary>
+
+- The output path must be free. CrossMinify rejects `.min` inputs, disabled formats and files matched by **Preserve files**, **Skip minification** or **Omit**.
+- Test filename-sensitive code with its original dependencies before substituting the file. Compile constants apply only to the selected file. Use consistent values across the site.
+- Project builds apply the normal rules to existing `.min` files. [`regenerateMinAliases`](#advanced-contracts) can regenerate eligible aliases from their original counterparts.
+
+</details>
+
+---
 
 <br>
 
@@ -151,67 +241,7 @@ The source folder, deployable folder and private JSON report sit beside each oth
 
 <img src="media/readme/v1/build-report.png" width="800" alt="A source folder named site, a timestamped deployable folder, and a sibling JSON report">
 
-An example from an anonymized local website validation using the Flat layout:
-
-```text
-✅ Successfully CrossMinified
-📉 46.5% minification (PHP 24%, CSS 50%, JS 80%, JSON 22%, SVG 1%)
-🔒 269 identifiers obfuscated
-🏷️ 49 file paths changed
-52 files exported
-```
-
-The minification percentage measures uncompressed web text, not the entire project or page speed. Results depend on the source, settings and supported references.
-
-<br>
-
-<a name="getting-started"></a>
-
-## 🚀 Getting started
-
-### Install
-
-In VS Code Desktop (1.101.0 or later), open Extensions and search for `mebiusagency.crossminify` to install the published release. If you have a platform-specific VSIX package, select **Extensions: Install from VSIX** in the Command Palette and choose the downloaded file.
-
-<br>
-
-### Commands
-
-| VS Code command | Result |
-| --- | --- |
-| **CrossMinify: Minify file** | A minified sibling file, such as `theme.min.css`. |
-| **CrossMinify: Obfuscate & minify project** | A deployable folder and a private JSON report beside the source folder. |
-| **CrossMinify: Open settings** | The extension's native VS Code Settings. |
-
-<br>
-
-### Build a website
-
-1. Open a trusted local folder in [desktop VS Code](#scope-and-compatibility). Use the folder that contains your deployment sources and save your changes.
-2. Open the Command Palette with `Ctrl+Shift+P` or `Cmd+Shift+P`. Run **CrossMinify: Obfuscate & minify project** and choose the source folder if prompted.
-3. Select **Open folder** to open the export in VS Code, or **Open report** to see what changed.
-4. Serve the exported folder locally at the intended deployment base path. Use a PHP-capable server for PHP projects. Test pages, links, scripts and resources before deploying.
-
-Deploy the generated folder. Keep the report private because it contains original-to-output mappings. If you see `.crossminify-incomplete` in the export, run a fresh build before deploying.
-
-> Opening an HTML file directly in a browser (`file://`) is not equivalent to serving it over HTTP. Root-relative paths, module imports and fetch requests may behave differently.
-
-<br>
-
-### Minify a file
-
-Select a saved HTML, PHP, CSS, JS, JSON or SVG file. Run **CrossMinify: Minify file** from the Command Palette, editor context menu or Explorer. Enable **Minification › SVG** to minify an SVG.
-
-For example, `theme.css` produces `theme.min.css` beside it. The notification shows the size change and offers **Open file**.
-
-<details>
-<summary>Destination conflicts and file rules</summary>
-
-- The output path must be free. CrossMinify rejects `.min` inputs, disabled formats and files matched by **Preserve files**, **Skip minification** or **Omit**.
-- Test filename-sensitive code with its original dependencies before substituting the file. Compile constants apply only to the selected file. Use consistent values across the site.
-- Project builds apply the normal rules to existing `.min` files. [`regenerateMinAliases`](#advanced-contracts) can regenerate eligible aliases from their original counterparts.
-
-</details>
+---
 
 <br>
 
@@ -388,6 +418,8 @@ Start with a deployment-only folder and review the export for confidential files
 
 </details>
 
+---
+
 <br>
 
 <a name="settings-reference"></a>
@@ -397,8 +429,6 @@ Start with a deployment-only folder and review the export for confidential files
 Run **CrossMinify: Open settings**, or search VS Code Settings for `@ext:mebiusagency.crossminify`. Use workspace settings for one project and folder settings for a specific folder in a multi-root workspace.
 
 In `settings.json`, add the `crossminify.` prefix to any abbreviated key below. For example, `minification.SVG` becomes `crossminify.minification.SVG`.
-
-[Optimization profiles](#optimization-profiles) · [Minification and language options](#minification-and-language-options) · [Identifier and file options](#identifier-and-file-options) · [Exclusion settings](#exclusion-settings) · [Advanced engine options](#advanced-engine-options) · [Existing settings keys](#existing-settings-keys)
 
 <br>
 
@@ -613,16 +643,18 @@ Folder settings override workspace settings, which override user settings. At th
 
 VS Code derives some labels from key names. It displays **Development Code Removal** and may show **Crossminify** in key-derived categories. The SVG key uses uppercase letters so its label reads **SVG**.
 
+
+---
+
 <br>
 
-<a name="transformation-reference"></a>
 <a name="technical-documentation"></a>
+
+<a name="transformation-reference"></a>
 
 ## 🔎 Transformation reference
 
 Check which transformations apply to your site and which dependencies can keep a name or path in place.
-
-[What CrossMinify does](#what-crossminify-does) · [Automatic project analysis](#automatic-project-analysis) · [Project layout](#project-layout) · [Advanced contracts](#advanced-contracts) · [Scope and compatibility](#scope-and-compatibility)
 
 <br>
 
@@ -926,6 +958,8 @@ CrossMinify analyzes local UTF-8 static sites and PHP projects, including standa
 
 </details>
 
+---
+
 <br>
 
 <a name="build-report-and-troubleshooting"></a>
@@ -936,7 +970,19 @@ CrossMinify analyzes local UTF-8 static sites and PHP projects, including standa
 
 After a build, open **View › Output** and select **CrossMinify** for the summary. Use **Open report** in the build notification for the mappings and per-file details.
 
-The [build output](#build-output) shows a real website validation. The private JSON report explains the summary file by file. These selected fields come from the separate, reproducible [Compact build example](#rename-a-resource-and-move-it):
+An example from an anonymized local website validation using the Flat layout:
+
+```text
+✅ Successfully CrossMinified
+📉 46.5% minification (PHP 24%, CSS 50%, JS 80%, JSON 22%, SVG 1%)
+🔒 269 identifiers obfuscated
+🏷️ 49 file paths changed
+52 files exported
+```
+
+Results depend on the source, settings and supported references.
+
+The private JSON report explains the summary file by file. Here are selected fields from the separate, reproducible [Compact build example](#rename-a-resource-and-move-it).
 
 ```json
 {
@@ -987,6 +1033,8 @@ The detailed Output view adds per-format bytes, exported and changed file counts
 | The command will not run | Trust the folder, save changes and check the Output channel. For Minify file, check the selected format, exclusions and existing sibling destination. |
 | The export has an incomplete marker | Run a fresh build. Deploy only the completed export. |
 
+---
+
 <br>
 
 <a name="support"></a>
@@ -1017,9 +1065,11 @@ CrossMinify is proprietary software with publicly viewable source code. Personal
 | Use, sale and distribution of your generated websites and files | Free, no royalties or attribution to MEBIUS Agency |
 | Redistribution or reuse of the CrossMinify engine, or offering its functionality as a third-party product, service, API or white-label solution | [Separate written authorization](https://mebius.cc/) |
 
-All authorized users have the same features, with no activation keys, accounts, telemetry or usage quotas. Donations are voluntary and grant no additional rights unless separately agreed.
+All authorized users have the same features, without activation keys, accounts, telemetry or usage quotas. Contributions are voluntary and do not purchase additional rights unless separately agreed.
 
-You retain your rights in your websites and files. CrossMinify claims no ownership of your input or output. Third-party licenses, mandatory rights and GitHub's platform terms remain unaffected.
+You retain your rights in your websites and files. CrossMinify claims no ownership of your input or output. Rights in third-party material remain subject to their own terms.
+
+Using CrossMinify to build a website or application for a client is permitted. Embedding the engine itself in a product or providing its functionality to others as a service requires separate authorization, subject to mandatory rights and GitHub's platform terms.
 
 [Read the complete license](LICENSE).
 

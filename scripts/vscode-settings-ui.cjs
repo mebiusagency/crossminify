@@ -141,9 +141,18 @@ async function verifyReadmeImages(readmeFrame,capture=async()=>{}){
     assert(loaded,'A packaged README figure failed to load: '+await figure.getAttribute('src'));
     await capture('readme-'+name);
   }
-  const mainTitles=['Table of contents','Features','Getting started','How-to guides','Settings reference',
+  const mainTitles=['Table of contents','Getting started','Features','How-to guides','Settings reference',
     'Transformation reference','Build report and troubleshooting','Support','License'];
   assert.equal(await readmeFrame.locator('h1').filter({hasText:'CrossMinify'}).count(),1,'Expected one README title');
+  const toc=await readmeFrame.locator('h2').filter({hasText:'Table of contents'}).evaluate(node=>{
+    const list=node.nextElementSibling;
+    if(!list||list.tagName!=='UL')return null;
+    return {sections:list.querySelectorAll(':scope > li').length,
+      nestedEntries:list.querySelectorAll('li ul li').length,
+      hasThirdLevel:!!list.querySelector('li ul li ul li')};
+  });
+  assert(toc&&toc.sections===8&&toc.nestedEntries>=26&&toc.hasThirdLevel,
+    'The detailed, hierarchical README table of contents must be preserved: '+JSON.stringify(toc));
   const renderedTitles=await readmeFrame.locator('h2').allTextContents();
   assert.equal(renderedTitles.length,mainTitles.length,'Unexpected README section count');
   for(const [index,title] of mainTitles.entries()){
