@@ -134,7 +134,7 @@ jobs:
       - name: Package native platform dependencies
         shell: bash
         env:
-          RELEASE: ${{ inputs.release }}
+          RELEASE: ${{ inputs.release || startsWith(github.ref, 'refs/heads/release/') }}
         run: |
           license_options=(--skip-license)
           if [[ "$RELEASE" == 'true' ]]; then
@@ -149,7 +149,7 @@ jobs:
       - name: Verify packaged files and dependency versions
         shell: bash
         env:
-          RELEASE: ${{ inputs.release }}
+          RELEASE: ${{ inputs.release || startsWith(github.ref, 'refs/heads/release/') }}
         run: |
           target=${{ steps.platform.outputs.target }}
           args=("crossminify-test-$target.vsix" "$target")

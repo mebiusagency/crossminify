@@ -139,8 +139,10 @@ async function verify(file,target,mode){
           const readme=await entryText(archive,entry),notice=readme.split('## 📖 Table of contents')[0];
           const licenseLink=/\[Read the complete license\]\((?:LICENSE|https:\/\/github\.com\/mebiusagency\/crossminify\/blob\/[^\s)]+\/LICENSE)\)\./;
           const licenseSection=readme.split('## 📄 License')[1]||'';
-          assert.match(notice,/Free for personal and commercial use\./);
-          assert.match(notice,licenseLink);
+          assert.doesNotMatch(notice,/Free for personal and commercial use\./);
+          assert.doesNotMatch(notice,licenseLink);
+          assert.match(licenseSection,/Personal and commercial use is free for everyone/);
+          assert(licenseSection.includes('| Use, sale and distribution of your generated websites and files | Free |'));
           assert.match(licenseSection,/Redistribution or reuse of the CrossMinify engine/);
           assert.match(licenseSection,/Separate written authorization/);
           assert.match(licenseSection,licenseLink);

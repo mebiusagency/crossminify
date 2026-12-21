@@ -12,51 +12,117 @@ CrossMinify builds production exports of static and PHP websites in Visual Studi
   <a href="https://mebius.cc"><img src="media/readme/v1/button-agency.png" width="184" alt="MEBIUS Agency, creator of CrossMinify"></a>
 </p>
 
-**Free for personal and commercial use.** [Read the complete license](LICENSE).
-
 <br>
 
 ## 📖 Table of contents
 
-- [🚀 Getting started](#getting-started)
-  - [Install](#install)
-  - [Commands](#commands)
-  - [Build a website](#build-a-website)
-  - [Minify a file](#minify-a-file)
-- [✨ Features](#features)
-  - [Minification](#minification)
-  - [Cross-file obfuscation](#cross-file-obfuscation)
-  - [File renaming](#file-renaming)
-  - [Directory restructuring](#directory-restructuring)
-  - [JavaScript optimization](#javascript-optimization)
-  - [High fidelity](#high-fidelity)
-  - [Controls and the private report](#controls-and-the-private-report)
-    - [Exclusion examples](#exclusion-examples)
-    - [Build output](#build-output)
-- [🛠 How-to guides](#how-to-guides)
-  - [Development code removal](#development-code-removal)
-  - [Cross-file example](#cross-file-example)
-  - [File and directory guides](#file-and-directory-guides)
-  - [Exclusions](#exclusions)
-- [⚙ Settings reference](#settings-reference)
-  - [Optimization profiles](#optimization-profiles)
-  - [Minification and language options](#minification-and-language-options)
-  - [Identifier and file options](#identifier-and-file-options)
-  - [Exclusion settings](#exclusion-settings)
-  - [Advanced engine options](#advanced-engine-options)
-  - [Existing settings keys](#existing-settings-keys)
-- [🔎 Transformation reference](#transformation-reference)
-  - [What CrossMinify does](#what-crossminify-does)
-  - [Automatic project analysis](#automatic-project-analysis)
-  - [Project layout](#project-layout)
-  - [Advanced contracts](#advanced-contracts)
-  - [Scope and compatibility](#scope-and-compatibility)
-- [📋 Build report and troubleshooting](#build-report-and-troubleshooting)
-  - [Build report](#build-report)
-  - [Troubleshooting](#troubleshooting)
-- [💬 Support](#support)
-- [📄 License and dependencies](#license)
-  - [Third-party components](#third-party-components)
+<details>
+<summary><a href="#getting-started">🚀 Getting started</a></summary>
+
+- [Install](#install)
+- [Commands](#commands)
+- [Build a website](#build-a-website)
+- [Minify a file](#minify-a-file)
+
+</details>
+
+<details>
+<summary><a href="#features">✨ Features</a></summary>
+
+- [Minification](#minification)
+- [Cross-file obfuscation](#cross-file-obfuscation)
+  - [Shared JSON keys](#shared-json-keys)
+  - [Shared JavaScript variables](#shared-javascript-variables)
+- [File renaming](#file-renaming)
+- [Directory restructuring](#directory-restructuring)
+- [JavaScript optimization](#javascript-optimization)
+  - [Local binding mangling](#local-binding-mangling)
+  - [Development-only code](#development-only-code)
+- [High fidelity](#high-fidelity)
+- [Controls and the private report](#controls-and-the-private-report)
+  - [Exclusion examples](#exclusion-examples)
+  - [Build output](#build-output)
+
+</details>
+
+<details>
+<summary><a href="#how-to-guides">🛠 How-to guides</a></summary>
+
+- [Development code removal](#development-code-removal)
+- [Cross-file example](#cross-file-example)
+- [File and directory guides](#file-and-directory-guides)
+  - [Rename a resource and move it](#rename-a-resource-and-move-it)
+  - [Compare layouts without changing the filename](#compare-layouts-without-changing-the-filename)
+- [Exclusions](#exclusions)
+
+</details>
+
+<details>
+<summary><a href="#settings-reference">⚙ Settings reference</a></summary>
+
+- [Optimization profiles](#optimization-profiles)
+- [Minification and language options](#minification-and-language-options)
+  - [Format switches](#format-switches)
+  - [HTML options](#html-options)
+  - [CSS optimization](#css-optimization)
+  - [JavaScript options](#javascript-options)
+- [Identifier and file options](#identifier-and-file-options)
+  - [Obfuscation settings](#obfuscation-settings)
+  - [Files and folders](#files-and-folders)
+  - [Renaming by file type](#renaming-by-file-type)
+- [Exclusion settings](#exclusion-settings)
+  - [Default preservation rules](#default-preservation-rules)
+- [Advanced engine options](#advanced-engine-options)
+- [Existing settings keys](#existing-settings-keys)
+
+</details>
+
+<details>
+<summary><a href="#transformation-reference">🔎 Transformation reference</a></summary>
+
+- [What CrossMinify does](#what-crossminify-does)
+- [Automatic project analysis](#automatic-project-analysis)
+  - [JavaScript and DOM references](#javascript-and-dom-references)
+  - [JavaScript names and properties](#javascript-names-and-properties)
+  - [PHP templates and partials](#php-templates-and-partials)
+  - [Private PHP names](#private-php-names)
+  - [Dictionary keys](#dictionary-keys)
+- [Project layout](#project-layout)
+  - [File renaming scope](#file-renaming-scope)
+  - [What can move?](#what-can-move)
+  - [Moving folders together](#moving-folders-together)
+  - [Media and companion files](#media-and-companion-files)
+  - [Other supported relocations](#other-supported-relocations)
+  - [Stable names and collisions](#stable-names-and-collisions)
+- [Advanced contracts](#advanced-contracts)
+  - [Names and selectors](#names-and-selectors)
+  - [Dictionary contracts](#dictionary-contracts)
+  - [Templates and runtime URLs](#templates-and-runtime-urls)
+  - [Files and engine options](#files-and-engine-options)
+  - [Defaults and precedence](#defaults-and-precedence)
+  - [Example workspace settings](#example-workspace-settings)
+- [Scope and compatibility](#scope-and-compatibility)
+  - [Supported projects](#supported-projects)
+  - [Fidelity and source integrity](#fidelity-and-source-integrity)
+
+</details>
+
+<details>
+<summary><a href="#build-report-and-troubleshooting">📋 Build report and troubleshooting</a></summary>
+
+- [Build report](#build-report)
+- [Troubleshooting](#troubleshooting)
+
+</details>
+
+<a href="#support">💬 Support</a>
+
+<details>
+<summary><a href="#license">📄 License</a></summary>
+
+- [Third-party components](#third-party-components)
+
+</details>
 
 ---
 
@@ -1062,7 +1128,7 @@ CrossMinify is proprietary software with publicly viewable source code. Personal
 | --- | --- |
 | Personal, educational and non-profit use | Free |
 | Professional use, including internal workflows and paid client work | Free |
-| Use, sale and distribution of your generated websites and files | Free, no royalties or attribution to MEBIUS Agency |
+| Use, sale and distribution of your generated websites and files | Free |
 | Redistribution or reuse of the CrossMinify engine, or offering its functionality as a third-party product, service, API or white-label solution | [Separate written authorization](https://mebius.cc/) |
 
 All authorized users have the same features, without activation keys, accounts, telemetry or usage quotas. Contributions are voluntary and do not purchase additional rights unless separately agreed.

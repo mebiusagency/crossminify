@@ -145,14 +145,38 @@ async function verifyReadmeImages(readmeFrame,capture=async()=>{}){
     'Transformation reference','Build report and troubleshooting','Support','License'];
   assert.equal(await readmeFrame.locator('h1').filter({hasText:'CrossMinify'}).count(),1,'Expected one README title');
   const toc=await readmeFrame.locator('h2').filter({hasText:'Table of contents'}).evaluate(node=>{
-    const list=node.nextElementSibling;
-    if(!list||list.tagName!=='UL')return null;
-    return {sections:list.querySelectorAll(':scope > li').length,
-      nestedEntries:list.querySelectorAll('li ul li').length,
-      hasThirdLevel:!!list.querySelector('li ul li ul li')};
+    const siblings=[];
+    for(let element=node.nextElementSibling;element&&element.tagName!=='H2';element=element.nextElementSibling){
+      siblings.push(element);
+    }
+    const details=siblings.filter(element=>element.tagName==='DETAILS');
+    const links=siblings.flatMap(element=>[
+      ...(element.matches('a')?[element]:[]),...element.querySelectorAll('a')
+    ]).filter(link=>link.textContent.trim());
+    const sections=siblings.flatMap(element=>{
+      if(element.tagName==='DETAILS'){
+        const link=element.querySelector('summary a');
+        return link?[link.textContent.trim()]:[];
+      }
+      return [element.matches('a')?element:null,...element.querySelectorAll('a')]
+        .filter(link=>link?.textContent.trim()).map(link=>link.textContent.trim());
+    });
+    const nestedEntries=details.reduce((count,element)=>count+element.querySelectorAll('li').length,0);
+    const hasThirdLevel=details.some(element=>element.querySelector('li ul li'));
+    const allClosed=details.every(element=>!element.open);
+    const first=details[0],summary=first?.querySelector('summary');
+    let opens=false,closes=false;
+    if(summary){
+      summary.click();
+      opens=first.open;
+      summary.click();
+      closes=!first.open;
+    }
+    return {sections:sections.length,links:links.length,nestedEntries,hasThirdLevel,allClosed,opens,closes,details:details.length};
   });
-  assert(toc&&toc.sections===8&&toc.nestedEntries>=26&&toc.hasThirdLevel,
-    'The detailed, hierarchical README table of contents must be preserved: '+JSON.stringify(toc));
+  assert(toc.sections===8&&toc.details===7&&toc.links===72&&toc.nestedEntries===64&&
+    toc.hasThirdLevel&&toc.allClosed&&toc.opens&&toc.closes,
+    'The detailed, collapsible README table of contents must be preserved: '+JSON.stringify(toc));
   const renderedTitles=await readmeFrame.locator('h2').allTextContents();
   assert.equal(renderedTitles.length,mainTitles.length,'Unexpected README section count');
   for(const [index,title] of mainTitles.entries()){
