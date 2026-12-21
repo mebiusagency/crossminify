@@ -1,0 +1,74 @@
+name: Publish approved release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Exact package.json version to publish
+        required: true
+        type: string
+      revision:
+        description: Full commit SHA approved for publication
+        required: true
+        type: string
+      approved:
+        description: I have validated the release candidate and approved publication
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: marketplace-release
+  cancel-in-progress: false
+jobs:
+  gate:
+    if: github.ref == 'refs/heads/main' && inputs.approved
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify approved revision and distribution license
+        env:
+          APPROVED_VERSION: ${{ inputs.version }}
+          APPROVED_REVISION: ${{ inputs.revision }}
+        run: |
+          test "$APPROVED_REVISION" = "$GITHUB_SHA"
+          test -s LICENSE
+          node -e 'const p=require("./package.json"); if(p.version!==process.env.APPROVED_VERSION || p.publisher!=="mebiusagency" || !p.license || p.license==="UNLICENSED") process.exit(1)'
+  validate:
+    needs: gate
+    uses: ./.github/workflows/ci.yml
+    with:
+      release: true
+  publish:
+    needs: validate
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: crossminify-test-build-*
+          path: validated-packages
+          merge-multiple: true
+      - name: Verify the four licensed VSIX before publishing
+        run: |
+          npm pkg set "crossminifyRevision=$(git rev-parse HEAD)"
+          targets=(linux-x64 win32-x64 darwin-x64 darwin-arm64)
+          packages=()
+          for target in "${targets[@]}"; do
+            package="validated-packages/crossminify-test-$target.vsix"
+            node scripts/verify-vsix.cjs "$package" "$target" --release
+            packages+=("$package")
+          done
+          npx --no-install vsce publish --oidc --packagePath "${packages[@]}"

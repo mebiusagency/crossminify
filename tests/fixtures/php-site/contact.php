@@ -1,0 +1,1 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Contact</title><link rel="stylesheet" href="styles/house.css"></head><body><?php require __DIR__ . '/partials/header.php'; ?><main class="houseMain"><h1>Contact</h1><p>Visit us by the water.</p></main><?php require __DIR__ . '/partials/footer.php'; ?></body></html>

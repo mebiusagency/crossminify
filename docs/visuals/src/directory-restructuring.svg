@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="398" viewBox="0 0 840 398" role="img" aria-labelledby="title description" xml:space="preserve">
+<title id="title">Directory restructuring</title><desc id="description">The same renamed banner keeps its directory in Original, moves into a short directory in Compact, and moves to the root in Flat. A kept public path stays fixed.</desc>
+  <rect x="0.5" y="0.5" width="839" height="397" fill="#181325" stroke="#423552" rx="20"/>
+  <path d="M32 29H48V34H37V55H48V60H32Z" fill="#ECE5F5" stroke="none" stroke-width="1"/>
+  <path d="M68 29H52V34H63V55H52V60H68Z" fill="#B58CF2" stroke="none" stroke-width="1"/>
+  <text x="86" y="54" fill="#ECE5F5" font-size="30" font-family="Segoe UI" font-weight="700" text-anchor="start">Directory restructuring</text>
+  <line x1="32" y1="75" x2="808" y2="75" stroke="#423552" stroke-width="1.5"/>
+  <rect x="32" y="101" width="256" height="238" fill="#211931" stroke="none" rx="10"/>
+  <text x="48" y="132" fill="#ECE5F5" font-size="23" font-family="Segoe UI" font-weight="700" text-anchor="start">Original</text>
+  <text x="48" y="159" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="400" text-anchor="start">Keep folders</text>
+  <text x="48" y="195" fill="#ECE5F5" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">build/</text>
+  <line x1="54" y1="202" x2="54" y2="290" stroke="#726183" stroke-width="1.5"/>
+  <line x1="54" y1="224" x2="69" y2="224" stroke="#726183" stroke-width="1.5"/>
+  <text x="77" y="230" fill="#ECE5F5" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">assets/</text>
+  <line x1="80" y1="235" x2="80" y2="252" stroke="#726183" stroke-width="1.5"/>
+  <line x1="80" y1="252" x2="96" y2="252" stroke="#726183" stroke-width="1.5"/>
+  <text x="105" y="258" fill="#ECE5F5" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">xz1q.png</text>
+  <line x1="54" y1="276" x2="69" y2="276" stroke="#726183" stroke-width="1.5"/>
+  <text x="77" y="282" fill="#C3B7D1" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">public/</text>
+  <line x1="80" y1="289" x2="80" y2="305" stroke="#726183" stroke-width="1.5"/>
+  <line x1="80" y1="305" x2="96" y2="305" stroke="#726183" stroke-width="1.5"/>
+  <text x="105" y="311" fill="#C3B7D1" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">badge.png</text>
+  <rect x="292" y="101" width="256" height="238" fill="#211931" stroke="none" rx="10"/>
+  <text x="308" y="132" fill="#ECE5F5" font-size="23" font-family="Segoe UI" font-weight="700" text-anchor="start">Compact</text>
+  <text x="308" y="159" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="400" text-anchor="start">Shorten folders</text>
+  <text x="308" y="195" fill="#ECE5F5" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">build/</text>
+  <line x1="314" y1="202" x2="314" y2="290" stroke="#726183" stroke-width="1.5"/>
+  <line x1="314" y1="224" x2="329" y2="224" stroke="#B58CF2" stroke-width="1.5"/>
+  <text x="337" y="230" fill="#B58CF2" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">vv58/</text>
+  <line x1="340" y1="235" x2="340" y2="252" stroke="#726183" stroke-width="1.5"/>
+  <line x1="340" y1="252" x2="356" y2="252" stroke="#726183" stroke-width="1.5"/>
+  <text x="365" y="258" fill="#ECE5F5" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">xz1q.png</text>
+  <line x1="314" y1="276" x2="329" y2="276" stroke="#726183" stroke-width="1.5"/>
+  <text x="337" y="282" fill="#C3B7D1" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">public/</text>
+  <line x1="340" y1="289" x2="340" y2="305" stroke="#726183" stroke-width="1.5"/>
+  <line x1="340" y1="305" x2="356" y2="305" stroke="#726183" stroke-width="1.5"/>
+  <text x="365" y="311" fill="#C3B7D1" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">badge.png</text>
+  <rect x="552" y="101" width="256" height="238" fill="#211931" stroke="none" rx="10"/>
+  <text x="568" y="132" fill="#ECE5F5" font-size="23" font-family="Segoe UI" font-weight="700" text-anchor="start">Flat</text>
+  <text x="568" y="159" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="400" text-anchor="start">Move to root</text>
+  <text x="568" y="195" fill="#ECE5F5" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">build/</text>
+  <line x1="574" y1="202" x2="574" y2="290" stroke="#726183" stroke-width="1.5"/>
+  <line x1="574" y1="224" x2="589" y2="224" stroke="#B58CF2" stroke-width="1.5"/>
+  <text x="597" y="230" fill="#B58CF2" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">xz1q.png</text>
+  <line x1="574" y1="276" x2="589" y2="276" stroke="#726183" stroke-width="1.5"/>
+  <text x="597" y="282" fill="#C3B7D1" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">public/</text>
+  <line x1="600" y1="289" x2="600" y2="305" stroke="#726183" stroke-width="1.5"/>
+  <line x1="600" y1="305" x2="616" y2="305" stroke="#726183" stroke-width="1.5"/>
+  <text x="625" y="311" fill="#C3B7D1" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">badge.png</text>
+  <text x="32" y="371" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="400" text-anchor="start">Keep paths protects public/badge.png in all three layouts.</text>
+</svg>

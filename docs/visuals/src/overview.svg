@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="348" viewBox="0 0 840 348" role="img" aria-labelledby="title description" xml:space="preserve">
+<title id="title">CrossMinify</title><desc id="description">Cross-file obfuscation and project-wide minification for VS Code. One class name changes in HTML, CSS and JavaScript.</desc>
+  <rect x="0.5" y="0.5" width="839" height="347" fill="#181325" stroke="#423552" rx="20"/>
+  <path d="M32 29H48V34H37V55H48V60H32Z" fill="#ECE5F5" stroke="none" stroke-width="1"/>
+  <path d="M68 29H52V34H63V55H52V60H68Z" fill="#B58CF2" stroke="none" stroke-width="1"/>
+  <text x="86" y="54" fill="#ECE5F5" font-size="30" font-family="Segoe UI" font-weight="700" text-anchor="start">CrossMinify</text>
+  <line x1="32" y1="75" x2="808" y2="75" stroke="#423552" stroke-width="1.5"/>
+  <text x="32" y="113" fill="#ECE5F5" font-size="28" font-family="Segoe UI" font-weight="700" text-anchor="start">Cross-file obfuscation &amp; project-wide minification</text>
+  <text x="32" y="143" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="400" text-anchor="start">For VS Code</text>
+  <line x1="32" y1="169" x2="808" y2="169" stroke="#423552" stroke-width="1.5"/>
+  <text x="32" y="211" fill="#ECE5F5" font-size="23" font-family="Segoe UI" font-weight="700" text-anchor="start">One identifier, three files</text>
+  <text x="32" y="268" fill="#C3B7D1" font-size="23" font-family="Consolas" font-weight="400" text-anchor="start">product-card</text>
+  <line x1="207" y1="259" x2="247" y2="259" stroke="#B58CF2" stroke-width="2"/>
+  <polygon points="247,259 239,255 239,263" fill="#B58CF2" stroke="none" stroke-width="1"/>
+  <text x="264" y="268" fill="#B58CF2" font-size="28" font-family="Consolas" font-weight="400" text-anchor="start">m0</text>
+  <line x1="336" y1="201" x2="336" y2="315" stroke="#423552" stroke-width="1.5"/>
+  <text x="366" y="221" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="700" text-anchor="start">HTML</text>
+  <text x="451" y="221" fill="#B58CF2" font-size="21" font-family="Consolas" font-weight="400" text-anchor="start">class=&quot;m0&quot;</text>
+  <line x1="366" y1="236" x2="808" y2="236" stroke="#423552" stroke-width="1.5"/>
+  <text x="366" y="265" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="700" text-anchor="start">CSS</text>
+  <text x="451" y="265" fill="#B58CF2" font-size="21" font-family="Consolas" font-weight="400" text-anchor="start">.m0{color:red}</text>
+  <line x1="366" y1="280" x2="808" y2="280" stroke="#423552" stroke-width="1.5"/>
+  <text x="366" y="309" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="700" text-anchor="start">JS</text>
+  <text x="451" y="309" fill="#B58CF2" font-size="21" font-family="Consolas" font-weight="400" text-anchor="start">querySelector(&quot;.m0&quot;)</text>
+</svg>

@@ -1,0 +1,21 @@
+.github/**
+tests/**
+scripts/**
+docs/**
+media/readme/**
+.gitignore
+AGENTS.md
+.vscode/**
+*.vsix
+*.report.json
+
+.vscode-test/**
+
+research-output/**
+CONTRIBUTING.md
+*.zip
+.env
+.env.*
+
+# Embedded CSS uses CrossMinify's Clean-CSS callback.
+node_modules/lightningcss-*/**

@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="625" viewBox="0 0 840 625" role="img" aria-labelledby="title description" xml:space="preserve">
+<title id="title">Minification</title><desc id="description">Before and after examples across six formats. The SVG row shows exact path compaction in project mode.</desc>
+  <rect x="0.5" y="0.5" width="839" height="624" fill="#181325" stroke="#423552" rx="20"/>
+  <path d="M32 29H48V34H37V55H48V60H32Z" fill="#ECE5F5" stroke="none" stroke-width="1"/>
+  <path d="M68 29H52V34H63V55H52V60H68Z" fill="#B58CF2" stroke="none" stroke-width="1"/>
+  <text x="86" y="54" fill="#ECE5F5" font-size="30" font-family="Segoe UI" font-weight="700" text-anchor="start">Minification</text>
+  <line x1="32" y1="75" x2="808" y2="75" stroke="#423552" stroke-width="1.5"/>
+  <text x="32" y="111" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="700" text-anchor="start">SOURCE</text>
+  <text x="444" y="111" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="700" text-anchor="start">MINIFIED</text>
+  <text x="32" y="148" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="700" text-anchor="start">HTML</text>
+  <text x="32" y="182" fill="#C3B7D1" font-size="18" font-family="Consolas" font-weight="400" text-anchor="start">&lt;p title = &quot;Ready&quot;&gt;A  B&lt;/p&gt;</text>
+  <line x1="392" y1="175" x2="425" y2="175" stroke="#B58CF2" stroke-width="2"/>
+  <polygon points="425,175 417,171 417,179" fill="#B58CF2" stroke="none" stroke-width="1"/>
+  <text x="444" y="182" fill="#B58CF2" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">&lt;p title=&quot;Ready&quot;&gt;A  B&lt;/p&gt;</text>
+  <line x1="32" y1="197" x2="808" y2="197" stroke="#423552" stroke-width="1.5"/>
+  <text x="32" y="223" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="700" text-anchor="start">PHP</text>
+  <text x="32" y="257" fill="#C3B7D1" font-size="18" font-family="Consolas" font-weight="400" text-anchor="start">&lt;?php echo &quot;A  B&quot; ; ?&gt;</text>
+  <line x1="392" y1="250" x2="425" y2="250" stroke="#B58CF2" stroke-width="2"/>
+  <polygon points="425,250 417,246 417,254" fill="#B58CF2" stroke="none" stroke-width="1"/>
+  <text x="444" y="257" fill="#B58CF2" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">&lt;?php echo&quot;A  B&quot;;?&gt;</text>
+  <line x1="32" y1="272" x2="808" y2="272" stroke="#423552" stroke-width="1.5"/>
+  <text x="32" y="298" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="700" text-anchor="start">CSS</text>
+  <text x="32" y="332" fill="#C3B7D1" font-size="18" font-family="Consolas" font-weight="400" text-anchor="start">.card { color: red; }</text>
+  <line x1="392" y1="325" x2="425" y2="325" stroke="#B58CF2" stroke-width="2"/>
+  <polygon points="425,325 417,321 417,329" fill="#B58CF2" stroke="none" stroke-width="1"/>
+  <text x="444" y="332" fill="#B58CF2" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">.card{color:red}</text>
+  <line x1="32" y1="347" x2="808" y2="347" stroke="#423552" stroke-width="1.5"/>
+  <text x="32" y="373" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="700" text-anchor="start">JavaScript</text>
+  <text x="32" y="407" fill="#C3B7D1" font-size="18" font-family="Consolas" font-weight="400" text-anchor="start">window.showNotice ( &quot;Ready&quot; ) ;</text>
+  <line x1="392" y1="400" x2="425" y2="400" stroke="#B58CF2" stroke-width="2"/>
+  <polygon points="425,400 417,396 417,404" fill="#B58CF2" stroke="none" stroke-width="1"/>
+  <text x="444" y="407" fill="#B58CF2" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">window.showNotice(&quot;Ready&quot;);</text>
+  <line x1="32" y1="422" x2="808" y2="422" stroke="#423552" stroke-width="1.5"/>
+  <text x="32" y="448" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="700" text-anchor="start">JSON</text>
+  <text x="32" y="482" fill="#C3B7D1" font-size="18" font-family="Consolas" font-weight="400" text-anchor="start">{ &quot;text&quot; : &quot;A  B&quot; }</text>
+  <line x1="392" y1="475" x2="425" y2="475" stroke="#B58CF2" stroke-width="2"/>
+  <polygon points="425,475 417,471 417,479" fill="#B58CF2" stroke="none" stroke-width="1"/>
+  <text x="444" y="482" fill="#B58CF2" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">{&quot;text&quot;:&quot;A  B&quot;}</text>
+  <line x1="32" y1="497" x2="808" y2="497" stroke="#423552" stroke-width="1.5"/>
+  <text x="32" y="523" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="700" text-anchor="start">SVG (project)</text>
+  <text x="32" y="557" fill="#C3B7D1" font-size="18" font-family="Consolas" font-weight="400" text-anchor="start">M 0 0 L 12 0 L 12 8 Z</text>
+  <line x1="392" y1="550" x2="425" y2="550" stroke="#B58CF2" stroke-width="2"/>
+  <polygon points="425,550 417,546 417,554" fill="#B58CF2" stroke="none" stroke-width="1"/>
+  <text x="444" y="557" fill="#B58CF2" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">M0 0H12V8Z</text>
+</svg>

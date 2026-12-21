@@ -1,0 +1,5 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, sans-serif; }
+img { max-width: 100%; height: auto; }
+a { color: inherit; }
+[hidden] { display: none !important; }

@@ -1,0 +1,365 @@
+CrossMinify Proprietary License
+Version 1.0 | English and French / Anglais et français
+
+Copyright © 2026 MEBIUS Agency. All rights reserved, except as expressly
+granted below.
+
+ENGLISH
+
+1. Scope and licensor
+
+This license governs the original CrossMinify software, its source code and
+documentation published under the name MEBIUS Agency. MEBIUS Agency is the
+trade name of Thomas Mebius EI, a sole proprietor in France and the licensor
+under this license. Contact: https://mebius.cc/.
+
+The license applies only to rights that MEBIUS Agency is entitled to grant.
+Third-party components remain governed by their own licenses, available in
+THIRD-PARTY-NOTICES.md and the notices accompanying those components. Nothing
+in this license restricts the rights granted by those third-party licenses.
+
+2. Free use
+
+Subject to this license, MEBIUS Agency grants individuals and organizations a
+non-exclusive, worldwide, royalty-free license, for the duration of the
+applicable rights and subject to section 7, to download, install and use
+unmodified official CrossMinify distributions as a development tool, and
+make copies reasonably necessary for that use. The grant is non-transferable
+and non-sublicensable except to the extent required by applicable law.
+
+Personal, educational, non-profit and professional use are all free,
+regardless of revenue, organization size, number of users, clients, projects,
+builds or generated files. Professional use includes internal business
+workflows and paid client work that produces websites or other files.
+Organizations may install and deploy unmodified official distributions
+internally for their personnel who use CrossMinify on their behalf. This
+does not authorize external redistribution or providing the software itself
+as a service under section 4.
+
+No purchase, donation, attribution in generated files, account, activation
+key or usage quota is required for permitted use. Voluntary contributions
+support development and do not purchase additional rights, support or
+services unless expressly agreed separately.
+
+Please read this license before installing or using CrossMinify. Where
+applicable law permits, installation or use after the terms have been made
+available and brought to your attention constitutes acceptance if that
+conduct unambiguously manifests consent. Mere silence is not consent.
+If you do not accept these terms, do not install or use the distribution
+under this license. No installation or use entails an automatic purchase
+or agreement to a price.
+
+These terms apply to versions distributed with this license. Different
+terms for a future release do not retroactively alter permissions validly
+granted for an earlier release.
+
+3. Your files and output
+
+You retain the rights you hold in the material you process. MEBIUS Agency
+does not claim ownership of your input or generated output by virtue of
+using CrossMinify. To the extent that MEBIUS Agency holds any rights in the
+generated output, you may use, modify, sell and distribute it, including
+commercially, without royalties or mandatory attribution to MEBIUS Agency.
+
+You remain responsible for rights and obligations applicable to material
+included in your files, including third-party license notices. This
+permission does not authorize distribution of CrossMinify itself, its
+protected source code, or third-party components beyond their own terms.
+Permissions validly granted in generated output under this section survive
+termination of this license.
+
+4. Public source and reserved rights
+
+The publicly available source code may be read. Except as expressly
+permitted in this license, by separate written authorization or by
+applicable law, no permission is granted to modify, adapt, reproduce or
+reuse protected CrossMinify code, create derivative versions, sublicense,
+resell or redistribute CrossMinify or any protected part of it.
+
+Separate written authorization is required to embed or integrate
+CrossMinify itself or any protected part of it into another product or
+service, or make its processing functionality available to others as a
+product or service (including a SaaS offering, API or white-label
+solution). This applies whether the offering is free or paid and whether
+or not copies of CrossMinify are distributed or its name is visible.
+Ordinary internal development workflows and delivering processed files
+to clients under sections 2 and 3 remain permitted, even for paid work.
+Using CrossMinify to build a third-party website or application is not,
+by itself, integration of CrossMinify into that product.
+
+Keep the copyright and license notices in copies of the original
+CrossMinify software. This does not impose attribution in your output.
+You may share links to official distributions. The rights granted by
+GitHub's applicable terms, including viewing and forking a public
+repository within GitHub, and separate rights granted to authorized
+distribution platforms, remain unaffected. Those platform rights do not
+themselves grant additional rights under this license.
+
+All rights not expressly granted remain reserved. MEBIUS Agency may
+authorize other uses in writing, free of charge or on separately agreed
+commercial terms. Contact https://mebius.cc/ for such authorization.
+
+5. Mandatory rights and independent development
+
+Nothing in this license restricts rights that applicable law makes
+mandatory or otherwise grants you independently of this license. In
+particular, under Article L.122-6-1 of the French Intellectual Property
+Code, this includes acts necessary for authorized use and error correction
+where protected, making a necessary backup copy, observing, studying or
+testing the operation or security of the software, and obtaining
+information necessary for interoperability, subject to statutory
+conditions. Applicable rules on exhaustion of distribution rights remain
+unaffected. Nothing prohibits lawful independent development that does
+not infringe protected CrossMinify material.
+
+6. Name and visual identity
+
+MEBIUS Agency reserves its rights, to the extent they exist, in the
+CrossMinify name, logo and visual identity. This license does not
+authorize their use to brand another product or imply endorsement or
+affiliation. Lawful factual references, reviews and recommendations of
+CrossMinify are permitted.
+
+7. Duration and termination
+
+You may stop using CrossMinify at any time. MEBIUS Agency may terminate
+the license for a sufficiently serious breach of sections 2, 4 or 6,
+subject to the conditions and procedures of applicable law. Where
+required, MEBIUS Agency will give written notice identifying the breach,
+a reasonable period to remedy it and advance warning of termination.
+If the breach persists, termination will be notified with reasons.
+These provisions do not prevent either party from exercising remedies
+available under applicable law, including in urgent circumstances.
+
+Upon valid termination, you must stop using the software under this
+license, subject to mandatory rights. Section 3 and provisions that by
+their nature govern rights or obligations after termination continue to
+apply. Mere failure to enforce a right does not, by itself, waive it.
+
+8. Warranties, support and liability
+
+CrossMinify is a static transformation tool. Keep your original files and
+validate the exported result before deploying it. This free license
+does not include a contractual commitment to provide support or any
+additional contractual warranty of uninterrupted operation, suitability
+for a particular purpose or error-free results.
+
+For users acting for professional purposes only, and to the extent
+permitted by applicable law, the software is supplied as is, without
+additional contractual warranties, and MEBIUS Agency is not liable for
+indirect or consequential loss arising from its use. Nothing in this
+license excludes or limits mandatory statutory warranties, consumer
+rights or remedies, non-excludable product liability, liability for
+fraud, willful misconduct, gross negligence or personal injury, or any
+other liability that cannot lawfully be restricted. No clause deprives
+an essential obligation of its substance. Any separately agreed support
+or other service is governed by its own terms.
+
+9. Governing law and interpretation
+
+This license is governed by French law, without prejudice to mandatory
+applicable rules, including mandatory consumer protections of the country
+of habitual residence where applicable and rules governing claims of
+intellectual property infringement. Any dispute may be brought before
+the court or other body competent under applicable law. If a provision
+is unenforceable, the remainder continues to apply to the extent
+permitted by law. The English and French texts have the same intended
+meaning; in case of inconsistency, the French text prevails to the
+extent permitted by law and without diminishing mandatory user rights.
+
+------------------------------------------------------------------------
+
+FRANÇAIS
+
+Licence propriétaire CrossMinify
+Version 1.0
+
+1. Champ d'application et concédant
+
+Cette licence régit le logiciel CrossMinify original, son code source et
+sa documentation publiés sous le nom MEBIUS Agency. MEBIUS Agency est le
+nom commercial de Thomas Mebius EI, entrepreneur individuel en France et
+concédant au titre de cette licence.
+Contact : https://mebius.cc/.
+
+La licence ne porte que sur les droits que MEBIUS Agency est habilité à
+concéder. Les composants tiers restent régis par leurs propres licences,
+disponibles dans THIRD-PARTY-NOTICES.md et les mentions accompagnant ces
+composants. Rien dans la présente licence ne restreint les droits accordés
+par ces licences tierces.
+
+2. Utilisation gratuite
+
+Sous réserve de la présente licence, MEBIUS Agency accorde aux personnes
+physiques et aux organisations, pour le monde entier et la durée des
+droits applicables, sous réserve de l'article 7, une licence non exclusive
+et gratuite permettant de télécharger, installer et utiliser les
+distributions officielles non modifiées de CrossMinify comme outil de
+développement et d'effectuer les copies raisonnablement nécessaires à
+cet usage. Cette licence est non cessible et ne peut faire l'objet d'une
+sous-licence, sauf dans la mesure imposée par le droit applicable.
+
+Les usages personnels, éducatifs, à but non lucratif et professionnels
+sont gratuits, quels que soient le chiffre d'affaires, la taille de
+l'organisation, le nombre d'utilisateurs, de clients, de projets, de
+générations ou de fichiers générés. L'usage professionnel inclut les
+processus de travail internes et les prestations rémunérées pour des
+clients produisant des sites web ou d'autres fichiers. Les organisations
+peuvent installer et déployer en interne les distributions officielles
+non modifiées au bénéfice des membres de leur personnel qui utilisent
+CrossMinify pour leur compte. Cette autorisation ne couvre ni la
+redistribution externe, ni la fourniture du logiciel lui-même en tant
+que service au sens de l'article 4.
+
+Aucun achat, don, mention dans les fichiers générés, compte, clé
+d'activation ni quota d'utilisation n'est exigé pour un usage autorisé.
+Les contributions volontaires soutiennent le développement et n'achètent
+aucun droit, support ou service supplémentaire, sauf accord distinct
+et exprès.
+
+Veuillez lire cette licence avant d'installer ou d'utiliser CrossMinify.
+Lorsque le droit applicable le permet, l'installation ou l'utilisation
+après que les conditions ont été rendues accessibles et portées à votre
+connaissance vaut acceptation si ce comportement manifeste sans
+équivoque votre consentement. Le simple silence ne vaut pas consentement.
+Si vous n'acceptez pas ces conditions, n'installez pas et n'utilisez pas
+la distribution au titre de cette licence. Aucune installation ni
+utilisation n'entraîne automatiquement un achat ou un accord sur un prix.
+
+Ces conditions s'appliquent aux versions distribuées avec cette licence.
+Des conditions différentes pour une version ultérieure ne modifient pas
+rétroactivement les autorisations valablement accordées pour une version
+antérieure.
+
+3. Vos fichiers et résultats
+
+Vous conservez les droits que vous détenez sur les éléments traités.
+MEBIUS Agency ne revendique aucun droit de propriété sur vos fichiers
+d'entrée ou les résultats générés du seul fait de l'utilisation de
+CrossMinify. Dans la mesure où MEBIUS Agency détiendrait des droits
+sur les résultats générés, vous pouvez les utiliser, modifier, vendre
+et distribuer, y compris commercialement, sans redevance ni mention
+obligatoire de MEBIUS Agency.
+
+Vous restez responsable des droits et obligations applicables aux
+éléments contenus dans vos fichiers, notamment des mentions de licence
+des tiers. Cette autorisation ne couvre pas la distribution de
+CrossMinify lui-même, de son code source protégé ou de composants tiers
+au-delà de leurs propres conditions. Les autorisations valablement
+accordées sur les résultats générés au titre du présent article
+subsistent après la résiliation de cette licence.
+
+4. Code source public et droits réservés
+
+Le code source rendu public peut être consulté. Sauf autorisation
+expresse au titre de la présente licence, autorisation écrite distincte
+ou droit applicable, aucune autorisation n'est accordée pour modifier,
+adapter, reproduire ou réutiliser le code protégé de CrossMinify,
+créer des versions dérivées, concéder des sous-licences, revendre ou
+redistribuer CrossMinify ou une partie protégée de celui-ci.
+
+Une autorisation écrite distincte est nécessaire pour incorporer ou
+intégrer CrossMinify lui-même ou une partie protégée de celui-ci dans
+un autre produit ou service, ou mettre ses fonctionnalités de traitement
+à disposition de tiers en tant que produit ou service (notamment une
+offre SaaS, une API ou une solution en marque blanche). Cette exigence
+s'applique que l'offre soit gratuite ou payante, que des copies de
+CrossMinify soient distribuées ou non, et que son nom soit visible ou
+non. Les processus ordinaires de développement interne et la livraison
+de fichiers traités aux clients au titre des articles 2 et 3 restent
+autorisés, même dans le cadre de prestations rémunérées. Utiliser
+CrossMinify pour créer le site web ou l'application d'un tiers ne
+constitue pas, en soi, une intégration de CrossMinify dans ce produit.
+
+Conservez les mentions de droit d'auteur et de licence dans les copies
+du logiciel CrossMinify original. Cela n'impose aucune mention dans vos
+résultats générés.
+Vous pouvez partager des liens vers les distributions officielles.
+Les droits accordés par les conditions applicables de GitHub, notamment
+la consultation et le fork d'un dépôt public dans GitHub, ainsi que les
+droits distincts accordés aux plateformes de distribution autorisées,
+restent inchangés. Ces droits de plateforme n'accordent pas à eux seuls
+de droits supplémentaires au titre de la présente licence.
+
+Tous les droits non expressément accordés restent réservés. MEBIUS Agency
+peut autoriser d'autres usages par écrit, gratuitement ou selon des
+conditions commerciales convenues séparément. Pour une telle
+autorisation : https://mebius.cc/.
+
+5. Droits impératifs et développement indépendant
+
+Rien dans la présente licence ne restreint les droits auxquels la loi
+applicable ne permet pas de déroger ou qu'elle vous accorde indépendamment
+de cette licence. En particulier, au titre de l'article L.122-6-1 du Code
+de la propriété intellectuelle français, cela inclut les actes
+nécessaires à l'utilisation autorisée et à la correction d'erreurs
+lorsqu'ils sont protégés, la réalisation d'une copie de sauvegarde
+nécessaire, l'observation, l'étude ou le test du fonctionnement ou de la
+sécurité du logiciel, ainsi que l'obtention des informations nécessaires
+à l'interopérabilité, sous réserve des conditions légales. Les règles
+applicables relatives à l'épuisement du droit de distribution restent
+inchangées. Rien n'interdit un développement indépendant licite qui
+ne porte pas atteinte aux éléments protégés de CrossMinify.
+
+6. Nom et identité visuelle
+
+MEBIUS Agency réserve ses droits, dans la mesure où ils existent, sur
+le nom, le logo et l'identité visuelle de CrossMinify. La présente
+licence n'autorise pas leur usage pour identifier un autre produit ou
+laisser croire à un soutien ou à une affiliation. Les références
+factuelles, avis et recommandations licites de CrossMinify sont
+autorisés.
+
+7. Durée et résiliation
+
+Vous pouvez cesser d'utiliser CrossMinify à tout moment. MEBIUS Agency
+peut résilier la licence en cas de manquement suffisamment grave aux
+articles 2, 4 ou 6, sous réserve des conditions et procédures du droit
+applicable. Lorsque la loi l'exige, MEBIUS Agency adressera une mise en
+demeure écrite précisant le manquement, accordant un délai raisonnable
+pour y remédier et avertissant de la résiliation encourue. Si le
+manquement persiste, la résiliation sera notifiée avec ses motifs.
+Ces dispositions n'empêchent aucune des parties d'exercer les recours
+prévus par le droit applicable, notamment en cas d'urgence.
+
+En cas de résiliation valable, vous devez cesser d'utiliser le logiciel
+au titre de cette licence, sous réserve des droits impératifs. L'article
+3 et les dispositions qui, par leur nature, régissent des droits ou
+obligations après résiliation continuent de s'appliquer. La seule
+absence d'exercice d'un droit n'emporte pas renonciation à celui-ci.
+
+8. Garanties, assistance et responsabilité
+
+CrossMinify est un outil de transformation statique. Conservez vos
+fichiers d'origine et vérifiez le résultat exporté avant sa mise en
+production. Cette licence gratuite ne comporte aucun engagement
+contractuel d'assistance ni garantie contractuelle supplémentaire de
+fonctionnement ininterrompu, d'adéquation à un usage particulier ou
+d'absence d'erreurs.
+
+Pour les seuls utilisateurs agissant à des fins professionnelles, et
+dans la mesure permise par la loi applicable, le logiciel est fourni
+en l'état, sans garanties contractuelles supplémentaires, et MEBIUS
+Agency ne répond pas des préjudices indirects ou consécutifs résultant
+de son utilisation. Rien dans cette licence n'exclut ni ne limite les
+garanties légales impératives, les droits ou recours des consommateurs,
+la responsabilité du fait des produits défectueux qui ne peut être
+écartée, ni la responsabilité pour dol, faute intentionnelle, faute
+lourde, dommage corporel, ou toute autre responsabilité qui ne peut
+légalement être limitée. Aucune clause ne prive une obligation
+essentielle de sa substance. Toute prestation d'assistance ou autre
+service convenu séparément est régi par ses propres conditions.
+
+9. Droit applicable et interprétation
+
+Cette licence est régie par le droit français, sans préjudice des
+règles impératives applicables, notamment des protections impératives
+des consommateurs dans leur pays de résidence habituelle, lorsqu'elles
+s'appliquent, et des règles régissant les actions en matière de
+propriété intellectuelle. Tout litige peut être porté devant le juge
+ou l'organisme compétent selon le droit applicable. Si une disposition
+est inopposable, les autres demeurent applicables dans la mesure
+permise par la loi. Les textes français et anglais ont le même sens
+voulu ; en cas de divergence, le texte français prévaut dans la
+mesure permise par le droit applicable et sans réduire les droits
+impératifs de l'utilisateur.

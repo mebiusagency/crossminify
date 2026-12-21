@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="614" viewBox="0 0 840 614" role="img" aria-labelledby="title description" xml:space="preserve">
+<title id="title">Transparency &amp; control</title><desc id="description">Four exclusion controls and a private report excerpt from the synthetic Compact build, including separate web-text and total size figures.</desc>
+  <rect x="0.5" y="0.5" width="839" height="613" fill="#181325" stroke="#423552" rx="20"/>
+  <path d="M32 29H48V34H37V55H48V60H32Z" fill="#ECE5F5" stroke="none" stroke-width="1"/>
+  <path d="M68 29H52V34H63V55H52V60H68Z" fill="#B58CF2" stroke="none" stroke-width="1"/>
+  <text x="86" y="54" fill="#ECE5F5" font-size="30" font-family="Segoe UI" font-weight="700" text-anchor="start">Transparency &amp; control</text>
+  <line x1="32" y1="75" x2="808" y2="75" stroke="#423552" stroke-width="1.5"/>
+  <text x="32" y="112" fill="#ECE5F5" font-size="23" font-family="Segoe UI" font-weight="700" text-anchor="start">Exclusions in VS Code Settings</text>
+  <rect x="32" y="159" width="380" height="51" fill="#211931" stroke="none" rx="10"/>
+  <text x="45" y="190" fill="#E8C388" font-size="19" font-family="Segoe UI" font-weight="700" text-anchor="start">Preserve files</text>
+  <text x="210" y="190" fill="#C3B7D1" font-size="18" font-family="Segoe UI" font-weight="400" text-anchor="start">Keep bytes and path</text>
+  <rect x="428" y="159" width="380" height="51" fill="#211931" stroke="none" rx="10"/>
+  <text x="441" y="190" fill="#E8C388" font-size="19" font-family="Segoe UI" font-weight="700" text-anchor="start">Skip minification</text>
+  <text x="606" y="190" fill="#C3B7D1" font-size="18" font-family="Segoe UI" font-weight="400" text-anchor="start">Skip the minifier</text>
+  <rect x="32" y="217" width="380" height="51" fill="#211931" stroke="none" rx="10"/>
+  <text x="45" y="248" fill="#E8C388" font-size="19" font-family="Segoe UI" font-weight="700" text-anchor="start">Keep paths</text>
+  <text x="210" y="248" fill="#C3B7D1" font-size="18" font-family="Segoe UI" font-weight="400" text-anchor="start">Keep the original path</text>
+  <rect x="428" y="217" width="380" height="51" fill="#211931" stroke="none" rx="10"/>
+  <text x="441" y="248" fill="#E8C388" font-size="19" font-family="Segoe UI" font-weight="700" text-anchor="start">Omit</text>
+  <text x="606" y="248" fill="#C3B7D1" font-size="18" font-family="Segoe UI" font-weight="400" text-anchor="start">Exclude from export</text>
+  <rect x="32" y="298" width="776" height="237" fill="#211931" stroke="#726183" rx="10"/>
+  <text x="49" y="330" fill="#ECE5F5" font-size="23" font-family="Segoe UI" font-weight="700" text-anchor="start">Private build report</text>
+  <text x="786" y="330" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="400" text-anchor="end">Synthetic example</text>
+  <line x1="49" y1="343" x2="786" y2="343" stroke="#423552" stroke-width="1.5"/>
+  <text x="49" y="371" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="700" text-anchor="start">Web text</text>
+  <text x="207" y="372" fill="#B58CF2" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">382 → 341 B  (10.7% less)</text>
+  <text x="49" y="403" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="700" text-anchor="start">Whole project</text>
+  <text x="207" y="404" fill="#ECE5F5" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">542 → 501 B  (7.6% less)</text>
+  <text x="49" y="435" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="700" text-anchor="start">Mappings</text>
+  <text x="207" y="436" fill="#B58CF2" font-size="18" font-family="Consolas" font-weight="400" text-anchor="start">product-card → m0</text>
+  <text x="207" y="459" fill="#B58CF2" font-size="18" font-family="Consolas" font-weight="400" text-anchor="start">assets/banner.png → vv58/xz1q.png</text>
+  <text x="49" y="487" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="700" text-anchor="start">Path changed</text>
+  <text x="207" y="487" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="400" text-anchor="start">1 file (1 renamed and 1 moved)</text>
+  <text x="49" y="519" fill="#C3B7D1" font-size="19" font-family="Segoe UI" font-weight="700" text-anchor="start">Rule outcomes</text>
+  <text x="207" y="519" fill="#E8C388" font-size="18" font-family="Consolas" font-weight="400" text-anchor="start">robots.txt preserved  |  draft.txt omitted</text>
+  <text x="32" y="568" fill="#ECE5F5" font-size="19" font-family="Segoe UI" font-weight="700" text-anchor="start">Deploy</text>
+  <text x="117" y="568" fill="#B58CF2" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">site-crossminify-2026-12-20T10-30-00-000Z/</text>
+  <text x="32" y="593" fill="#ECE5F5" font-size="19" font-family="Segoe UI" font-weight="700" text-anchor="start">Keep private</text>
+  <text x="161" y="593" fill="#E8C388" font-size="19" font-family="Consolas" font-weight="400" text-anchor="start">site-crossminify-2026-12-20T10-30-00-000Z.report.json</text>
+</svg>
