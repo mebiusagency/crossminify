@@ -49,7 +49,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    timeout-minutes: 10
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -65,10 +65,63 @@ jobs:
         run: |
           npm pkg set "crossminifyRevision=$(git rev-parse HEAD)"
           targets=(linux-x64 win32-x64 darwin-x64 darwin-arm64)
-          packages=()
           for target in "${targets[@]}"; do
             package="validated-packages/crossminify-test-$target.vsix"
             node scripts/verify-vsix.cjs "$package" "$target" --release
-            packages+=("$package")
           done
-          npx --no-install vsce publish --oidc --packagePath "${packages[@]}"
+      - name: Publish missing platforms and verify public downloads
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          targets=(linux-x64 win32-x64 darwin-x64 darwin-arm64)
+          base="https://marketplace.visualstudio.com/_apis/public/gallery/publishers/mebiusagency/vsextensions/crossminify/$VERSION/vspackage"
+          download="$RUNNER_TEMP/crossminify-public.vsix"
+
+          # Return 1 only for a missing platform. Abort on ambiguous responses.
+          check_platform() {
+            local target="$1" status
+            status=$(curl -sSL --compressed --max-time 60 --retry 2 --retry-max-time 90 \
+              -H 'Cache-Control: no-cache' -o "$download" -w '%{http_code}' \
+              "$base?targetPlatform=$target") || exit 1
+            if [[ "$status" == 404 ]]; then
+              echo "$target $VERSION is not publicly available (404)"
+              return 1
+            fi
+            if [[ "$status" != 200 ]]; then
+              echo "::error::$target download returned HTTP $status"
+              exit 1
+            fi
+            python3 - "$download" "$target" "$VERSION" <<'PY' || exit 1
+          import sys, zipfile
+          from xml.etree import ElementTree
+          path, target, version = sys.argv[1:]
+          with zipfile.ZipFile(path) as archive:
+              identity = ElementTree.fromstring(archive.read("extension.vsixmanifest")).find(".//{*}Identity")
+              expected = dict(Publisher="mebiusagency", Id="crossminify", Version=version, TargetPlatform=target)
+              if identity is None or any(identity.get(k) != v for k, v in expected.items()) or archive.testzip():
+                  sys.exit(f"Invalid public VSIX for {target} {version}")
+          print(f"Verified public VSIX: {target} {version}")
+          PY
+          }
+
+          for target in "${targets[@]}"; do
+            if check_platform "$target"; then
+              continue
+            fi
+            package="validated-packages/crossminify-test-$target.vsix"
+            npx --no-install vsce publish --oidc --packagePath "$package"
+            deadline=$((SECONDS + 720))
+            until check_platform "$target"; do
+              if (( SECONDS >= deadline )); then
+                echo "::error::$target still unavailable after publication. Check Marketplace validation."
+                exit 1
+              fi
+              sleep 20
+            done
+          done
+
+          for target in "${targets[@]}"; do
+            check_platform "$target"
+          done
